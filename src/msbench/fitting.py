@@ -1,0 +1,180 @@
+"""Parameter estimation for entrants.
+
+All sessions of a dataset are stacked into one zero-padded drive matrix, so an
+accumulator simulates every session in a single call. Group parameters are
+estimated by bounded nonlinear least squares on the ratings of the training
+participants. Individual gains have a closed form. Everything is deterministic
+for a given seed.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import numpy as np
+from scipy.optimize import least_squares
+
+from .entrants import Entrant
+from .schema import Session
+
+_A_BOUNDS = (1e-8, 1e8)
+_P_BOUNDS = (0.1, 3.0)
+
+
+@dataclass(frozen=True)
+class GroupFit:
+    """Group-level parameters of one entrant."""
+
+    theta: dict[str, float] = field(default_factory=dict)
+    a: float = 1.0
+    p: float = 1.0
+    sse: float = float("nan")
+    n: int = 0
+
+    def as_row(self) -> dict[str, float]:
+        row = {f"theta.{k}": v for k, v in self.theta.items()}
+        return {**row, "link.a": self.a, "link.p": self.p}
+
+
+def apply_link(raw: np.ndarray, fit: GroupFit) -> np.ndarray:
+    return fit.a * np.power(np.maximum(raw, 0.0), fit.p)
+
+
+class Design:
+    """Stacked drive signals and rating sample points of a list of sessions."""
+
+    def __init__(self, entrant: Entrant, sessions: list[Session]) -> None:
+        self.entrant = entrant
+        self.sessions = sessions
+        fs = entrant.fs
+        signals = [entrant.source.signal(s, fs) for s in sessions]
+        n_max = max(sig.size for sig in signals) + 1
+        self.drive = np.zeros((len(sessions), n_max))
+        for i, sig in enumerate(signals):
+            self.drive[i, : sig.size] = sig
+        self.row = np.concatenate([np.full(s.ratings.n, i) for i, s in enumerate(sessions)])
+        self.t = np.concatenate([s.ratings.t for s in sessions])
+        self.obs = np.concatenate([s.ratings.value for s in sessions])
+        self.participant = np.concatenate(
+            [np.full(s.ratings.n, s.participant, dtype=object) for s in sessions]
+        )
+        self.session_participant = np.array([s.participant for s in sessions], dtype=object)
+        t0 = np.array([s.t0 for s in sessions])
+        pos = np.clip((self.t - t0[self.row]) * fs, 0.0, n_max - 1.000001)
+        self._i0 = np.floor(pos).astype(int)
+        self._w = pos - self._i0
+        self._raw_default: np.ndarray | None = None
+
+    @property
+    def is_degenerate(self) -> bool:
+        """True if the drive is zero everywhere, so the entrant cannot respond."""
+        return not np.any(self.drive)
+
+    def raw(self, theta: dict[str, float] | None = None) -> np.ndarray:
+        """Native-unit prediction at every rating of every session."""
+        if not theta and self._raw_default is not None:
+            return self._raw_default
+        acc = self.entrant.accumulator.with_params(**theta) if theta else self.entrant.accumulator
+        traj, _ = acc.run(self.drive, self.entrant.fs)
+        out = traj[self.row, self._i0] * (1.0 - self._w) + traj[self.row, self._i0 + 1] * self._w
+        if not theta:
+            self._raw_default = out
+        return out
+
+    def predict(self, fit: GroupFit) -> np.ndarray:
+        """Prediction on the rating scale at every rating of every session."""
+        return apply_link(self.raw(fit.theta or None), fit)
+
+
+def _pack(entrant: Entrant) -> tuple[list[str], np.ndarray, np.ndarray, np.ndarray, list[bool]]:
+    """Names, start, lower, upper and log flags of the optimisation variables."""
+    specs = {s.name: s for s in entrant.accumulator.param_specs()}
+    names, x0, lo, hi, logs = [], [], [], [], []
+    for name in entrant.fit:
+        s = specs[name]
+        names.append(f"theta.{name}")
+        logs.append(s.log)
+        x0.append(np.log10(s.value) if s.log else s.value)
+        lo.append(np.log10(s.bounds[0]) if s.log else s.bounds[0])
+        hi.append(np.log10(s.bounds[1]) if s.log else s.bounds[1])
+    if entrant.link in ("gain", "power"):
+        names.append("link.a")
+        logs.append(True)
+        x0.append(0.0)
+        lo.append(np.log10(_A_BOUNDS[0]))
+        hi.append(np.log10(_A_BOUNDS[1]))
+    if entrant.link == "power":
+        names.append("link.p")
+        logs.append(False)
+        x0.append(1.0)
+        lo.append(_P_BOUNDS[0])
+        hi.append(_P_BOUNDS[1])
+    return names, np.array(x0, float), np.array(lo, float), np.array(hi, float), logs
+
+
+def _unpack(names: list[str], logs: list[bool], x: np.ndarray) -> GroupFit:
+    theta, a, p = {}, 1.0, 1.0
+    for name, is_log, value in zip(names, logs, x, strict=True):
+        v = float(10.0**value) if is_log else float(value)
+        if name == "link.a":
+            a = v
+        elif name == "link.p":
+            p = v
+        else:
+            theta[name.removeprefix("theta.")] = v
+    return GroupFit(theta=theta, a=a, p=p)
+
+
+def fit_group(
+    design: Design, train: np.ndarray, n_starts: int = 3, seed: int = 0, max_nfev: int = 200
+) -> GroupFit:
+    """Estimate group parameters on the ratings selected by the boolean mask ``train``."""
+    entrant = design.entrant
+    obs = design.obs[train]
+    names, x0, lo, hi, logs = _pack(entrant)
+    if not names:
+        pred = design.predict(GroupFit())[train]
+        return GroupFit(sse=float(np.sum((pred - obs) ** 2)), n=int(obs.size))
+
+    def residuals(x: np.ndarray) -> np.ndarray:
+        pred = design.predict(_unpack(names, logs, x))[train]
+        return np.nan_to_num(pred - obs, nan=1e3, posinf=1e3, neginf=-1e3)
+
+    if "link.a" in names:
+        # Start the gain at its least-squares value for the starting parameters.
+        i = names.index("link.a")
+        raw = design.raw()[train]
+        denom = float(np.dot(raw, raw))
+        gain = float(np.dot(raw, obs)) / denom if denom > 0 else 1.0
+        x0[i] = np.clip(np.log10(np.clip(gain, *_A_BOUNDS)), lo[i], hi[i])
+
+    rng = np.random.default_rng(seed)
+    starts = [x0]
+    span = np.minimum(hi - lo, 2.0)
+    for _ in range(max(n_starts - 1, 0)):
+        starts.append(np.clip(x0 + rng.normal(0.0, 0.15, size=x0.size) * span, lo, hi))
+
+    best = None
+    for start in starts:
+        res = least_squares(
+            residuals,
+            np.clip(start, lo + 1e-9, hi - 1e-9),
+            bounds=(lo, hi),
+            diff_step=1e-3,
+            max_nfev=max_nfev,
+        )
+        if best is None or res.cost < best.cost:
+            best = res
+    fit = _unpack(names, logs, best.x)
+    return GroupFit(theta=fit.theta, a=fit.a, p=fit.p, sse=float(2.0 * best.cost), n=int(obs.size))
+
+
+def fit_gain(pred: np.ndarray, obs: np.ndarray, prior_weight: float = 0.0) -> float:
+    """Least-squares multiplicative gain, shrunk towards 1 by ``prior_weight``.
+
+    ``prior_weight`` is the weight of a pseudo-observation ``gain = 1`` in
+    units of squared rating. Zero gives the plain least-squares gain.
+    """
+    num = float(np.dot(pred, obs)) + prior_weight
+    den = float(np.dot(pred, pred)) + prior_weight
+    return max(num / den, 0.0) if den > 0 else 1.0

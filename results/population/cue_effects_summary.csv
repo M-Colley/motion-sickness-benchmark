@@ -1,0 +1,3 @@
+modality,n,median_remaining,q25,q75,share_worse,geometric_mean,sd_log,ratio_of_mean_rates
+audio,24,1,0.56746,1.20833,0.291667,0.91009,0.605421,0.887849
+vibrotactile,23,1,0.583333,1.03571,0.26087,0.811199,0.475933,0.895582

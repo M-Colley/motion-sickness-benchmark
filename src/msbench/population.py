@@ -1,0 +1,131 @@
+"""Individual parameters estimated from open data.
+
+Two tables come out of this module. Both feed the virtual participants of the
+closed-loop track, and both are derived from datasets that can be re-fetched,
+so they are reproducible from the command line.
+
+``individual_oman_fits``
+    Oman two-path dynamics fitted to each ATDOMS participant separately. The
+    medians are compared with the published medians of Irmak et al. (2022),
+    who analysed the same recordings.
+``cue_effects``
+    Change in the rate of symptom build-up between an anticipatory cue and its
+    control cue, per participant and cue modality, from the linear-sled study
+    of Reuten et al. (2024).
+"""
+
+from __future__ import annotations
+
+import msmodels as ms
+import numpy as np
+import pandas as pd
+from msmodels.accumulators import OmanPower
+
+from .dataset import get_dataset
+from .entrants import Entrant, ModelSource
+from .fitting import Design, fit_group
+
+IRMAK2022_MEDIANS = {"k1": 70.8, "tau1": 66.2, "tau2": 502.4}
+"""Group medians reported by Irmak et al. (2022) for an output exponent of 0.4."""
+
+
+def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd.DataFrame:
+    """Fit gain and both time constants of the Oman dynamics to each ATDOMS participant.
+
+    The drive is the acceleration amplitude in m/s^2, the slow-path gain is 1
+    and the output exponent is fixed at ``p``, as in the source analysis.
+    """
+    dataset = get_dataset("atdoms")
+    entrant = Entrant(
+        "oman_individual",
+        ModelSource(stage=ms.drives.AccelerationEnvelope(axes="xyz", tau=5.0), name="amplitude"),
+        OmanPower(k1=70.8, k2=1.0, tau1=66.2, tau2=502.4, p=p),
+        fit=("k1", "tau1", "tau2"),
+        link="identity",
+        fs=1.0,
+    )
+    design = Design(entrant, dataset.sessions)
+    covariates = {s.participant: s.covariates for s in dataset.sessions}
+    rows = []
+    for participant in dataset.participants():
+        mine = design.participant == participant
+        fit = fit_group(design, mine, n_starts=n_starts, seed=seed)
+        rows.append(
+            {
+                "participant": participant,
+                **fit.theta,
+                "p": p,
+                "rmse": float(np.sqrt(fit.sse / fit.n)),
+                "n_ratings": fit.n,
+                **covariates[participant],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def misc_rate(t: np.ndarray, value: np.ndarray) -> float:
+    """Rating at the end of the exposure divided by its duration in minutes."""
+    moving = t > 0
+    if not moving.any():
+        return float("nan")
+    return float(value[moving][-1] / (t[moving][-1] / 60.0))
+
+
+def cue_effects() -> pd.DataFrame:
+    """Per-participant effect of anticipatory cues on the rate of symptom build-up.
+
+    ``remaining`` is the rate with the anticipatory cue divided by the rate
+    with the control cue of the same modality. A value below 1 means the cue
+    helped. Participants with a zero rate under the control cue are reported
+    with ``remaining = NaN``.
+    """
+    sessions = get_dataset("reuten_cues").sessions
+    rates = {
+        (s.participant, s.condition["cue_modality"], s.condition["cue_timing"]): (
+            misc_rate(s.ratings.t, s.ratings.value),
+            s.condition["order"],
+        )
+        for s in sessions
+    }
+    rows = []
+    for participant in sorted({k[0] for k in rates}):
+        for modality in ("audio", "vibrotactile"):
+            cue = rates.get((participant, modality, "anticipatory"))
+            control = rates.get((participant, modality, "control"))
+            if cue is None or control is None:
+                continue
+            remaining = cue[0] / control[0] if control[0] > 0 else float("nan")
+            rows.append(
+                {
+                    "participant": participant,
+                    "modality": modality,
+                    "rate_cue": cue[0],
+                    "rate_control": control[0],
+                    "remaining": remaining,
+                    "order_cue": cue[1],
+                    "order_control": control[1],
+                }
+            )
+    return pd.DataFrame(rows)
+
+
+def summarise_cue_effects(effects: pd.DataFrame) -> pd.DataFrame:
+    """Distribution of the remaining fraction per modality."""
+    rows = []
+    for modality, g in effects.groupby("modality"):
+        r = g["remaining"].dropna()
+        log_r = np.log(r[r > 0])
+        rows.append(
+            {
+                "modality": modality,
+                "n": int(r.size),
+                "median_remaining": float(r.median()),
+                "q25": float(r.quantile(0.25)),
+                "q75": float(r.quantile(0.75)),
+                "share_worse": float((r > 1.0).mean()),
+                "geometric_mean": float(np.exp(log_r.mean())),
+                "sd_log": float(log_r.std(ddof=1)),
+                "ratio_of_mean_rates": float(g["rate_cue"].mean() / g["rate_control"].mean()),
+            }
+        )
+    return pd.DataFrame(rows)

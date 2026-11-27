@@ -1,0 +1,63 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "motion-sickness-benchmark"
+version = "0.1.0"
+description = "Open benchmark of motion sickness models on plug-in datasets, with a closed-loop track for mitigation optimisers."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "Mark Colley" }]
+keywords = ["motion sickness", "benchmark", "carsickness", "Bayesian optimisation", "open data"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Science/Research",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering",
+]
+dependencies = [
+  "motion-sickness-models>=0.1.0",
+  "numpy>=2.0",
+  "scipy>=1.13",
+  "pandas>=2.2",
+  "pooch>=1.8",
+  "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+plot = ["matplotlib>=3.9"]
+closedloop = ["torch>=2.4", "botorch>=0.13", "dbo-torch"]
+dev = ["pytest>=8", "ruff>=0.12", "matplotlib>=3.9"]
+
+[project.scripts]
+msbench = "msbench.cli:main"
+
+# Datasets are plug-ins. A third-party package adds one by declaring an entry
+# point in this group that resolves to a msbench.Dataset subclass.
+[project.entry-points."msbench.datasets"]
+atdoms = "msbench.datasets.atdoms:ATDOMS"
+reuten_cues = "msbench.datasets.reuten_cues:ReutenCues"
+ludicrous_speed = "msbench.datasets.ludicrous_speed:LudicrousSpeed"
+hold_me_tight = "msbench.datasets.hold_me_tight:HoldMeTight"
+
+[project.urls]
+Repository = "https://github.com/M-Colley/motion-sickness-benchmark"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/msbench"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "NPY", "SIM", "RUF"]
+ignore = ["RUF002", "RUF003"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["network: test downloads data from the original repository"]

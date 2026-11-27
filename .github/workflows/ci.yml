@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python-version: ["3.11", "3.13", "3.14"]
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
+          pip install -e ".[dev]"
+
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+
+      # Tests that need raw data skip themselves when the files are not cached,
+      # so the default job runs offline.
+      - name: Test
+        run: pytest -q
+
+  data:
+    # Downloads the open datasets from their repositories and checks the plug-ins.
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
+          pip install -e ".[dev]"
+      - name: Fetch and test
+        run: |
+          python -c "import msbench; [msbench.get_dataset(n).sessions for n in msbench.available_datasets()]"
+          pytest -q

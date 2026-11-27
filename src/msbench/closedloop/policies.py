@@ -1,0 +1,275 @@
+"""Cue selection policies for the closed-loop track.
+
+Every policy sees the same information: the trial index, the provocation
+amplitude of the coming trials (route preview), the passenger's last rating,
+and after each trial the reported rating and disruption.
+
+``FixedPolicy``, ``RandomPolicy``
+    Non-adaptive references.
+``DBOPolicy``
+    Black-box Bayesian optimisation with dbo-torch. ``stationary=True`` is
+    ordinary BO, ``stationary=False`` adds the temporal decay kernel whose
+    rate is fitted from the data. ``target`` selects what the optimiser is
+    told: the cost level (rating plus disruption) or the cost increment (change
+    in rating plus disruption).
+``StateGPPolicy``
+    Gaussian process over cue intensity, last rating and provocation
+    amplitude. The state enters as context, so the surrogate can represent a
+    cue whose value depends on how sick the passenger already is.
+``GreyBoxPolicy``
+    Mechanistic learner. A weighted set of parameter samples of the sickness
+    model is updated from each rating, and the cue is chosen by simulating
+    the coming trials under one sampled parameter set (Thompson sampling).
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+
+import numpy as np
+from msmodels import filters
+from scipy import signal
+from scipy.stats import norm
+
+from .environment import Context, TrialResult
+
+
+class Policy(ABC):
+    """Base class. ``reset`` is called once per journey."""
+
+    name: str = "policy"
+
+    def reset(self, n_trials: int, seed: int) -> None:  # noqa: B027
+        """Prepare for a new journey."""
+
+    @abstractmethod
+    def suggest(self, ctx: Context) -> float: ...
+
+    def observe(self, ctx: Context, result: TrialResult) -> None:  # noqa: B027
+        """Receive the outcome of the trial that ``ctx`` described."""
+
+
+@dataclass
+class FixedPolicy(Policy):
+    x: float = 0.0
+    name: str = "fixed"
+
+    def suggest(self, ctx: Context) -> float:
+        return self.x
+
+
+@dataclass
+class RandomPolicy(Policy):
+    name: str = "random"
+
+    def reset(self, n_trials: int, seed: int) -> None:
+        self._rng = np.random.default_rng(seed)
+
+    def suggest(self, ctx: Context) -> float:
+        return float(self._rng.uniform())
+
+
+def _target(kind: str, ctx: Context, result: TrialResult) -> float:
+    if kind == "level":
+        return result.cost
+    if kind == "increment":
+        return result.rating - ctx.last_rating + result.disruption
+    raise ValueError("target must be 'level' or 'increment'")
+
+
+@dataclass
+class DBOPolicy(Policy):
+    """dbo-torch optimiser on the one-dimensional cue intensity."""
+
+    stationary: bool = False
+    target: str = "level"
+    num_seed_points: int = 3
+    name: str = ""
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            kind = "bo" if self.stationary else "dbo"
+            self.name = f"{kind}_{self.target}"
+        self.alphas: list[float] = []
+
+    def reset(self, n_trials: int, seed: int) -> None:
+        from dbo_torch import DBOConfig, DynamicBO, as_stationary
+
+        config = DBOConfig(num_seed_points=self.num_seed_points, seed=seed, num_restarts=8,
+                           raw_samples=128)  # fmt: skip
+        if self.stationary:
+            config = as_stationary(config)
+        self._opt = DynamicBO(bounds=[(0.0, 1.0)], config=config)
+        self.alphas = []
+
+    def suggest(self, ctx: Context) -> float:
+        return float(self._opt.suggest()[0])
+
+    def observe(self, ctx: Context, result: TrialResult) -> None:
+        self._opt.observe([result.x], _target(self.target, ctx, result))
+        alpha = getattr(self._opt, "alpha", None)
+        if alpha is not None:
+            self.alphas.append(float(alpha))
+
+
+@dataclass
+class StateGPPolicy(Policy):
+    """Contextual GP: cost increment as a function of cue, state and provocation."""
+
+    beta: float = 1.0
+    num_seed_points: int = 3
+    grid: int = 41
+    name: str = "state_gp"
+
+    def reset(self, n_trials: int, seed: int) -> None:
+        self._rng = np.random.default_rng(seed)
+        self._X: list[list[float]] = []
+        self._y: list[float] = []
+        self._seed = seed
+
+    def _features(self, x: float, ctx: Context) -> list[float]:
+        return [x, ctx.last_rating / 10.0, ctx.amplitude / 2.0]
+
+    def suggest(self, ctx: Context) -> float:
+        if len(self._y) < self.num_seed_points:
+            return float(self._rng.uniform())
+        import torch
+        from botorch.fit import fit_gpytorch_mll
+        from botorch.models import SingleTaskGP
+        from botorch.models.transforms import Standardize
+        from gpytorch.mlls import ExactMarginalLogLikelihood
+
+        torch.manual_seed(self._seed)
+        X = torch.tensor(self._X, dtype=torch.float64)
+        y = torch.tensor(self._y, dtype=torch.float64).unsqueeze(-1)
+        model = SingleTaskGP(X, y, outcome_transform=Standardize(m=1))
+        fit_gpytorch_mll(ExactMarginalLogLikelihood(model.likelihood, model))
+        xs = np.linspace(0.0, 1.0, self.grid)
+        cand = torch.tensor([self._features(float(x), ctx) for x in xs], dtype=torch.float64)
+        with torch.no_grad():
+            post = model.posterior(cand)
+            lcb = post.mean.squeeze(-1) - self.beta * post.variance.squeeze(-1).sqrt()
+        return float(xs[int(torch.argmin(lcb))])
+
+    def observe(self, ctx: Context, result: TrialResult) -> None:
+        self._X.append(self._features(result.x, ctx))
+        self._y.append(result.rating - ctx.last_rating + result.disruption)
+
+
+def _lag2_sos(tau: float, fs: float) -> np.ndarray:
+    pole = -1.0 / tau
+    return filters.to_sos((np.array([]), np.array([pole, pole]), 1.0 / tau**2), fs)
+
+
+@dataclass
+class GreyBoxPolicy(Policy):
+    """Mechanistic particle learner with Thompson sampling.
+
+    The learner assumes the Oman two-path structure with both time constants
+    fixed at population values, and learns three numbers per passenger: the
+    gain ``k1``, the cue efficacy, and the disruption coefficient. The first
+    two are represented by weighted samples from a prior. The true passenger
+    has individual time constants, cue shape and possibly state gating, so the
+    learner's model is deliberately simpler than the passenger it controls.
+
+    ``prior_log_k1`` is the mean and standard deviation of ``log(k1)`` in the
+    population. With ``transfer=False`` the standard deviation is tripled,
+    which stands for a passenger population the system has no data on.
+
+    ``horizon`` is the number of coming trials that a decision looks ahead;
+    ``None`` plans to the end of the journey. ``n_draws`` parameter samples
+    are averaged per decision. During the first ``design_trials`` trials the
+    cue alternates between full intensity and off, a designed contrast that
+    excites the efficacy parameter before the learner starts to exploit.
+    """
+
+    tau1: float = 55.0
+    tau2: float = 650.0
+    p: float = 0.4
+    prior_log_k1: tuple[float, float] = (3.3, 0.8)
+    transfer: bool = True
+    n_particles: int = 400
+    horizon: int | None = 5
+    n_draws: int = 1
+    design_trials: int = 0
+    grid: int = 21
+    rating_sd: float = 0.8
+    fs: float = 1.0
+    name: str = "greybox"
+
+    def reset(self, n_trials: int, seed: int) -> None:
+        rng = np.random.default_rng(seed)
+        self._rng = rng
+        mu, sd = self.prior_log_k1
+        sd = sd if self.transfer else 3.0 * sd
+        n = self.n_particles
+        self._k1 = np.exp(rng.normal(mu, sd, size=n))
+        self._eff = rng.uniform(-0.2, 0.8, size=n)
+        self._logw = np.zeros(n)
+        self._sos_slow = _lag2_sos(self.tau2, self.fs)
+        self._sos_fast = _lag2_sos(self.tau1, self.fs)
+        self._zi_slow = np.zeros((self._sos_slow.shape[0], n, 2))
+        self._zi_fast = np.zeros((self._sos_fast.shape[0], n, 2))
+        self._d_num, self._d_den = 1.5 * 0.25, 0.25  # prior: disruption 1.5, weak
+        self.trace: list[dict[str, float]] = []
+
+    @property
+    def weights(self) -> np.ndarray:
+        w = np.exp(self._logw - self._logw.max())
+        return w / w.sum()
+
+    def _advance(self, drive: np.ndarray, zi_slow: np.ndarray, zi_fast: np.ndarray):
+        """Run slow and unit-gain fast paths for a batch of drive rows."""
+        u_s, zf_slow = signal.sosfilt(self._sos_slow, drive, axis=-1, zi=zi_slow)
+        u_f, zf_fast = signal.sosfilt(self._sos_fast, drive * u_s, axis=-1, zi=zi_fast)
+        return u_s, u_f, zf_slow, zf_fast
+
+    def suggest(self, ctx: Context) -> float:
+        if ctx.trial < self.design_trials:
+            return 1.0 if ctx.trial % 2 == 0 else 0.0
+        xs = np.linspace(0.0, 1.0, self.grid)
+        n_t = round(ctx.trial_s * self.fs)
+        horizon = len(ctx.preview) if self.horizon is None else self.horizon
+        amps = np.asarray(ctx.preview[:horizon], dtype=float)
+        ends = np.arange(1, amps.size + 1) * n_t - 1
+        d_hat = self._d_num / self._d_den
+        cost = amps.size * d_hat * xs**2
+        draws = self._rng.choice(self.n_particles, size=self.n_draws, p=self.weights)
+        for j in draws:
+            remaining = 1.0 - self._eff[j] * xs
+            drive = np.repeat(np.outer(np.maximum(remaining, 0.0), amps), n_t, axis=1)
+            zi_s = np.repeat(self._zi_slow[:, j : j + 1], self.grid, axis=1)
+            zi_f = np.repeat(self._zi_fast[:, j : j + 1], self.grid, axis=1)
+            u_s, u_f, _, _ = self._advance(drive, zi_s, zi_f)
+            misc = np.maximum(u_s[:, ends] + self._k1[j] * u_f[:, ends], 0.0) ** self.p
+            cost = cost + misc.sum(axis=1) / self.n_draws
+        return float(xs[int(np.argmin(cost))])
+
+    def observe(self, ctx: Context, result: TrialResult) -> None:
+        n_t = round(ctx.trial_s * self.fs)
+        amp = ctx.amplitude * np.maximum(1.0 - self._eff * result.x, 0.0)
+        drive = np.repeat(amp[:, None], n_t, axis=1)
+        u_s, u_f, self._zi_slow, self._zi_fast = self._advance(drive, self._zi_slow, self._zi_fast)
+        misc = np.maximum(u_s[:, -1] + self._k1 * u_f[:, -1], 0.0) ** self.p
+        # Likelihood of an integer rating under Gaussian reporting noise.
+        hi = norm.cdf((result.rating + 0.5 - misc) / self.rating_sd)
+        lo = norm.cdf((result.rating - 0.5 - misc) / self.rating_sd)
+        if result.rating <= 0:
+            lo = 0.0
+        if result.rating >= 10:
+            hi = 1.0
+        self._logw += np.log(np.maximum(hi - lo, 1e-12))
+        # Disruption coefficient by least squares on disruption = d * x^2.
+        self._d_num += result.disruption * result.x**2
+        self._d_den += result.x**4
+        self.trace.append(self.posterior_mean())
+
+    def posterior_mean(self) -> dict[str, float]:
+        w = self.weights
+        return {
+            "k1": float(np.exp(np.sum(w * np.log(self._k1)))),
+            "efficacy": float(np.sum(w * self._eff)),
+            "disruption": float(self._d_num / self._d_den),
+            "ess": float(1.0 / np.sum(w**2)),
+        }

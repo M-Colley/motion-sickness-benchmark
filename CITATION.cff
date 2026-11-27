@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this benchmark, please cite it and every dataset and model you use."
+title: "motion-sickness-benchmark: open benchmark of motion sickness models on plug-in datasets"
+type: software
+authors:
+  - family-names: Colley
+    given-names: Mark
+license: MIT
+repository-code: "https://github.com/M-Colley/motion-sickness-benchmark"
+version: 0.1.0
+date-released: "2026-11-27"

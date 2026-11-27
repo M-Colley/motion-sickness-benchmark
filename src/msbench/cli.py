@@ -1,0 +1,130 @@
+"""Command line interface: ``msbench list``, ``msbench run`` and ``msbench population``."""
+
+from __future__ import annotations
+
+import argparse
+from pathlib import Path
+
+from .dataset import available_datasets, cache_dir
+
+
+def _list(_: argparse.Namespace) -> None:
+    import msmodels as ms
+
+    print(f"Data cache: {cache_dir()}\n")
+    print("Datasets")
+    for name, cls in available_datasets().items():
+        i = cls.info
+        print(f"  {name:18s} level={i.level:9s} scale={i.rating_scale:15s} N={i.n_participants}")
+        print(f"  {'':18s} {i.title} [{i.licence}]")
+    print("\nModels (msmodels presets)")
+    for m in ms.list_models():
+        print(f"  {m.name:32s} {m.scale:15s} {m.status}")
+
+
+def _run(args: argparse.Namespace) -> None:
+    from .dataset import register_dataset
+    from .datasets.folder import FolderDataset
+    from .report import write_leaderboard
+    from .run import run_benchmark
+
+    folder_names = []
+    for folder in args.folder:
+        dataset = FolderDataset(Path(folder))
+
+        def factory(root=None, _path=Path(folder)):
+            return FolderDataset(_path)
+
+        factory.info = dataset.info
+        register_dataset(factory)
+        folder_names.append(dataset.info.id)
+    names = (args.datasets or ([] if folder_names else list(available_datasets()))) + folder_names
+    tables = run_benchmark(
+        names,
+        Path(args.out),
+        tiers=tuple(args.tiers),
+        protocols=tuple(args.protocols),
+        only=args.only,
+        n_starts=args.starts,
+        seed=args.seed,
+    )
+    if not args.no_report and "summary" in tables:
+        from .report import key_numbers
+
+        write_leaderboard(tables, Path(args.out) / "LEADERBOARD.md")
+        key_numbers(tables).to_csv(
+            Path(args.out) / "key_numbers.csv", index=False, float_format="%.4g"
+        )
+
+
+def _population(args: argparse.Namespace) -> None:
+    from . import population as pop
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    fits = pop.individual_oman_fits()
+    fits.to_csv(out / "individual_oman_fits.csv", index=False, float_format="%.6g")
+    effects = pop.cue_effects()
+    effects.to_csv(out / "cue_effects.csv", index=False, float_format="%.6g")
+    summary = pop.summarise_cue_effects(effects)
+    summary.to_csv(out / "cue_effects_summary.csv", index=False, float_format="%.6g")
+    medians = fits[["k1", "tau1", "tau2"]].median().round(1).to_dict()
+    print(f"Oman fits, medians over {len(fits)} participants: {medians}")
+    print(f"Published medians (Irmak et al. 2022): {pop.IRMAK2022_MEDIANS}")
+    print(summary.round(3).to_string(index=False))
+
+
+def _report(args: argparse.Namespace) -> None:
+    import pandas as pd
+
+    from .report import key_numbers, write_leaderboard
+
+    out = Path(args.results)
+    tables = {p.stem: pd.read_csv(p) for p in out.glob("*.csv") if p.stem != "key_numbers"}
+    write_leaderboard(tables, out / "LEADERBOARD.md")
+    numbers = key_numbers(tables)
+    numbers.to_csv(out / "key_numbers.csv", index=False, float_format="%.4g")
+    print(numbers.T.to_string())
+
+
+def _figures(args: argparse.Namespace) -> None:
+    from .plots import make_figures
+
+    for path in make_figures(Path(args.results)):
+        print(path)
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="msbench", description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("list", help="show datasets and models").set_defaults(func=_list)
+    run = sub.add_parser("run", help="run the prediction benchmark")
+    run.add_argument("--datasets", nargs="*", help="dataset ids (default: all installed)")
+    run.add_argument(
+        "--folder", nargs="*", default=[], help="folders in the CSV layout of datasets/folder.py"
+    )
+    run.add_argument("--tiers", nargs="*", default=["published", "structure"])
+    run.add_argument("--protocols", nargs="*", default=["lopo", "personal", "forecast"])
+    run.add_argument("--only", nargs="*", help="keep entrants whose name contains a token")
+    run.add_argument("--out", default="results", help="output directory")
+    run.add_argument("--starts", type=int, default=3, help="optimiser starts per fit")
+    run.add_argument("--seed", type=int, default=0)
+    run.add_argument("--no-report", action="store_true")
+    run.set_defaults(func=_run)
+    population = sub.add_parser(
+        "population", help="individual parameters and cue effects estimated from open data"
+    )
+    population.add_argument("--out", default="results/population")
+    population.set_defaults(func=_population)
+    report = sub.add_parser("report", help="rebuild the leaderboard from saved result tables")
+    report.add_argument("--results", default="results/prediction")
+    report.set_defaults(func=_report)
+    figures = sub.add_parser("figures", help="draw figures from the result tables")
+    figures.add_argument("--results", default="results")
+    figures.set_defaults(func=_figures)
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()

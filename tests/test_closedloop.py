@@ -1,0 +1,84 @@
+"""Closed-loop environment and policies."""
+
+import numpy as np
+import pytest
+
+from msbench.closedloop.environment import CueEnv, Journey, Passenger
+from msbench.closedloop.policies import FixedPolicy, GreyBoxPolicy, RandomPolicy
+
+PASSENGER = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.3)
+JOURNEY = Journey(amplitude=np.full(12, 1.5))
+
+
+def run(policy, passenger=PASSENGER, journey=JOURNEY, seed=3):
+    env = CueEnv(passenger, journey, seed=seed)
+    policy.reset(journey.n_trials, seed)
+    results = []
+    while not env.done:
+        ctx = env.context()
+        result = env.step(policy.suggest(ctx))
+        policy.observe(ctx, result)
+        results.append(result)
+    return env, results
+
+
+def test_rollout_equals_stepwise_total():
+    env, results = run(FixedPolicy(0.5))
+    total, trace = env.rollout(np.full(JOURNEY.n_trials, 0.5))
+    assert total == pytest.approx(sum(r.true_cost for r in results))
+    assert trace[-1] == pytest.approx(results[-1].true_misc)
+
+
+def test_sickness_accumulates_and_cue_reduces_it():
+    _, none = run(FixedPolicy(0.0))
+    _, full = run(FixedPolicy(1.0))
+    levels = [r.true_misc for r in none]
+    assert np.all(np.diff(levels) > 0)
+    assert full[-1].true_misc < none[-1].true_misc
+
+
+def test_same_cue_gives_different_rating_later():
+    """The moving target: an identical trial costs more once the state has built up."""
+    _, results = run(FixedPolicy(0.5))
+    assert results[-1].true_cost > results[0].true_cost + 1.0
+
+
+def test_noise_is_common_across_policies():
+    env_a, a = run(FixedPolicy(0.3), seed=11)
+    env_b, b = run(FixedPolicy(0.3), seed=11)
+    assert [r.rating for r in a] == [r.rating for r in b]
+    assert np.allclose(env_a._rating_noise, env_b._rating_noise)
+
+
+def test_stop_rule_ends_the_journey():
+    sensitive = Passenger(k1=2000.0, tau1=30.0, tau2=300.0, efficacy=0.0, disruption=0.3)
+    env, results = run(FixedPolicy(0.0), passenger=sensitive)
+    assert env.stopped and len(results) < JOURNEY.n_trials
+    total, _ = env.rollout(np.zeros(JOURNEY.n_trials))
+    charged = sum(r.true_cost for r in results) + env.stop_at * (JOURNEY.n_trials - len(results))
+    assert total == pytest.approx(charged)
+
+
+def test_gating_weakens_the_cue_as_sickness_builds():
+    gated = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, gating=3.0)
+    assert gated.remaining(1.0, rating=0.0) == pytest.approx(0.4)
+    assert gated.remaining(1.0, rating=6.0) > 0.85
+
+
+def test_greybox_learns_efficacy_and_disruption():
+    policy = GreyBoxPolicy(tau1=50.0, tau2=600.0, prior_log_k1=(3.5, 0.8))
+    passenger = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.3,
+                          rating_noise=0.2)  # fmt: skip
+    journey = Journey(amplitude=np.full(30, 1.5))
+    env = CueEnv(passenger, journey, seed=5)
+    policy.reset(journey.n_trials, 5)
+    explore = RandomPolicy()
+    explore.reset(journey.n_trials, 5)
+    while not env.done:
+        ctx = env.context()
+        result = env.step(explore.suggest(ctx))  # informative, varied cue intensities
+        policy.observe(ctx, result)
+    post = policy.posterior_mean()
+    assert post["disruption"] == pytest.approx(0.3, abs=0.25)
+    assert post["efficacy"] > 0.25  # prior mean is 0.3 on [-0.2, 0.8]; data pull it up
+    assert post["ess"] < policy.n_particles
