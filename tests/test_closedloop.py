@@ -82,3 +82,30 @@ def test_greybox_learns_efficacy_and_disruption():
     assert post["disruption"] == pytest.approx(0.3, abs=0.25)
     assert post["efficacy"] > 0.25  # prior mean is 0.3 on [-0.2, 0.8]; data pull it up
     assert post["ess"] < policy.n_particles
+
+
+@pytest.mark.parametrize("target", ["level", "increment"])
+@pytest.mark.parametrize("stationary", [True, False])
+def test_dbo_torch_policies_run_a_journey(stationary, target):
+    """Integration with dbo-torch. Skipped without the ``closedloop`` extra."""
+    pytest.importorskip("dbo_torch")
+    from msbench.closedloop.policies import DBOPolicy
+
+    policy = DBOPolicy(stationary=stationary, target=target)
+    journey = Journey(amplitude=np.full(6, 1.5))
+    _, results = run(policy, journey=journey)
+    assert policy.name == ("bo_" if stationary else "dbo_") + target
+    assert len(results) == journey.n_trials
+    assert all(0.0 <= r.x <= 1.0 for r in results)
+    assert all(0.0 < alpha <= 1.0 for alpha in policy.alphas)
+
+
+def test_state_gp_policy_runs_a_journey():
+    """Contextual GP on BoTorch. Skipped without the ``closedloop`` extra."""
+    pytest.importorskip("botorch")
+    from msbench.closedloop.policies import StateGPPolicy
+
+    journey = Journey(amplitude=np.full(6, 1.5))
+    _, results = run(StateGPPolicy(), journey=journey)
+    assert len(results) == journey.n_trials
+    assert all(0.0 <= r.x <= 1.0 for r in results)

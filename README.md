@@ -10,8 +10,14 @@ Datasets are plug-ins. A new dataset needs either a folder of CSV files or a sma
 ## Install and run
 
 ```bash
+git clone https://github.com/M-Colley/motion-sickness-benchmark
+cd motion-sickness-benchmark
 pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
 pip install -e ".[dev]"
+
+# closed-loop track only (dbo-torch is installed from GitHub, PyPI does not carry it)
+pip install "dbo-torch @ git+https://github.com/M-Colley/dbo-torch"
+pip install -e ".[closedloop]"
 
 msbench list                       # datasets and models
 msbench run --out results/prediction        # prediction track, about 12 min
