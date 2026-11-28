@@ -20,7 +20,9 @@ pip install "dbo-torch @ git+https://github.com/M-Colley/dbo-torch"
 pip install -e ".[closedloop]"
 
 msbench list                       # datasets and models
-msbench run --out results/prediction        # prediction track, about 12 min
+# prediction track on the four datasets of the tables below, about 12 min
+msbench run --datasets atdoms reuten_cues ludicrous_speed hold_me_tight --out results/prediction
+# without --datasets the run covers every dataset; agulhas_winter2022 alone takes several hours
 msbench population                 # individual parameters and cue effects from open data
 python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48
 msbench figures                    # figures from the result tables
