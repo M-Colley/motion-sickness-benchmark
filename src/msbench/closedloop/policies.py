@@ -12,6 +12,13 @@ and after each trial the reported rating and disruption.
     rate is fitted from the data. ``target`` selects what the optimiser is
     told: the cost level (rating plus disruption) or the cost increment (change
     in rating plus disruption).
+``DBOContextPolicy``
+    dbo-torch with the last rating and the provocation amplitude of the coming
+    trial as context variables, told the cost increment. The kernel is
+    ``k_u(u, u') * k_c(c, c') * alpha ** |t - t'|``, and the acquisition search
+    holds the context at its current value. Needs dbo-torch 0.3.0 or newer
+    (``DynamicBO(context_bounds=...)``). The experiment runs it by name only
+    (``dbo_context``, and ``bo_context`` with ``alpha`` pinned to 1).
 ``StateGPPolicy``
     Gaussian process over cue intensity, last rating and provocation
     amplitude. The state enters as context, so the surrogate can represent a
@@ -117,6 +124,50 @@ class DBOPolicy(Policy):
     def observe(self, ctx: Context, result: TrialResult) -> None:
         self._opt.observe([result.x], _target(self.target, ctx, result))
         alpha = getattr(self._opt, "alpha", None)
+        if alpha is not None:
+            self.alphas.append(float(alpha))
+
+
+@dataclass
+class DBOContextPolicy(Policy):
+    """dbo-torch on the cue intensity, with state and provocation as context.
+
+    The context is the passenger's last rating and the provocation amplitude
+    of the coming trial, on the ranges that ``StateGPPolicy`` scales its
+    features by. The target is the cost increment. ``stationary=True`` pins
+    ``alpha = 1`` and keeps the context.
+    """
+
+    stationary: bool = False
+    num_seed_points: int = 3
+    context_bounds: tuple[tuple[float, float], ...] = ((0.0, 10.0), (0.0, 2.0))
+    name: str = "dbo_context"
+
+    def __post_init__(self) -> None:
+        self.alphas: list[float] = []
+
+    def reset(self, n_trials: int, seed: int) -> None:
+        from dbo_torch import DBOConfig, DynamicBO, as_stationary
+
+        config = DBOConfig(num_seed_points=self.num_seed_points, seed=seed, num_restarts=8,
+                           raw_samples=128)  # fmt: skip
+        if self.stationary:
+            config = as_stationary(config)
+        self._opt = DynamicBO(
+            bounds=[(0.0, 1.0)], config=config, context_bounds=list(self.context_bounds)
+        )
+        self.alphas = []
+
+    @staticmethod
+    def _context(ctx: Context) -> list[float]:
+        return [ctx.last_rating, ctx.amplitude]
+
+    def suggest(self, ctx: Context) -> float:
+        return float(self._opt.suggest(context=self._context(ctx))[0])
+
+    def observe(self, ctx: Context, result: TrialResult) -> None:
+        self._opt.observe([result.x], _target("increment", ctx, result), context=self._context(ctx))
+        alpha = self._opt.alpha
         if alpha is not None:
             self.alphas.append(float(alpha))
 
