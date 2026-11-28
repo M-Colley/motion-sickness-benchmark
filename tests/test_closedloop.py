@@ -109,3 +109,35 @@ def test_state_gp_policy_runs_a_journey():
     _, results = run(StateGPPolicy(), journey=journey)
     assert len(results) == journey.n_trials
     assert all(0.0 <= r.x <= 1.0 for r in results)
+
+
+def test_dbo_policy_is_independent_of_the_warning_filters():
+    """BoTorch redraws poor restart points only if it can record its own warning.
+
+    With ``-W ignore`` that redraw was switched off, and the suggestions of this
+    journey changed from the seventh trial on. The policy pins the filter, so
+    both ways of launching Python give the same journey.
+    """
+    pytest.importorskip("dbo_torch")
+    import warnings
+
+    from msbench.closedloop.policies import DBOPolicy
+
+    journey = Journey(amplitude=np.full(10, 1.5))
+
+    def intensities(action):
+        with warnings.catch_warnings():
+            warnings.simplefilter(action)
+            policy = DBOPolicy(stationary=True, target="increment")
+            _, results = run(policy, journey=journey, seed=14)
+        return [r.x for r in results]
+
+    assert intensities("ignore") == intensities("default")
+
+
+def test_run_info_names_the_optimiser_packages():
+    from msbench.closedloop.experiment import run_info
+
+    info = run_info(["base"], 2, ["none"], 0)
+    assert info["passengers_per_scenario"] == 2
+    assert "motion-sickness-benchmark" in info["packages"]

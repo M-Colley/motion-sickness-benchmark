@@ -24,6 +24,7 @@ and after each trial the reported rating and disruption.
 
 from __future__ import annotations
 
+import warnings
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
@@ -104,7 +105,14 @@ class DBOPolicy(Policy):
         self.alphas = []
 
     def suggest(self, ctx: Context) -> float:
-        return float(self._opt.suggest()[0])
+        # BoTorch redraws poor restart points only if it can record its own
+        # BadInitialCandidatesWarning. A launch with warnings ignored (-W ignore)
+        # switches that redraw off and changes the journey, so the filter is pinned.
+        from botorch.exceptions.warnings import BadInitialCandidatesWarning
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("default", BadInitialCandidatesWarning)
+            return float(self._opt.suggest()[0])
 
     def observe(self, ctx: Context, result: TrialResult) -> None:
         self._opt.observe([result.x], _target(self.target, ctx, result))

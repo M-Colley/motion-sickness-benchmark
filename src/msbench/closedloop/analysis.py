@@ -1,6 +1,8 @@
 """Secondary analyses of the closed-loop journeys.
 
-``python -m msbench.closedloop.analysis results/closedloop`` writes
+``python -m msbench.closedloop.experiment`` writes these tables together with
+the journeys. ``python -m msbench.closedloop.analysis [folder]`` rebuilds them
+from an existing ``journeys.csv``:
 
 ``paired.csv``
     Paired differences in cost per trial between policies on the same
@@ -14,7 +16,7 @@
 
 from __future__ import annotations
 
-import sys
+import argparse
 from pathlib import Path
 
 import numpy as np
@@ -26,7 +28,11 @@ PAIRS = (
     ("dbo_level", "bo_level"),
     ("dbo_increment", "bo_increment"),
     ("bo_increment", "bo_level"),
+    ("bo_level", "half"),
+    ("dbo_level", "half"),
     ("bo_increment", "half"),
+    ("dbo_increment", "half"),
+    ("state_gp", "half"),
     ("state_gp", "bo_increment"),
     ("greybox_plan", "bo_increment"),
     ("greybox_plan", "half"),
@@ -114,9 +120,8 @@ def identification_table(journeys: pd.DataFrame, responder: float = 0.3) -> pd.D
     return pd.DataFrame(rows)
 
 
-def main(argv: list[str] | None = None) -> None:
-    out = Path((argv or sys.argv[1:])[0])
-    journeys = pd.read_csv(out / "journeys.csv")
+def write_tables(out: Path, journeys: pd.DataFrame) -> None:
+    """Write ``paired.csv``, ``alpha.csv`` and ``identification.csv`` next to the journeys."""
     for name, table in (
         ("paired", paired_differences(journeys)),
         ("alpha", alpha_table(journeys)),
@@ -124,6 +129,18 @@ def main(argv: list[str] | None = None) -> None:
     ):
         table.to_csv(out / f"{name}.csv", index=False, float_format="%.4g")
         print(f"{name}: {len(table)} rows")
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    parser.add_argument(
+        "folder", nargs="?", default="results/closedloop", help="folder with journeys.csv"
+    )
+    args = parser.parse_args(argv)
+    out = Path(args.folder)
+    write_tables(out, pd.read_csv(out / "journeys.csv"))
 
 
 if __name__ == "__main__":
