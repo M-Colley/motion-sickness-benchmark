@@ -163,7 +163,13 @@ class DBOContextPolicy(Policy):
         return [ctx.last_rating, ctx.amplitude]
 
     def suggest(self, ctx: Context) -> float:
-        return float(self._opt.suggest(context=self._context(ctx))[0])
+        # Same pin as in DBOPolicy.suggest: the redraw of poor restart points
+        # must not depend on the warning filters of the launch.
+        from botorch.exceptions.warnings import BadInitialCandidatesWarning
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("default", BadInitialCandidatesWarning)
+            return float(self._opt.suggest(context=self._context(ctx))[0])
 
     def observe(self, ctx: Context, result: TrialResult) -> None:
         self._opt.observe([result.x], _target("increment", ctx, result), context=self._context(ctx))
