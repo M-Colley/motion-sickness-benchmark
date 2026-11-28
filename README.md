@@ -30,7 +30,7 @@ Raw data are downloaded from the original repositories on first use, verified ag
 
 ## Data
 
-A systematic search of eight research-data indexes (27 November 2026) found no open dataset that pairs recorded six-degree-of-freedom vehicle motion with sickness ratings of individual passengers on the road. Four datasets are usable and integrated, 88 participants and 275 sessions in total. [docs/datasets.md](docs/datasets.md) lists them with licences, caveats, the datasets that are not yet integrated, and the data that are not open.
+A systematic search of eight research-data indexes (27 November 2026) found no open dataset that pairs recorded six-degree-of-freedom vehicle motion with sickness ratings of individual passengers on the road. Five datasets are integrated, 104 participants and 413 sessions in total. [docs/datasets.md](docs/datasets.md) lists them with licences, caveats, the datasets that are not yet integrated, and the data that are not open.
 
 | id | N | setting | motion input | ratings |
 |---|---|---|---|---|
@@ -38,6 +38,9 @@ A systematic search of eight research-data indexes (27 November 2026) found no o
 | `reuten_cues` | 24 | linear sled, anticipatory versus control cues | on and off times only | MISC every 60 s |
 | `ludicrous_speed` | 17 | passenger car with VR headset and reading task | longitudinal acceleration from 1 Hz speed | MISC dial |
 | `hold_me_tight` | 30 | passenger car, cornering, active seat belt | per-minute statistics | FMS every minute |
+| `agulhas_winter2022` | 16 | research vessel, 20-day voyage through open water and ice | weighted vertical acceleration per 5 min | illness rating 0 to 3, self-initiated |
+
+The results below were computed on the first four datasets. `agulhas_winter2022` was added afterwards and is not part of them.
 
 ## Prediction track
 
@@ -145,6 +148,7 @@ The learner assumes population time constants and a linear cue response, while t
 - The forecast protocol uses a single multiplicative gain. It is a baseline, and a filter over more parameters should do better.
 - `ludicrous_speed` condition labels differ between its files and were matched by section duration. Vestibular-only entrants do not use them.
 - The acceleration statistics of `hold_me_tight` have undocumented units. The benchmark uses its MSDV column to derive a weighted r.m.s. acceleration per minute.
+- `agulhas_winter2022` cuts a continuous voyage into one session per calendar day, and three of its inputs rest on assumptions that the files do not settle: the clock of the motion record, the link between location names and motion columns, and the cabin positions ([docs/datasets.md](docs/datasets.md)).
 - The virtual passengers of the closed-loop track have dynamics estimated from 17 people on a motion simulator, and their cue response is assumed.
 
 ## Development
