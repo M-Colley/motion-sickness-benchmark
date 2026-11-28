@@ -60,7 +60,7 @@ class MyStudy(msbench.Dataset):
         url="https://doi.org/...",
         doi="...",
         licence="CC BY 4.0",
-        level="motion",          # motion, features or exposure
+        level="motion",  # motion, features or exposure
         rating_scale="misc",
         n_participants=24,
         setting="...",
@@ -69,10 +69,17 @@ class MyStudy(msbench.Dataset):
     files = (RemoteFile("data.csv", "https://.../data.csv", "<sha256>"),)
 
     def load(self) -> Iterator[Session]:
-        paths = self.fetch()     # downloads once, verifies the checksum, caches
+        paths = self.fetch()  # downloads once, verifies the checksum, caches
         ...
-        yield Session(dataset=self.info.id, participant=..., session=..., ratings=Ratings(...),
-                      motion_on=((0.0, 1800.0),), duration=1800.0, motion=...)
+        yield Session(
+            dataset=self.info.id,
+            participant=...,
+            session=...,
+            ratings=Ratings(...),
+            motion_on=((0.0, 1800.0),),
+            duration=1800.0,
+            motion=...,
+        )
 ```
 
 Publish it from your own package with an entry point, and it appears in `msbench list` for everyone who installs the package:

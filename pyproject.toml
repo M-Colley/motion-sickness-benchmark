@@ -30,7 +30,7 @@ dependencies = [
 [project.optional-dependencies]
 plot = ["matplotlib>=3.9"]
 closedloop = ["torch>=2.4", "botorch>=0.13", "dbo-torch"]
-dev = ["pytest>=8", "ruff>=0.12", "matplotlib>=3.9"]
+dev = ["pytest>=8", "ruff>=0.17", "matplotlib>=3.9"]
 
 [project.scripts]
 msbench = "msbench.cli:main"
