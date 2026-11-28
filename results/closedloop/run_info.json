@@ -1,0 +1,56 @@
+{
+  "scenarios": [
+    "base",
+    "marginal",
+    "strong",
+    "gated",
+    "long"
+  ],
+  "passengers_per_scenario": 48,
+  "policies": [
+    "none",
+    "full",
+    "half",
+    "random",
+    "bo_level",
+    "dbo_level",
+    "bo_increment",
+    "dbo_increment",
+    "state_gp",
+    "greybox",
+    "greybox_no_transfer",
+    "greybox_plan",
+    "greybox_design",
+    "greybox_probe"
+  ],
+  "seed": 0,
+  "python": "3.13.9",
+  "platform": "Windows",
+  "packages": {
+    "motion-sickness-benchmark": "0.1.0",
+    "motion-sickness-models": "0.1.0",
+    "dbo-torch": "0.2.0 (commit 1a268cd)",
+    "botorch": "0.18.0",
+    "gpytorch": "1.15.2",
+    "torch": "2.12.0+cpu",
+    "numpy": "2.5.1",
+    "scipy": "1.16.3",
+    "pandas": "2.3.3"
+  },
+  "cpu_minutes_by_policy": {
+    "none": 0.1,
+    "full": 0.1,
+    "half": 0.1,
+    "random": 0.1,
+    "bo_level": 76.4,
+    "dbo_level": 50.1,
+    "bo_increment": 48.8,
+    "dbo_increment": 58.4,
+    "state_gp": 10.3,
+    "greybox": 0.2,
+    "greybox_no_transfer": 0.2,
+    "greybox_plan": 0.7,
+    "greybox_design": 0.5,
+    "greybox_probe": 0.1
+  }
+}

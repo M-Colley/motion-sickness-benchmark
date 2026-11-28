@@ -18,10 +18,14 @@ Reference values per passenger and journey:
 from __future__ import annotations
 
 import argparse
+import importlib
+import json
 import os
+import platform
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
+from importlib import metadata
 from pathlib import Path
 
 import numpy as np
@@ -230,6 +234,52 @@ def run_experiment(
     return frame
 
 
+def run_info(scenarios, n_passengers: int, policies, seed: int) -> dict:
+    """Settings and package versions behind a result folder.
+
+    The optimiser policies follow the installed versions of PyTorch, BoTorch
+    and dbo-torch to the last digit, so a result table is only reproducible
+    together with this record.
+    """
+    modules = {
+        "motion-sickness-benchmark": "msbench",
+        "motion-sickness-models": "msmodels",
+        "dbo-torch": "dbo_torch",
+        "botorch": "botorch",
+        "gpytorch": "gpytorch",
+        "torch": "torch",
+        "numpy": "numpy",
+        "scipy": "scipy",
+        "pandas": "pandas",
+    }
+    packages = {}
+    for name, module in modules.items():
+        try:
+            dist = metadata.distribution(name)
+        except metadata.PackageNotFoundError:
+            continue
+        # The imported module is what ran. Its version wins over the package
+        # metadata, which an interrupted upgrade can leave behind.
+        try:
+            version = getattr(importlib.import_module(module), "__version__", None)
+        except ImportError:
+            version = None
+        packages[name] = version or dist.version
+        direct = dist.read_text("direct_url.json")
+        commit = json.loads(direct).get("vcs_info", {}).get("commit_id") if direct else None
+        if commit:
+            packages[name] += f" (commit {commit[:7]})"
+    return {
+        "scenarios": list(scenarios),
+        "passengers_per_scenario": n_passengers,
+        "policies": list(policies),
+        "seed": seed,
+        "python": platform.python_version(),
+        "platform": platform.system(),
+        "packages": packages,
+    }
+
+
 def summarise(frame: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for (scenario, policy), g in frame.groupby(["scenario", "policy"], sort=False):
@@ -265,9 +315,19 @@ def main(argv: list[str] | None = None) -> None:
         frames.append(frame)
         print(f"scenario {scenario}: {len(frame)} journeys in {time.time() - t0:.0f} s", flush=True)
     journeys = pd.concat(frames, ignore_index=True)
+    # Run times differ between runs. They go to run_info.json, so that journeys.csv
+    # is identical whenever the code and the package versions are.
+    cpu_minutes = (journeys.groupby("policy", sort=False)["seconds"].sum() / 60).round(1).to_dict()
+    journeys = journeys.drop(columns="seconds")
     journeys.to_csv(out / "journeys.csv", index=False, float_format="%.6g")
     summary = summarise(journeys)
     summary.to_csv(out / "summary.csv", index=False, float_format="%.6g")
+    from .analysis import write_tables
+
+    write_tables(out, journeys)
+    info = run_info(args.scenarios, args.n, args.policies, args.seed)
+    info["cpu_minutes_by_policy"] = cpu_minutes
+    (out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     cols = ["scenario", "policy", "cost_per_trial", "regret_per_trial", "gap_closed",
             "final_misc", "mean_x", "stopped", "worse_than_none"]  # fmt: skip
     print(summary[cols].round(3).to_string(index=False))

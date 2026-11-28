@@ -22,7 +22,7 @@ pip install -e ".[closedloop]"
 msbench list                       # datasets and models
 msbench run --out results/prediction        # prediction track, about 12 min
 msbench population                 # individual parameters and cue effects from open data
-python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48
+python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48   # closed-loop track, all tables
 msbench figures                    # figures from the result tables
 ```
 
@@ -110,22 +110,24 @@ Regret per trial against a clairvoyant reference, in rating-equivalent units (lo
 |---|---|---|---|---|---|---|
 | mechanistic learner, plans to journey end | 0.22 | 0.42 | 0.08 | 0.08 | 0.25 | 0.21 |
 | fixed half intensity | 0.19 | 0.28 | 0.24 | 0.17 | 0.21 | 0.22 |
-| BO on cost increment | 0.23 | 0.34 | 0.20 | 0.18 | 0.29 | 0.25 |
+| BO on cost increment | 0.24 | 0.34 | 0.20 | 0.17 | 0.30 | 0.25 |
 | state-conditioned GP | 0.23 | 0.33 | 0.25 | 0.18 | 0.26 | 0.25 |
-| BO on cost level | 0.26 | 0.32 | 0.26 | 0.22 | 0.28 | 0.27 |
-| dbo-torch on cost increment | 0.25 | 0.35 | 0.21 | 0.19 | 0.34 | 0.27 |
-| random intensity | 0.27 | 0.34 | 0.39 | 0.25 | 0.28 | 0.30 |
-| dbo-torch on cost level | 0.31 | 0.40 | 0.30 | 0.25 | 0.34 | 0.32 |
+| dbo-torch on cost increment | 0.24 | 0.34 | 0.21 | 0.20 | 0.32 | 0.26 |
+| BO on cost level | 0.25 | 0.32 | 0.25 | 0.21 | 0.28 | 0.26 |
+| random intensity | 0.27 | 0.34 | 0.39 | 0.25 | 0.27 | 0.30 |
+| dbo-torch on cost level | 0.31 | 0.40 | 0.30 | 0.26 | 0.35 | 0.32 |
 | no cue | 0.36 | 0.72 | 0.14 | 0.12 | 0.44 | 0.35 |
-| full cue | 0.50 | 0.30 | 1.18 | 0.66 | 0.44 | 0.62 |
+| full cue | 0.50 | 0.30 | 1.18 | 0.66 | 0.43 | 0.62 |
+
+The tables in `results/closedloop` are the output of the command above, with the package versions listed in [run_info.json](results/closedloop/run_info.json). The optimiser policies follow the versions of PyTorch, BoTorch and dbo-torch to the last digit, so other versions give slightly different journeys. BoTorch redraws poor restart points only when it can record one of its own warnings. A launch with `-W ignore` therefore changed about 30 % of the optimiser journeys in an earlier version of these tables. The policy now pins the warning filter, and a test checks that both ways of launching give the same journey.
 
 ### Can dbo-torch be used on this moving target?
 
 Not as it stands. Paired differences on the same passengers with 95 % bootstrap intervals are in [results/closedloop/paired.csv](results/closedloop/paired.csv).
 
-1. **On the cost level, dbo-torch detects the drift and still does worse than stationary BO.** It fitted a decay of 0.92 to 0.96 per trial, and the decay was below 0.99 in 96 to 100 % of journeys. Its cost per trial was higher than that of stationary BO in all five scenarios, by 0.04 to 0.09 rating points (every interval excludes zero, 67 to 85 % of passengers). Discounting old trials leaves too few of the 20 to 40 observations to locate a good intensity.
+1. **On the cost level, dbo-torch detects the drift and still does worse than stationary BO.** It fitted a decay of 0.92 to 0.96 per trial, and the decay was below 0.99 in 96 to 100 % of journeys. Its cost per trial was higher than that of stationary BO in all five scenarios, by 0.04 to 0.08 rating points (every interval excludes zero, 75 to 83 % of passengers). Discounting old trials leaves too few of the 20 to 40 observations to locate a good intensity.
 2. **On the cost increment the drift disappears.** Feeding the change in rating instead of its level made the target nearly stationary (median decay 0.999 to 1.000), and dbo-torch then behaves like stationary BO. Differencing is the cheapest way to use either optimiser here.
-3. **No black-box optimiser beat a fixed mid-intensity cue.** BO on the increment was level with the fixed cue in four scenarios and worse in the long one (+0.09, interval 0.02 to 0.16). With an integer rating per trial, 20 to 40 trials do not carry enough information to tune one continuous parameter per person.
+3. **No black-box optimiser beat a fixed mid-intensity cue.** Of the 25 paired comparisons between the five optimisers and the fixed cue, none favours an optimiser and 12 favour the fixed cue. BO on the increment was level with the fixed cue in four scenarios and worse in the long one (+0.09, interval 0.02 to 0.17). With an integer rating per trial, 20 to 40 trials do not carry enough information to tune one continuous parameter per person.
 4. **The reasons are structural.** The drift follows the exposure and the optimiser's own choices, which a kernel in time cannot represent (the dbo-torch README names this case as a misspecification). The budget is a quarter to a half of the 80 iterations of the published validation. `suggest()` takes no context, so the optimiser cannot use the state estimate or the route preview.
 
 What would make it usable: a context input (state estimate and upcoming provocation) in the kernel and in `suggest`, a mechanistic mean function, and a time index that spans a passenger's journeys.
