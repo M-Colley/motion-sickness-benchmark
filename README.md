@@ -20,7 +20,7 @@ pip install "dbo-torch @ git+https://github.com/M-Colley/dbo-torch"
 pip install -e ".[closedloop]"
 
 msbench list                       # datasets and models
-msbench run --out results/prediction        # prediction track, about 12 min
+msbench run --out results/prediction        # prediction track, about 30 min
 msbench population                 # individual parameters and cue effects from open data
 python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48   # closed-loop track, all tables
 msbench figures                    # figures from the result tables
@@ -43,6 +43,8 @@ A systematic search of eight research-data indexes (27 November 2026) found no o
 
 **Entrants.** A drive source (a model's conflict or weighted acceleration, a recorded motion feature, or the bare exposure indicator), an accumulator, and a link to the rating scale. Two tiers are scored. The *published* tier uses every model preset with its published parameters, once unchanged where the model already predicts the dataset's scale (`@zero_shot`) and once with a two-parameter link fitted on the training participants. The *structure* tier fits all parameters of each accumulator structure on the training participants, so structures compete on equal terms.
 
+**Fitting.** Fitted parameters minimise the squared error on the ratings of the training participants (bounded least squares, `scipy.optimize.least_squares`). Every fit starts from the declared parameter values and from two random perturbations of them. A fit with time constants also starts from seven points that spread each time constant over its bounds. The solution with the lowest training error is kept. With the first three starts alone, 243 of the 1610 fits on the four datasets end more than 0.01 % above the lowest training error of 17 starts. `msbench run --spread 0` reproduces the tables of that rule.
+
 **Protocols.** `lopo` holds out one participant and predicts them with no personal information. `personal` adds one personal gain estimated from the held-out participant's other sessions. `forecast` updates a personal gain from the ratings of the running session and predicts the rating 2, 5 and 10 min ahead.
 
 **Baselines.** `baseline_clock` (elapsed time), `baseline_exposure_time` (time in motion), and for forecasts persistence (the current rating).
@@ -64,7 +66,7 @@ RMSE on held-out participants in rating points. The best entrant is selected on 
 
 - For an unseen passenger, the best of all published and fitted models lowers the error of a clock by 0.5 to 13 %.
 - One personal gain lowers it by a further 17 to 32 %.
-- On `atdoms`, Oman-type two-path dynamics score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). The differences between structures are of the size of the bootstrap intervals.
+- On `atdoms`, Oman two-path dynamics with an output power law score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), the two-path variant with a Hill-saturated input (1.72 to 1.73), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). The differences between structures are of the size of the bootstrap intervals.
 - The three subjective-vertical-conflict presets give the same score on `atdoms` (1.75). The motion has one axis and one frequency, so perception stages cannot be told apart after calibration. No open dataset can currently discriminate them.
 - The dose value of ISO 2631-1 is defined for vertical motion and is zero for all four datasets, whose motion is horizontal.
 
@@ -76,12 +78,12 @@ One fixed entrant (`oman_power|exposure`, anchored on the current rating, person
 
 | dataset | 2 min | 5 min | 10 min |
 |---|---|---|---|
-| `atdoms` | 0.60 vs 0.69 | 0.93 vs 1.21 | 1.40 vs 1.76 |
-| `reuten_cues` | 0.97 vs 1.31 | 1.20 vs 1.95 | 1.79 vs 2.56 |
-| `hold_me_tight` | 0.98 vs 1.14 | 1.53 vs 2.02 | 2.26 vs 3.10 |
-| `ludicrous_speed` | 0.20 vs 0.15 | 0.39 vs 0.29 | 0.33 vs 0.28 |
+| `atdoms` | 0.59 vs 0.69 | 0.93 vs 1.21 | 1.40 vs 1.76 |
+| `reuten_cues` | 0.96 vs 1.31 | 1.19 vs 1.95 | 1.78 vs 2.56 |
+| `hold_me_tight` | 0.99 vs 1.14 | 1.54 vs 2.01 | 2.26 vs 3.10 |
+| `ludicrous_speed` | 0.20 vs 0.15 | 0.38 vs 0.28 | 0.33 vs 0.28 |
 
-The forecast lowers the error of persistence by 14 to 26 % at 2 min and by 20 to 30 % at 10 min on three datasets. It is worse than persistence on `ludicrous_speed`, where ratings stayed near zero. As a detector of a rating of 4 or more five minutes ahead, the forecast reaches an AUC of 0.71 to 0.84, against 0.76 to 0.81 for the current rating alone. The motion in all four datasets is stationary within a session, so none of them can show what a forecast gains from knowing the road ahead.
+The forecast lowers the error of persistence by 13 to 27 % at 2 min and by 20 to 30 % at 10 min on three datasets. It is worse than persistence on `ludicrous_speed`, where ratings stayed near zero. As a detector of a rating of 4 or more five minutes ahead, the forecast reaches an AUC of 0.71 to 0.84, against 0.76 to 0.81 for the current rating alone. The motion in all four datasets is stationary within a session, so none of them can show what a forecast gains from knowing the road ahead.
 
 ### Result 3: what open data say about individual parameters and cue effects
 
