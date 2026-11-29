@@ -67,6 +67,7 @@ def run_benchmark(
     n_starts: int = 3,
     seed: int = 0,
     verbose: bool = True,
+    n_spread: int = 7,
 ) -> dict[str, pd.DataFrame]:
     """Run the benchmark and write per-participant scores, summaries and fits."""
     out_dir = Path(out_dir)
@@ -80,7 +81,12 @@ def run_benchmark(
                 continue
             t_start = time.time()
             results = run_protocols(
-                entrant, sessions, protocols=protocols, n_starts=n_starts, seed=seed
+                entrant,
+                sessions,
+                protocols=protocols,
+                n_starts=n_starts,
+                seed=seed,
+                n_spread=n_spread,
             )
             meta = {
                 "dataset": dname,

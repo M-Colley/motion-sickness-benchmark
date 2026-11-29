@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.optimize import least_squares
+from scipy.stats import qmc
 
 from .entrants import TIME_UNIT, Entrant
 from .schema import Session
@@ -131,10 +132,51 @@ def _unpack(names: list[str], logs: list[bool], x: np.ndarray) -> GroupFit:
     return GroupFit(theta=theta, a=a, p=p)
 
 
+def _time_constants(entrant: Entrant, names: list[str]) -> list[int]:
+    """Positions of the fitted time constants among the optimisation variables."""
+    units = {s.name: s.unit for s in entrant.accumulator.param_specs()}
+    return [
+        i
+        for i, name in enumerate(names)
+        if name.startswith("theta.") and units[name.removeprefix("theta.")] == TIME_UNIT
+    ]
+
+
+def spread_points(n: int, d: int) -> np.ndarray:
+    """The first ``n`` points of the unscrambled Sobol sequence in ``[0, 1)^d``, origin skipped.
+
+    The sequence is nested, so a run with more spread starts repeats the
+    starts of a run with fewer. In one dimension the points are 1/2, 3/4,
+    1/4, 3/8, 7/8, 5/8, 1/8.
+    """
+    if n <= 0 or d <= 0:
+        return np.empty((0, max(d, 0)))
+    m = int(np.ceil(np.log2(n + 1)))
+    return qmc.Sobol(d, scramble=False).random_base2(m)[1 : n + 1]
+
+
 def fit_group(
-    design: Design, train: np.ndarray, n_starts: int = 3, seed: int = 0, max_nfev: int = 200
+    design: Design,
+    train: np.ndarray,
+    n_starts: int = 3,
+    seed: int = 0,
+    max_nfev: int = 200,
+    n_spread: int = 7,
 ) -> GroupFit:
-    """Estimate group parameters on the ratings selected by the boolean mask ``train``."""
+    """Estimate group parameters on the ratings selected by the boolean mask ``train``.
+
+    The optimiser runs from the declared values, from ``n_starts - 1``
+    Gaussian perturbations of them, and from ``n_spread`` starts that place
+    every fitted time constant at a point of ``spread_points`` across its
+    bounds, in the coordinates of the optimiser (log10 for the msmodels time
+    constants). A spread start keeps the declared values of the other
+    parameters and restarts the gain of a ``gain`` or ``power`` link at its
+    least-squares value. Entrants without a fitted time constant get no
+    spread starts. The training error of a structure with time constants can
+    have local optima at several time scales, and the perturbations stay
+    close to the declared ones. The fit with the lowest training SSE wins and
+    the earlier start wins a tie, so adding starts never raises it.
+    """
     entrant = design.entrant
     obs = design.obs[train]
     names, x0, lo, hi, logs = _pack(entrant)
@@ -146,19 +188,32 @@ def fit_group(
         pred = design.predict(_unpack(names, logs, x))[train]
         return np.nan_to_num(pred - obs, nan=1e3, posinf=1e3, neginf=-1e3)
 
-    if "link.a" in names:
-        # Start the gain at its least-squares value for the starting parameters.
+    def start_gain(x: np.ndarray, theta: dict[str, float] | None = None) -> np.ndarray:
+        """Start the gain of the link at its least-squares value for ``theta``.
+
+        ``None`` stands for the declared accumulator parameters.
+        """
+        if "link.a" not in names:
+            return x
         i = names.index("link.a")
-        raw = design.raw()[train]
+        raw = design.raw(theta)[train]
         denom = float(np.dot(raw, raw))
         gain = float(np.dot(raw, obs)) / denom if denom > 0 else 1.0
-        x0[i] = np.clip(np.log10(np.clip(gain, *_A_BOUNDS)), lo[i], hi[i])
+        x = x.copy()
+        x[i] = np.clip(np.log10(np.clip(gain, *_A_BOUNDS)), lo[i], hi[i])
+        return x
 
+    x0 = start_gain(x0)
     rng = np.random.default_rng(seed)
     starts = [x0]
     span = np.minimum(hi - lo, 2.0)
     for _ in range(max(n_starts - 1, 0)):
         starts.append(np.clip(x0 + rng.normal(0.0, 0.15, size=x0.size) * span, lo, hi))
+    tc = _time_constants(entrant, names)
+    for u in spread_points(n_spread, len(tc)):
+        x = x0.copy()
+        x[tc] = lo[tc] + u * (hi[tc] - lo[tc])
+        starts.append(start_gain(x, _unpack(names, logs, x).theta))
 
     best = None
     for start in starts:
