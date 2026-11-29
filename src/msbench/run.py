@@ -27,13 +27,18 @@ FORECAST_COLUMNS = (
 
 
 def entrants_for(dataset: Dataset, tiers: tuple[str, ...]) -> list[Entrant]:
-    """Entrants that can run on the dataset, by tier (``published``, ``structure``)."""
+    """Entrants that can run on the dataset, by tier (``published``, ``structure``).
+
+    The baselines and the fitted structures simulate on the step that the
+    dataset declares in ``DatasetInfo.sim_step``.
+    """
     sessions = dataset.sessions
+    fs = 1.0 / dataset.info.sim_step
     out: list[Entrant] = []
     if "published" in tiers:
-        out += published_entrants(dataset.info.rating_scale)
+        out += published_entrants(dataset.info.rating_scale, fs=fs)
     if "structure" in tiers:
-        out += structure_entrants(default_sources(sessions))
+        out += structure_entrants(default_sources(sessions), fs=fs)
     return [e for e in out if any(e.applies_to(s) for s in sessions)]
 
 

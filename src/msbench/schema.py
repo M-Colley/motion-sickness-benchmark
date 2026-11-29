@@ -21,6 +21,7 @@ first motion phase unless a plug-in documents otherwise.
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -109,8 +110,10 @@ class Session:
         return "features" if self.features else "exposure"
 
     def time_grid(self, fs: float) -> np.ndarray:
-        """Session clock sampled at ``fs`` from ``t0`` to ``duration``."""
-        n = round((self.duration - self.t0) * fs) + 1
+        """Session clock sampled at ``fs`` from ``t0`` to the first sample at or after
+        ``duration``. Every rating of the session then lies between two samples, also
+        on a step that does not divide the length of the session."""
+        n = math.ceil((self.duration - self.t0) * fs - 1e-9) + 1
         return self.t0 + np.arange(n) / fs
 
     def exposure(self, fs: float) -> np.ndarray:
@@ -141,7 +144,18 @@ class DatasetInfo:
     n_participants: int | None = None
     setting: str = ""
     notes: str = ""
+    sim_step: float = 1.0
+    """Step in seconds on which the baselines and the fitted structures simulate
+    a session. A dataset with sessions of many hours and input on a coarse grid
+    can raise it to shorten the run. Above 1 s the step is a whole number of
+    seconds, the input is averaged over each step, and a fitted time constant
+    cannot fall below the step. A step above the interval of the features
+    smooths the input."""
 
     def __post_init__(self) -> None:
         if self.level not in LEVELS:
             raise ValueError(f"level must be one of {LEVELS}")
+        if not self.sim_step > 0:
+            raise ValueError("sim_step must be a positive number of seconds")
+        if self.sim_step > 1.0 and self.sim_step != round(self.sim_step):
+            raise ValueError("sim_step above 1 s must be a whole number of seconds")

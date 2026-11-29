@@ -104,10 +104,11 @@ def write_leaderboard(tables: dict[str, pd.DataFrame], path: Path) -> str:
             info = datasets[dname].info if dname in datasets else None
             parts.append(f"## {dname}")
             if info is not None:
+                step = "" if info.sim_step == 1.0 else f" Simulation step: {info.sim_step:g} s."
                 parts += [
                     "",
                     f"{info.title}. {info.setting}. Scale: {info.rating_scale}. "
-                    f"Input level: {info.level}. Licence: {info.licence}.",
+                    f"Input level: {info.level}. Licence: {info.licence}.{step}",
                 ]
             for pname, psum in dsum.groupby("protocol", sort=False):
                 parts += ["", f"### Protocol: {pname}", "", PROTOCOL_TEXT.get(pname, ""), ""]

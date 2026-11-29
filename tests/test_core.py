@@ -6,18 +6,29 @@ import msmodels as ms
 import numpy as np
 import pandas as pd
 import pytest
-from msmodels.accumulators import OmanPower
+from msmodels.accumulators import LeakyDose, OmanPower
+from scipy.integrate import trapezoid
 
 import msbench
 from msbench import metrics
 from msbench.datasets.folder import FolderDataset
-from msbench.entrants import ExposureSource, default_sources, structure_entrants
-from msbench.fitting import Design, fit_gain, fit_group
+from msbench.entrants import (
+    Entrant,
+    ExposureSource,
+    FeatureSource,
+    _step_means,
+    default_sources,
+    structure_entrants,
+)
+from msbench.fitting import Design, _pack, fit_gain, fit_group
 from msbench.protocols import run_protocols
-from msbench.schema import DatasetInfo, Ratings, Session
+from msbench.run import entrants_for
+from msbench.schema import DatasetInfo, Features, Ratings, Session
 
 TRUE = OmanPower(k1=30.0, k2=1.0, tau1=60.0, tau2=500.0, p=0.4)
 FS = 10.0
+LEAKY = LeakyDose(gain=0.02, tau=1800.0)
+COARSE_STEP = 60.0
 
 
 def synthetic_sessions(n_participants: int = 6, noise: float = 0.2) -> list[Session]:
@@ -64,6 +75,55 @@ class Synthetic(msbench.Dataset):
 
     def load(self) -> Iterator[Session]:
         yield from synthetic_sessions()
+
+
+def coarse_sessions(n_participants: int = 4, noise: float = 0.05) -> list[Session]:
+    """Sessions of 6 h: one intensity value per 5 min and ratings of a known leaky dose.
+
+    The length is no multiple of the 60 s step, and the last rating lies at the end.
+    """
+    rng = np.random.default_rng(1)
+    duration = 6 * 3600.0 + 25.0
+    t = np.arange(round(duration) + 1.0)
+    out = []
+    for i in range(n_participants):
+        gain = float(np.exp(rng.normal(0.0, 0.3)))
+        for j in range(2):
+            start = np.arange(0.0, duration, 300.0) + 17.0  # off the 60 s grid on purpose
+            value = 0.3 + 0.2 * np.sin(2 * np.pi * start / 7200.0 + i + j)
+            value += rng.normal(0.0, 0.05, start.size)
+            feature = Features(t=start, value=np.maximum(value, 0.0), name="aw", unit="m/s^2")
+            traj, _ = LEAKY.run(feature.sample(t), 1.0)
+            tr = np.append(np.arange(1337.0, duration, 1200.0), duration)
+            rating = gain * np.interp(tr, t, traj) + rng.normal(0.0, noise, tr.size)
+            out.append(
+                Session(
+                    dataset="synthetic_coarse",
+                    participant=f"C{i:02d}",
+                    session=f"D{j}",
+                    ratings=Ratings(t=tr, value=np.maximum(rating, 0.0), scale="misc"),
+                    motion_on=((0.0, duration),),
+                    duration=duration,
+                    features={"aw": feature},
+                )
+            )
+    return out
+
+
+@msbench.register_dataset
+class SyntheticCoarse(msbench.Dataset):
+    info = DatasetInfo(
+        id="synthetic_coarse",
+        title="Synthetic sessions of 6 h with 5 min input",
+        citation="generated in the test suite",
+        url="",
+        licence="CC0",
+        level="features",
+        sim_step=COARSE_STEP,
+    )
+
+    def load(self) -> Iterator[Session]:
+        yield from coarse_sessions()
 
 
 def test_registered_dataset_is_discoverable():
@@ -134,6 +194,103 @@ def test_vertical_only_model_is_not_applicable_to_horizontal_motion():
     assert run_protocols(iso, sessions) == {}
 
 
+def test_dataset_info_checks_the_step():
+    base = {"id": "x", "title": "", "citation": "", "url": "", "licence": "CC0"}
+    assert DatasetInfo(**base).sim_step == 1.0
+    assert DatasetInfo(**base, sim_step=0.5).sim_step == 0.5
+    for bad in (0.0, -1.0, 2.5):
+        with pytest.raises(ValueError, match="sim_step"):
+            DatasetInfo(**base, sim_step=bad)
+
+
+def test_dataset_step_reaches_baselines_and_structures():
+    coarse = entrants_for(msbench.get_dataset("synthetic_coarse"), ("published", "structure"))
+    assert {e.family for e in coarse} == {"baseline", "structure"}
+    assert all(e.fs == pytest.approx(1.0 / COARSE_STEP) for e in coarse)
+    default = entrants_for(msbench.get_dataset("synthetic"), ("structure",))
+    assert all(e.fs == 1.0 for e in default)
+
+
+def test_time_constants_stay_at_or_above_the_step():
+    for step in (1.0, COARSE_STEP):
+        for entrant in structure_entrants({"exposure": ExposureSource()}, fs=1.0 / step):
+            specs = {s.name: s for s in entrant.accumulator.param_specs()}
+            names, x0, lo, _, logs = _pack(entrant)
+            for name, start, lower, is_log in zip(names, x0, lo, logs, strict=True):
+                spec = specs.get(name.removeprefix("theta."))
+                if spec is None or spec.unit != "s":
+                    continue
+                # At 1 s the declared bounds hold. At 60 s the step replaces lower ones.
+                floor = max(spec.bounds[0], step)
+                assert (10.0**lower if is_log else lower) == pytest.approx(floor)
+                assert start >= lower
+    with pytest.raises(ValueError, match="time constant tau"):
+        Entrant("fixed", ExposureSource(), LeakyDose(gain=1.0, tau=30.0), fs=1.0 / COARSE_STEP)
+
+
+def test_grid_covers_the_end_of_the_session():
+    session = coarse_sessions(1)[0]
+    for fs in (10.0, 1.0):  # the step divides the length: one sample at the end, as before
+        grid = session.time_grid(fs)
+        assert grid.size == round(session.duration * fs) + 1 and grid[-1] == session.duration
+    coarse = session.time_grid(1.0 / COARSE_STEP)
+    assert coarse[-2] < session.duration <= coarse[-1]
+    assert session.ratings.t[-1] == session.duration
+    # A step with less than half of its samples takes the mean of the step before.
+    fine = np.array([1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0])
+    assert _step_means(fine, 4, 4).tolist() == [1.0, 1.0, 0.75, 0.75]
+    assert _step_means(fine, 4, 3).tolist() == [1.0, 1.0, 0.75]
+
+
+def test_coarse_input_is_the_mean_of_the_one_second_input():
+    session = coarse_sessions(1)[0]
+    source = FeatureSource(feature="aw", name="feature:aw")
+    fine = source.signal(session, 1.0)
+    coarse = source.signal(session, 1.0 / COARSE_STEP)
+    assert coarse.size == session.time_grid(1.0 / COARSE_STEP).size
+    assert coarse[10] == pytest.approx(fine[570:630].mean())
+    assert coarse[0] == pytest.approx(fine[:30].mean())
+    # The filters integrate with the trapezoidal rule, which keeps the time integral
+    # (here over the first 5 h, away from the held input at the end of the session).
+    assert trapezoid(coarse[:301], dx=COARSE_STEP) == pytest.approx(fine[:18000].sum(), rel=1e-3)
+    # Beyond the end of the session the input is held.
+    assert coarse[-1] == coarse[-2] == pytest.approx(fine[21570:].mean())
+    with pytest.raises(ValueError, match="whole number of seconds"):
+        source.signal(session, 1.0 / 2.5)
+
+
+def test_coarse_grid_matches_the_one_second_grid():
+    sessions = coarse_sessions()
+    source = {"aw": FeatureSource(feature="aw", name="feature:aw")}
+    fine = {e.name: e for e in structure_entrants(source, fs=1.0)}
+    coarse = {e.name: e for e in structure_entrants(source, fs=1.0 / COARSE_STEP)}
+    # Same parameters on both grids, including the rating at the end of each session.
+    # oman_hill is left out: its fast time constant starts below the step and is raised.
+    # The largest deviation is 0.9 % (oman_power, whose fast time constant equals the step).
+    for name in ("power_time", "energy_dose", "leaky_dose", "hill_lag2", "oman_power"):
+        a = Design(fine[f"{name}|aw"], sessions).raw()
+        b = Design(coarse[f"{name}|aw"], sessions).raw()
+        assert np.abs(a - b).max() < 0.015 * np.abs(a).max(), name
+
+
+def test_fit_on_coarse_grid_agrees_with_the_one_second_grid():
+    sessions = coarse_sessions()
+    source = {"aw": FeatureSource(feature="aw", name="feature:aw")}
+    rmse, tau = {}, {}
+    for step in (1.0, COARSE_STEP):
+        entrants = {e.name: e for e in structure_entrants(source, fs=1.0 / step)}
+        res = run_protocols(
+            entrants["leaky_dose|aw"], sessions, protocols=("lopo", "personal"), n_starts=2
+        )
+        rmse[step] = [res[p].scores["rmse"].mean() for p in ("lopo", "personal")]
+        tau[step] = res["lopo"].fits["theta.tau"].to_numpy()
+    assert np.allclose(tau[COARSE_STEP], LEAKY.tau, rtol=0.1)
+    assert np.allclose(tau[COARSE_STEP], tau[1.0], rtol=0.02)
+    # The scores agree within 0.2 % of the largest rating.
+    scale = max(s.ratings.value.max() for s in sessions)
+    assert np.allclose(rmse[COARSE_STEP], rmse[1.0], rtol=0.0, atol=0.002 * scale)
+
+
 def test_fit_gain_closed_form():
     pred = np.array([1.0, 2.0, 3.0])
     assert fit_gain(pred, 2.0 * pred) == pytest.approx(2.0)
@@ -152,7 +309,7 @@ def test_folder_dataset_roundtrip(tmp_path):
     (tmp_path / "motion").mkdir()
     (tmp_path / "dataset.toml").write_text(
         'id = "folder_demo"\ntitle = "Demo"\ncitation = "none"\nurl = ""\n'
-        'licence = "CC0"\nrating_scale = "misc"\nstop_rating = 6\n',
+        'licence = "CC0"\nrating_scale = "misc"\nstop_rating = 6\nsim_step = 2\n',
         encoding="utf-8",
     )
     ratings, exposure, meta = [], [], []
@@ -174,6 +331,7 @@ def test_folder_dataset_roundtrip(tmp_path):
     ds = FolderDataset(tmp_path)
     loaded = ds.sessions
     assert ds.info.level == "motion" and ds.info.id == "folder_demo"
+    assert ds.info.sim_step == 2
     assert len(loaded) == len(sessions)
     first = loaded[0]
     assert first.motion_on == sessions[0].motion_on
