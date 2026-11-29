@@ -100,6 +100,68 @@ def test_dbo_torch_policies_run_a_journey(stationary, target):
     assert all(0.0 < alpha <= 1.0 for alpha in policy.alphas)
 
 
+def test_context_policies_stay_out_of_the_default_set():
+    """The default set is the one behind results/closedloop."""
+    from msbench.closedloop.experiment import OPTIONAL_POLICY_NAMES, POLICY_NAMES
+
+    assert OPTIONAL_POLICY_NAMES == ("dbo_context", "bo_context")
+    assert not set(OPTIONAL_POLICY_NAMES) & set(POLICY_NAMES)
+
+
+def need_dbo_torch_with_context():
+    """Skip without the ``closedloop`` extra and with a dbo-torch that has no
+    context variables."""
+    import inspect
+
+    dbo_torch = pytest.importorskip("dbo_torch")
+    if "context_bounds" not in inspect.signature(dbo_torch.DynamicBO).parameters:
+        pytest.skip("this dbo-torch has no context variables (needs 0.3.0 or newer)")
+
+
+@pytest.mark.parametrize("name", ["dbo_context", "bo_context"])
+def test_dbo_torch_context_policy_runs_a_journey(name):
+    """dbo-torch with the state and the road as context."""
+    need_dbo_torch_with_context()
+    from msbench.closedloop.experiment import make_policy
+
+    policy = make_policy(name, (3.3, 0.8), 55.0, 650.0)
+    journey = Journey(amplitude=np.linspace(0.8, 1.8, 6))
+    _, results = run(policy, journey=journey)
+    assert policy.name == name
+    assert len(results) == journey.n_trials
+    assert all(0.0 <= r.x <= 1.0 for r in results)
+    assert all(0.0 < alpha <= 1.0 for alpha in policy.alphas)
+    if name == "bo_context":
+        assert set(policy.alphas) == {1.0}
+
+    # The optimiser was told the last rating and the amplitude of every trial.
+    contexts = [observation.context for observation in policy._opt.observations]
+    assert [c[1] for c in contexts] == pytest.approx(journey.amplitude.tolist())
+    assert contexts[0][0] == 0.0
+    assert [c[0] for c in contexts[1:]] == [r.rating for r in results[:-1]]
+
+
+def test_dbo_context_policy_is_independent_of_the_warning_filters():
+    """The context policy carries the same pin as ``DBOPolicy``. Without it the
+    suggestions of this journey changed from the sixth trial on under
+    ``-W ignore``."""
+    need_dbo_torch_with_context()
+    import warnings
+
+    from msbench.closedloop.policies import DBOContextPolicy
+
+    journey = Journey(amplitude=np.full(10, 1.5))
+
+    def intensities(action):
+        with warnings.catch_warnings():
+            warnings.simplefilter(action)
+            policy = DBOContextPolicy(stationary=True)
+            _, results = run(policy, journey=journey, seed=4)
+        return [r.x for r in results]
+
+    assert intensities("ignore") == intensities("default")
+
+
 def test_state_gp_policy_runs_a_journey():
     """Contextual GP on BoTorch. Skipped without the ``closedloop`` extra."""
     pytest.importorskip("botorch")
