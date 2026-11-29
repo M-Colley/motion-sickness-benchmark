@@ -26,6 +26,7 @@ licence = "CC BY 4.0"
 rating_scale = "misc"     # misc, fms or illness_rating
 setting = "passenger car, public road, reading task"
 stop_rating = 6           # optional: rating that ended an exposure
+sim_step = 60             # optional: simulation step in seconds, see the checklist
 ```
 
 Rules:
@@ -99,3 +100,4 @@ Inside a script or notebook, `msbench.register_dataset(MyStudy)` has the same ef
 4. Put ratings and motion on one clock. Mark every interval in which the motion was on.
 5. Store mitigation and task conditions in `Session.condition` and task performance in `Session.outcomes`.
 6. Add a test that skips when the files are not cached and otherwise checks participant and session counts, monotone rating times and the range of the rating scale. `tests/test_datasets_extra.py` is the pattern.
+7. Leave `DatasetInfo.sim_step` at 1 s unless the sessions last many hours and the input is coarse. The baselines and the fitted structures simulate every session on this step, so the run time falls in proportion to it. Above 1 s the step is a whole number of seconds, the input is averaged over each step, and a fitted time constant cannot fall below the step. Keep the step well below the interval of the input, and state it in `DatasetInfo.notes`. `agulhas_winter2022` uses 60 s for sessions of up to 30 h with one input value per 5 min.

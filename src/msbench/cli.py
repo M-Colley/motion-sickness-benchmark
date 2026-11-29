@@ -15,7 +15,10 @@ def _list(_: argparse.Namespace) -> None:
     print("Datasets")
     for name, cls in available_datasets().items():
         i = cls.info
-        print(f"  {name:18s} level={i.level:9s} scale={i.rating_scale:15s} N={i.n_participants}")
+        step = "" if i.sim_step == 1.0 else f" step={i.sim_step:g} s"
+        print(
+            f"  {name:18s} level={i.level:9s} scale={i.rating_scale:15s} N={i.n_participants}{step}"
+        )
         print(f"  {'':18s} {i.title} [{i.licence}]")
     print("\nModels (msmodels presets)")
     for m in ms.list_models():
