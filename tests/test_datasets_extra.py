@@ -1,7 +1,7 @@
-"""Tests of the reuten_cues, ludicrous_speed and hold_me_tight plug-ins.
+"""Tests of the reuten_cues, ludicrous_speed, hold_me_tight and agulhas_winter2022 plug-ins.
 
-Each test skips when the raw files are not in the local cache, so the suite
-stays offline-safe.
+Each test that reads raw files skips when they are not in the local cache, so
+the suite stays offline-safe.
 """
 
 from __future__ import annotations
@@ -9,6 +9,13 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
+from msbench.datasets.agulhas_winter2022 import (
+    BURST_S,
+    WARMUP_S,
+    AgulhasWinter2022,
+    last_of_bursts,
+    tag_columns,
+)
 from msbench.datasets.hold_me_tight import HoldMeTight
 from msbench.datasets.ludicrous_speed import LudicrousSpeed
 from msbench.datasets.reuten_cues import ReutenCues
@@ -112,3 +119,73 @@ def test_hold_me_tight():
             x = s.features["torso_acc_rms_x"].sample(f.t)
             y = s.features["torso_acc_rms_y"].sample(f.t)
             assert np.allclose(f.value, np.hypot(x, y))
+
+
+def test_agulhas_tag_rule():
+    tags = tag_columns()
+    assert sorted(tags) == list(range(1, 97))
+    assert len(set(tags.values())) == 96
+    assert tags[1] == "NFC_D10_001"  # Monkey Island
+    assert tags[2] == "SVRG_D09_001"  # Bridge
+    assert tags[26] == "SVRG_D07_003"  # Deck 7 Setup
+    assert tags[64] == "NFC_D04_001"  # Passenger Dining Saloon
+    assert tags[73] == "NFC_D04_010"  # Business Centre - Tag 2
+    assert tags[75] == "SVRG_D04_004"  # Chain Locker Room
+    assert tags[96] == "SVRG_D01_015"  # Shaftline - Port
+
+
+def test_agulhas_last_of_bursts():
+    t = np.array([0.0, 10.0, 30.0, 200.0, 259.0, 500.0])
+    assert last_of_bursts(t, gap=60.0).tolist() == [False, False, True, False, True, True]
+    assert last_of_bursts(np.array([5.0])).tolist() == [True]
+    assert last_of_bursts(np.array([])).size == 0
+
+
+def test_agulhas_winter2022():
+    ds = _load(AgulhasWinter2022)
+    _check_common(ds, 16, 138, 528)
+    sessions = ds.sessions
+    values = np.concatenate([s.ratings.value for s in sessions])
+    assert np.bincount(values.astype(int)).tolist() == [422, 87, 14, 5]
+    assert sum(s.outcomes["vomited"] for s in sessions) == 6
+    in_port = [s.key for s in sessions if not s.motion_on]
+    assert in_port == ["agulhas_winter2022/P08/2022-07-11"]
+    for s in sessions:
+        assert "2022-07-11" <= s.session <= "2022-07-30"
+        assert s.condition["date"] == s.session
+        assert s.ratings.n >= 2
+        assert np.all(np.diff(s.ratings.t) >= BURST_S)
+        assert s.ratings.t[0] >= 0.0 and s.duration <= 86400.0
+        assert s.t0 == -WARMUP_S
+        assert len(s.motion_on) <= 1
+        for start, stop in s.motion_on:
+            assert s.t0 <= start < stop <= s.duration
+        assert set(s.features) == {"aw_z_rms", "aw_z_rms_ship"}
+        own, ship = s.features["aw_z_rms"], s.features["aw_z_rms_ship"]
+        for f in (own, ship):
+            assert f.kind == "intensity" and f.unit == "m/s^2"
+            assert np.all(np.diff(f.t) > 0)
+            assert f.t[0] >= s.t0 and f.t[-1] <= s.duration
+            assert np.isfinite(f.value).all() and f.value.min() > 0.0
+        assert np.array_equal(own.t, ship.t)
+        # weighted r.m.s. vertical acceleration of a ship in m/s^2
+        assert ship.value.max() < 0.7 and own.value.max() < 1.7
+        share = s.condition["location_share"]
+        assert 0.0 <= share <= 1.0
+        if share == 0.0:
+            assert np.array_equal(own.value, ship.value)
+        assert set(s.covariates) == {"age", "sex", "sick_on_ships", "medication_before_voyage"}
+    # participants 42 and 86 have no location file, participant 38 is absent from the diary
+    for s in sessions:
+        if s.participant in ("P42", "P86"):
+            assert s.condition["location_share"] == 0.0
+        missing = s.covariates["age"] is None
+        assert missing == (s.participant == "P38")
+    # the open sea is rougher than the ice: 13 July against 20 July
+    level = {
+        date: np.median(
+            [s.features["aw_z_rms_ship"].value.mean() for s in sessions if s.session == date]
+        )
+        for date in ("2022-07-13", "2022-07-20")
+    }
+    assert level["2022-07-13"] > 10.0 * level["2022-07-20"]
