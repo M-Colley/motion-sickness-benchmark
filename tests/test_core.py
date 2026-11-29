@@ -12,7 +12,7 @@ import msbench
 from msbench import metrics
 from msbench.datasets.folder import FolderDataset
 from msbench.entrants import ExposureSource, default_sources, structure_entrants
-from msbench.fitting import Design, fit_gain, fit_group
+from msbench.fitting import Design, fit_gain, fit_group, spread_points
 from msbench.protocols import run_protocols
 from msbench.schema import DatasetInfo, Ratings, Session
 
@@ -113,6 +113,29 @@ def test_group_fit_is_deterministic():
     a = fit_group(design, train, n_starts=2, seed=1)
     b = fit_group(design, train, n_starts=2, seed=1)
     assert a == b
+
+
+def test_spread_points_are_nested_and_inside_the_unit_cube():
+    assert spread_points(7, 1)[:, 0].tolist() == [0.5, 0.75, 0.25, 0.375, 0.875, 0.625, 0.125]
+    assert np.array_equal(spread_points(3, 2), spread_points(7, 2)[:3])
+    points = spread_points(7, 2)
+    assert ((points > 0.0) & (points < 1.0)).all()
+    assert spread_points(0, 2).shape == (0, 2)
+    assert spread_points(4, 0).shape == (0, 0)
+
+
+def test_spread_starts_never_raise_the_training_error():
+    # The spread starts come on top of the Gaussian ones, so the best fit can only improve.
+    sessions = synthetic_sessions(4)
+    entrants = {e.name: e for e in structure_entrants(default_sources(sessions))}
+    for name in ("leaky_dose|exposure", "oman_power|amplitude", "energy_dose|exposure"):
+        design = Design(entrants[name], sessions)
+        train = design.participant != "S00"
+        plain = fit_group(design, train, n_starts=2, n_spread=0)
+        spread = fit_group(design, train, n_starts=2, n_spread=3)
+        assert spread.sse <= plain.sse
+        if name.startswith("energy_dose"):  # no time constant, no spread starts
+            assert spread == plain
 
 
 def test_forecast_pairs_stay_inside_one_phase():

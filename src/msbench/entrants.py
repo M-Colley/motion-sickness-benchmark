@@ -26,6 +26,9 @@ from .schema import LEVELS, Session
 
 _CACHE: dict[tuple[str, str, float], np.ndarray] = {}
 
+TIME_UNIT = "s"
+"""Unit that marks an accumulator parameter as a time constant."""
+
 
 class Source(ABC):
     """Produces the drive signal of a session on ``session.time_grid(fs)``."""

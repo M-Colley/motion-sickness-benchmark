@@ -49,7 +49,9 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
     rows = []
     for participant in dataset.participants():
         mine = design.participant == participant
-        fit = fit_group(design, mine, n_starts=n_starts, seed=seed)
+        # Spread starts do not lower the training error of these fits, and the
+        # closed-loop passengers are drawn from them, so they keep their starts.
+        fit = fit_group(design, mine, n_starts=n_starts, seed=seed, n_spread=0)
         rows.append(
             {
                 "participant": participant,

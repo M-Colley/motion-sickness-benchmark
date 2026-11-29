@@ -64,6 +64,7 @@ def run_protocols(
     onset_threshold: float = 4.0,
     n_starts: int = 3,
     seed: int = 0,
+    n_spread: int = 7,
 ) -> dict[str, ProtocolResult]:
     """Run the requested protocols for one entrant on one dataset.
 
@@ -84,7 +85,7 @@ def run_protocols(
     folds: dict[str, tuple[GroupFit, float, np.ndarray]] = {}
     for p in participants:
         train = design.participant != p
-        fit = fit_group(design, train, n_starts=n_starts, seed=seed)
+        fit = fit_group(design, train, n_starts=n_starts, seed=seed, n_spread=n_spread)
         folds[p] = (fit, float(design.obs[train].mean()), design.predict(fit))
     fits = pd.DataFrame(
         [

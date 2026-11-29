@@ -47,6 +47,7 @@ def _run(args: argparse.Namespace) -> None:
         only=args.only,
         n_starts=args.starts,
         seed=args.seed,
+        n_spread=args.spread,
     )
     if not args.no_report and "summary" in tables:
         from .report import key_numbers
@@ -107,7 +108,15 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument("--protocols", nargs="*", default=["lopo", "personal", "forecast"])
     run.add_argument("--only", nargs="*", help="keep entrants whose name contains a token")
     run.add_argument("--out", default="results", help="output directory")
-    run.add_argument("--starts", type=int, default=3, help="optimiser starts per fit")
+    run.add_argument(
+        "--starts", type=int, default=3, help="optimiser starts per fit around the declared values"
+    )
+    run.add_argument(
+        "--spread",
+        type=int,
+        default=7,
+        help="further starts per fit with the time constants spread over their bounds",
+    )
     run.add_argument("--seed", type=int, default=0)
     run.add_argument("--no-report", action="store_true")
     run.set_defaults(func=_run)
