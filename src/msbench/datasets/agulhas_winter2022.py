@@ -102,6 +102,15 @@ Processing choices
   level in port.
 * A gap in the MSDV table holds the last value. Before the record starts the
   features are zero.
+* Simulation step. A session spans up to 30 h and the input has one value per
+  5 min. The benchmark simulates this dataset on a 60 s step (``SIM_STEP_S``),
+  which shortens a run of the 20 entrants from 8.3 h to about 11 min. The
+  input is averaged over each step, and a fitted time constant cannot fall
+  below 60 s. Against a 1 s step the mean RMSE of an entrant changes by at
+  most 0.001 in both protocols. The exception is ``leaky_dose|aw_z_rms`` with
+  0.004 in ``lopo``: its fit has two solutions, a time constant at the lower
+  bound and one near 2 h, and the optimiser reaches different ones on the two
+  steps.
 
 Assumptions that could not be verified
 --------------------------------------
@@ -146,6 +155,7 @@ WARMUP_S = 6 * 3600.0  # motion history that a session carries before its clock 
 PORT_LEVEL = 0.015  # m/s^2, above the largest ship median recorded alongside (0.011)
 BURST_S = 60.0  # responses closer than this are one response
 MIN_RATINGS = 2
+SIM_STEP_S = 60.0  # step of the benchmark simulation, a fifth of the input interval
 # (deck, number of NFC tags, numbers of the SVRG tags) from the top deck down. The number
 # in an app location name counts the tags in this order (inferred, see module docstring).
 _DECKS = (
@@ -262,8 +272,11 @@ class AgulhasWinter2022(Dataset):
             "ship time (UTC+2), the link between app location names and MSDV columns is "
             "inferred from the numbering, a location is held until the next report, and cabins "
             "and unknown locations use the median over all locations. Responses within 60 s "
-            "are merged. Medication was common and its timing is unknown."
+            "are merged. Medication was common and its timing is unknown. The benchmark "
+            "simulates the sessions on a 60 s step, so fitted time constants are at least "
+            "60 s."
         ),
+        sim_step=SIM_STEP_S,
     )
     files = (
         RemoteFile(

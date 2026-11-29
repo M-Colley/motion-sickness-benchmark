@@ -148,6 +148,9 @@ def test_agulhas_winter2022():
     values = np.concatenate([s.ratings.value for s in sessions])
     assert np.bincount(values.astype(int)).tolist() == [422, 87, 14, 5]
     assert sum(s.outcomes["vomited"] for s in sessions) == 6
+    # The simulation step is a fifth of the usual interval of the input.
+    intervals = np.concatenate([np.diff(f.t) for s in sessions for f in s.features.values()])
+    assert np.median(intervals) == 5 * ds.info.sim_step == 300.0
     in_port = [s.key for s in sessions if not s.motion_on]
     assert in_port == ["agulhas_winter2022/P08/2022-07-11"]
     for s in sessions:

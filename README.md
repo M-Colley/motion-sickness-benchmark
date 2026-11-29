@@ -22,7 +22,7 @@ pip install -e ".[closedloop]"
 msbench list                       # datasets and models
 # prediction track on the four datasets of the tables below, about 12 min
 msbench run --datasets atdoms reuten_cues ludicrous_speed hold_me_tight --out results/prediction
-# without --datasets the run covers every dataset; agulhas_winter2022 alone takes several hours
+# without --datasets the run also covers agulhas_winter2022, which adds about 11 min
 msbench population                 # individual parameters and cue effects from open data
 python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48
 msbench figures                    # figures from the result tables
@@ -150,7 +150,7 @@ The learner assumes population time constants and a linear cue response, while t
 - The forecast protocol uses a single multiplicative gain. It is a baseline, and a filter over more parameters should do better.
 - `ludicrous_speed` condition labels differ between its files and were matched by section duration. Vestibular-only entrants do not use them.
 - The acceleration statistics of `hold_me_tight` have undocumented units. The benchmark uses its MSDV column to derive a weighted r.m.s. acceleration per minute.
-- `agulhas_winter2022` cuts a continuous voyage into one session per calendar day, and three of its inputs rest on assumptions that the files do not settle: the clock of the motion record, the link between location names and motion columns, and the cabin positions ([docs/datasets.md](docs/datasets.md)).
+- `agulhas_winter2022` cuts a continuous voyage into one session per calendar day, and three of its inputs rest on assumptions that the files do not settle: the clock of the motion record, the link between location names and motion columns, and the cabin positions ([docs/datasets.md](docs/datasets.md)). The benchmark simulates its sessions on a 60 s step, so its fitted time constants are at least 60 s.
 - The virtual passengers of the closed-loop track have dynamics estimated from 17 people on a motion simulator, and their cue response is assumed.
 
 ## Development
