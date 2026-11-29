@@ -88,15 +88,21 @@ class Design:
 
 
 def _pack(entrant: Entrant) -> tuple[list[str], np.ndarray, np.ndarray, np.ndarray, list[bool]]:
-    """Names, start, lower, upper and log flags of the optimisation variables."""
+    """Names, start, lower, upper and log flags of the optimisation variables.
+
+    The lower bound of a time constant is its declared bound or the simulation
+    step of the entrant, whichever is larger (see ``entrants.on_grid``).
+    """
     specs = {s.name: s for s in entrant.accumulator.param_specs()}
+    step = 1.0 / entrant.fs
     names, x0, lo, hi, logs = [], [], [], [], []
     for name in entrant.fit:
         s = specs[name]
+        lower = max(s.bounds[0], step) if s.unit == TIME_UNIT else s.bounds[0]
         names.append(f"theta.{name}")
         logs.append(s.log)
         x0.append(np.log10(s.value) if s.log else s.value)
-        lo.append(np.log10(s.bounds[0]) if s.log else s.bounds[0])
+        lo.append(np.log10(lower) if s.log else lower)
         hi.append(np.log10(s.bounds[1]) if s.log else s.bounds[1])
     if entrant.link in ("gain", "power"):
         names.append("link.a")

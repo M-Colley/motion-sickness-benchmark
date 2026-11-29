@@ -29,9 +29,58 @@ _CACHE: dict[tuple[str, str, float], np.ndarray] = {}
 TIME_UNIT = "s"
 """Unit that marks an accumulator parameter as a time constant."""
 
+BASE_FS = 1.0
+"""Rate in Hz at which a drive signal is evaluated before it is averaged onto a coarser grid."""
+
+
+def on_grid(acc: Accumulator, fit: tuple[str, ...], fs: float) -> Accumulator:
+    """The accumulator with fitted time constants that start at or above the step.
+
+    The filters are discretised with the bilinear transform, which maps a time
+    constant ``tau`` to the discrete pole ``(2 tau fs - 1) / (2 tau fs + 1)``.
+    Below half a step the pole is negative and the simulated response
+    oscillates from sample to sample. At one step the pole is 1/3, against
+    exp(-1) for the exact response. The benchmark therefore keeps every fitted
+    time constant at or above one step: ``fitting`` raises the lower bound,
+    and this function raises the start value to match. At a step of 1 s the
+    declared bounds of the msmodels accumulators already satisfy this, and the
+    accumulator is returned unchanged.
+    """
+    step = 1.0 / fs
+    low = {
+        s.name: step
+        for s in acc.param_specs()
+        if s.unit == TIME_UNIT and s.name in fit and s.value < step
+    }
+    return acc.with_params(**low) if low else acc
+
+
+def _step_means(fine: np.ndarray, per_step: int, n: int) -> np.ndarray:
+    """Mean of ``fine`` over the step centred on each of ``n`` coarse grid times.
+
+    Coarse sample ``k`` lies at index ``k * per_step`` of ``fine``. The steps at
+    both ends of the record are cut at its ends. A step with less than half of
+    its samples inside the record takes the mean of the step before, so the
+    input is held at the end of a session.
+    """
+    total = np.concatenate([[0.0], np.cumsum(fine)])
+    first = np.arange(n) * per_step - per_step // 2
+    start = np.clip(first, 0, fine.size)
+    stop = np.clip(first + per_step, 0, fine.size)
+    count = stop - start
+    mean = (total[stop] - total[start]) / np.maximum(count, 1)
+    enough = (count >= per_step // 2) | (np.arange(n) == 0)
+    return mean[np.maximum.accumulate(np.where(enough, np.arange(n), 0))]
+
 
 class Source(ABC):
-    """Produces the drive signal of a session on ``session.time_grid(fs)``."""
+    """Produces the drive signal of a session on ``session.time_grid(fs)``.
+
+    At ``BASE_FS`` and above, ``compute`` samples the signal at the grid times.
+    Below ``BASE_FS`` the signal is the mean of the ``BASE_FS`` signal over the
+    step centred on each grid time. A change of the input between two grid
+    times then enters with its duration, and its timing is kept.
+    """
 
     name: str
     min_level: str = "exposure"
@@ -42,8 +91,17 @@ class Source(ABC):
     def signal(self, session: Session, fs: float) -> np.ndarray:
         key = (self.name, session.key, fs)
         if key not in _CACHE:
-            _CACHE[key] = np.asarray(self.compute(session, fs), dtype=float)
+            _CACHE[key] = np.asarray(self._sampled(session, fs), dtype=float)
         return _CACHE[key]
+
+    def _sampled(self, session: Session, fs: float) -> np.ndarray:
+        if fs >= BASE_FS:
+            return self.compute(session, fs)
+        per_step = round(BASE_FS / fs)
+        if abs(per_step - BASE_FS / fs) > 1e-6:
+            raise ValueError("a simulation step above 1 s must be a whole number of seconds")
+        fine = np.asarray(self.compute(session, BASE_FS), dtype=float)
+        return _step_means(fine, per_step, session.time_grid(fs).size)
 
 
 @dataclass(frozen=True)
@@ -119,6 +177,15 @@ class Entrant:
     def __post_init__(self) -> None:
         if self.link not in ("identity", "gain", "power"):
             raise ValueError("link must be identity, gain or power")
+        step = 1.0 / self.fs
+        for s in self.accumulator.param_specs():
+            if s.unit != TIME_UNIT:
+                continue
+            if s.value < step or (s.name in self.fit and s.bounds[1] < step):
+                raise ValueError(
+                    f"{self.name}: time constant {s.name} cannot be simulated on a step "
+                    f"of {step:g} s (value {s.value:g} s, upper bound {s.bounds[1]:g} s)"
+                )
 
     @property
     def min_level(self) -> str:
@@ -147,12 +214,13 @@ class Entrant:
         return np.interp(times, session.time_grid(self.fs), self.raw(session, theta))
 
 
-def published_entrants(rating_scale: str = "misc") -> list[Entrant]:
+def published_entrants(rating_scale: str = "misc", fs: float = 1.0) -> list[Entrant]:
     """Every msmodels preset with its published parameters, plus two baselines.
 
     Models whose native scale equals the rating scale enter twice: once
     unchanged (``identity`` link, a zero-shot prediction) and once with a power
-    link calibrated on the training participants.
+    link calibrated on the training participants. ``fs`` is the simulation
+    rate of the two baselines. The presets run at their own rate.
     """
     out: list[Entrant] = [
         Entrant(
@@ -160,7 +228,7 @@ def published_entrants(rating_scale: str = "misc") -> list[Entrant]:
             ClockSource(),
             LeakyDose(gain=1.0, tau=1e9, scale=Scale.DOSE),
             family="baseline",
-            fs=1.0,
+            fs=fs,
             note="elapsed time since the start, a * t^p",
         ),
         Entrant(
@@ -168,7 +236,7 @@ def published_entrants(rating_scale: str = "misc") -> list[Entrant]:
             ExposureSource(),
             LeakyDose(gain=1.0, tau=1e9, scale=Scale.DOSE),
             family="baseline",
-            fs=1.0,
+            fs=fs,
             note="cumulative time in motion, a * T^p, no recovery",
         ),
     ]
@@ -196,13 +264,17 @@ def _free(acc: Accumulator, exclude: tuple[str, ...] = ()) -> tuple[str, ...]:
     return tuple(s.name for s in acc.param_specs() if s.name not in exclude)
 
 
-def structure_entrants(sources: dict[str, Source]) -> list[Entrant]:
+def structure_entrants(sources: dict[str, Source], fs: float = 1.0) -> list[Entrant]:
     """Accumulator structures with all parameters fitted, crossed with drive sources.
 
     Every structure gets the same treatment: its declared parameters are
     estimated on the training participants and it is scored on the held-out
     participant. The comparison is therefore between structures, with the
     number of parameters penalised by the out-of-sample score.
+
+    ``fs`` is the simulation rate in Hz. The benchmark passes the reciprocal of
+    ``DatasetInfo.sim_step``. Below 1 Hz the fitted time constants start at
+    the step and cannot fall below it.
     """
     structures: list[tuple[str, Accumulator, tuple[str, ...], str]] = [
         ("power_time", LeakyDose(gain=1.0, tau=1e9, scale=Scale.DOSE), (), "power"),
@@ -224,10 +296,10 @@ def structure_entrants(sources: dict[str, Source]) -> list[Entrant]:
                 Entrant(
                     f"{aname}|{sname}",
                     source,
-                    acc,
+                    on_grid(acc, fit, fs),
                     fit=fit,
                     link=link,
-                    fs=1.0,
+                    fs=fs,
                     family="structure",
                 )
             )

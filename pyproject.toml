@@ -42,6 +42,7 @@ atdoms = "msbench.datasets.atdoms:ATDOMS"
 reuten_cues = "msbench.datasets.reuten_cues:ReutenCues"
 ludicrous_speed = "msbench.datasets.ludicrous_speed:LudicrousSpeed"
 hold_me_tight = "msbench.datasets.hold_me_tight:HoldMeTight"
+agulhas_winter2022 = "msbench.datasets.agulhas_winter2022:AgulhasWinter2022"
 
 [project.urls]
 Repository = "https://github.com/M-Colley/motion-sickness-benchmark"
