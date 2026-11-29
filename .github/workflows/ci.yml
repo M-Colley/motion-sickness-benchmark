@@ -58,6 +58,24 @@ jobs:
       - name: Test
         run: pytest -q tests/test_closedloop.py
 
+  automl:
+    # The AutoGluon baseline needs the automl extra. AutoGluon supports Python 3.10 to 3.13.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
+          pip install -e ".[dev,automl]"
+      - name: Test
+        run: pytest -q tests/test_core.py -k "autogluon or automl"
+
   data:
     # Downloads the open datasets from their repositories and checks the plug-ins.
     runs-on: ubuntu-latest

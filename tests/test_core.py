@@ -1,5 +1,6 @@
 """Benchmark core on synthetic data: plug-in registration, fitting, protocols, folder format."""
 
+import re
 from collections.abc import Iterator
 
 import msmodels as ms
@@ -12,8 +13,6 @@ from scipy.integrate import trapezoid
 import msbench
 from msbench import metrics
 from msbench.datasets.folder import FolderDataset
-from msbench.entrants import ExposureSource, default_sources, structure_entrants
-from msbench.fitting import Design, fit_gain, fit_group, spread_points
 from msbench.entrants import (
     Entrant,
     ExposureSource,
@@ -22,7 +21,7 @@ from msbench.entrants import (
     default_sources,
     structure_entrants,
 )
-from msbench.fitting import Design, _pack, fit_gain, fit_group
+from msbench.fitting import Design, _pack, fit_gain, fit_group, spread_points
 from msbench.protocols import run_protocols
 from msbench.run import entrants_for
 from msbench.schema import DatasetInfo, Features, Ratings, Session
@@ -364,3 +363,114 @@ def test_folder_dataset_roundtrip(tmp_path):
     assert first.stop_rating == 6
     assert np.allclose(first.motion.acc[:, 0], sessions[0].motion.acc[:, 0])
     assert np.allclose(first.ratings.value, sessions[0].ratings.value)
+
+
+def test_rating_table_matches_design():
+    from msbench.protocols import RatingTable
+
+    sessions = synthetic_sessions(3)
+    design = Design(structure_entrants(default_sources(sessions))[0], sessions)
+    table = RatingTable.from_sessions(sessions)
+    for name in ("row", "t", "obs", "participant", "session_participant"):
+        assert np.array_equal(getattr(table, name), getattr(design, name))
+
+
+def test_automl_features_describe_the_drive_up_to_each_rating():
+    from msbench.automl import feature_table, leaky_integral
+
+    sessions = synthetic_sessions(2)
+    table = feature_table(sessions, default_sources(sessions), fs=1.0)
+    assert len(table) == sum(s.ratings.n for s in sessions)
+    t = np.concatenate([s.ratings.t - s.t0 for s in sessions])
+    assert np.allclose(table["clock:integral"], t, atol=1e-6)
+    # exposure lasts 900 s in every synthetic session
+    assert np.allclose(table["exposure:integral"], np.minimum(t, 900.0), atol=1.0)
+    assert {"amplitude:value", "amplitude:leaky60", "amplitude:leaky600"} <= set(table.columns)
+    # the leaky integral of a constant input approaches input times tau
+    assert leaky_integral(np.ones(20000), 1.0, 600.0)[-1] == pytest.approx(600.0, rel=1e-6)
+
+
+def test_automl_features_ignore_the_input_at_the_time_of_the_rating():
+    """A rating at the moment the motion stops must not see that it stopped."""
+    from msbench.automl import feature_table
+
+    s = synthetic_sessions(1)[0]
+    stop = Session(
+        dataset=s.dataset, participant=s.participant, session="stop",
+        ratings=Ratings(t=np.array([600.0, 900.0, 960.0]), value=np.zeros(3), scale="misc"),
+        motion_on=s.motion_on, duration=s.duration, motion=s.motion,
+    )  # fmt: skip
+    table = feature_table([stop], {"exposure": ExposureSource()}, fs=1.0)
+    assert table["exposure:value"].tolist() == [1.0, 1.0, 0.0]  # motion stops at 900 s
+    assert table["exposure:integral"].tolist() == pytest.approx([600.0, 900.0, 900.0])
+    before = feature_table([stop], {"exposure": ExposureSource()}, fs=1.0)["exposure:leaky60"]
+    assert before[1] > before[2]
+
+
+def test_paired_columns_fold_identical_entrants_and_compare_to_the_reference():
+    from msbench.run import paired_columns
+
+    rng = np.random.default_rng(0)
+    base = rng.uniform(1.0, 2.0, 12)
+    rows = []
+    for name, rmse in (
+        ("baseline_clock", base),
+        ("model_a", base - 0.3),
+        ("model_a_twin", base - 0.3),
+        ("model_b", base + 0.1),
+    ):
+        for i, v in enumerate(rmse):
+            rows.append({"dataset": "d", "protocol": "lopo", "entrant": name,
+                         "participant": f"P{i}", "rmse": v, "mae": v / 2, "r": 0.5})  # fmt: skip
+    out = paired_columns(pd.DataFrame(rows), ["dataset", "protocol"], "rmse", ("rmse", "mae", "r"))
+    out = out.set_index("entrant")
+    assert out.loc["model_a_twin", "same_as"] == "model_a"
+    assert out.loc["model_a", "same_as"] == ""
+    assert out.loc["baseline_clock", "d_ref"] == pytest.approx(0.0)
+    assert out.loc["model_a", "d_ref"] == pytest.approx(-0.3)
+    assert out.loc["model_a", "d_ref_hi"] < 0.0
+    assert out.loc["model_a", "d_best"] == pytest.approx(0.0)
+    assert out.loc["model_b", "d_best_lo"] > 0.0
+
+
+def test_leaderboard_folds_identical_entrants(tmp_path):
+    from msbench.report import write_leaderboard
+    from msbench.run import SCORE_COLUMNS, paired_columns, summarise
+
+    sessions = synthetic_sessions(4)
+    entrants = [e for e in structure_entrants(default_sources(sessions)) if e.name in
+                ("power_time|exposure", "leaky_dose|amplitude")]  # fmt: skip
+    rows = []
+    for e in entrants:
+        res = run_protocols(e, sessions, protocols=("lopo",), n_starts=1)["lopo"]
+        meta = {"protocol": "lopo", "dataset": "synthetic", "family": "structure"}
+        rows.append(res.scores.assign(entrant=e.name, n_group_params=e.n_group_params, **meta))
+        if e.name == "power_time|exposure":
+            for name, family in (("baseline_clock", "baseline"), ("autogluon_tabular", "automl")):
+                rows.append(res.scores.assign(protocol="lopo", dataset="synthetic", entrant=name,
+                                              family=family, n_group_params=-1))  # fmt: skip
+    scores = pd.concat(rows, ignore_index=True)
+    by = ["dataset", "protocol", "entrant", "family", "n_group_params"]
+    summary = summarise(scores, SCORE_COLUMNS, by).merge(
+        paired_columns(scores, ["dataset", "protocol"], "rmse", ("rmse", "mae", "r")),
+        on=["dataset", "protocol", "entrant"],
+    )
+    text = write_leaderboard({"summary": summary}, tmp_path / "LEADERBOARD.md")
+    table = [line for line in text.splitlines() if line.startswith("| ")]
+    assert len(table) == 3  # header plus two rows: three identical entrants share one row
+    assert r"`autogluon_tabular`<br>`baseline_clock`<br>`power_time\|exposure`" in text
+    assert "Δ clock" in text and "top group" in text
+    cells = [re.split(r"(?<!\\)\|", line) for line in table]
+    assert {len(c) for c in cells} == {12}  # every row has the ten columns of the header
+    assert cells[1][7].strip() == "yes"  # the best entrant is in its own top group
+
+
+def test_autogluon_baseline_runs_under_the_protocols():
+    pytest.importorskip("autogluon.tabular")
+    from msbench.automl import run_autogluon
+
+    res = run_autogluon(Synthetic(), protocols=("lopo", "personal"), workers=2)
+    assert set(res) == {"lopo", "personal"}
+    assert len(res["lopo"].scores) == 6
+    assert np.isfinite(res["lopo"].scores["rmse"]).all()
+    assert res["lopo"].scores["rmse"].mean() < 1.0

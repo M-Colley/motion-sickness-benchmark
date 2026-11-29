@@ -107,7 +107,13 @@ def main(argv: list[str] | None = None) -> None:
     run.add_argument(
         "--folder", nargs="*", default=[], help="folders in the CSV layout of datasets/folder.py"
     )
-    run.add_argument("--tiers", nargs="*", default=["published", "structure"])
+    run.add_argument(
+        "--tiers",
+        nargs="*",
+        default=["published", "structure"],
+        choices=["published", "structure", "automl"],
+        help="automl adds the AutoGluon baseline (needs the automl extra)",
+    )
     run.add_argument("--protocols", nargs="*", default=["lopo", "personal", "forecast"])
     run.add_argument("--only", nargs="*", help="keep entrants whose name contains a token")
     run.add_argument("--out", default="results", help="output directory")

@@ -28,7 +28,7 @@ import pandas as pd
 
 from . import metrics
 from .entrants import Entrant
-from .fitting import Design, GroupFit, fit_gain, fit_group
+from .fitting import Design, fit_gain, fit_group
 from .schema import Session
 
 
@@ -82,66 +82,116 @@ def run_protocols(
         return {}
 
     # One group fit per held-out participant, and the full prediction under it.
-    folds: dict[str, tuple[GroupFit, float, np.ndarray]] = {}
+    folds: dict[str, tuple[float, np.ndarray]] = {}
+    fit_rows = []
     for p in participants:
         train = design.participant != p
         fit = fit_group(design, train, n_starts=n_starts, seed=seed, n_spread=n_spread)
-        folds[p] = (fit, float(design.obs[train].mean()), design.predict(fit))
-    fits = pd.DataFrame(
-        [
-            {"participant": p, "sse": f.sse, "n_train": f.n, **f.as_row()}
-            for p, (f, _, _) in folds.items()
-        ]
+        folds[p] = (float(design.obs[train].mean()), design.predict(fit))
+        fit_rows.append({"participant": p, "sse": fit.sse, "n_train": fit.n, **fit.as_row()})
+    return score_folds(
+        design,
+        sessions,
+        folds,
+        pd.DataFrame(fit_rows),
+        protocols=protocols,
+        horizons=horizons,
+        gain_prior_weight=gain_prior_weight,
+        onset_threshold=onset_threshold,
     )
 
-    session_names = np.array([s.session for s in sessions], dtype=object)[design.row]
+
+@dataclass(frozen=True)
+class RatingTable:
+    """Every rating of a list of sessions, stacked in session order.
+
+    It carries the same rating arrays as ``Design``, without a drive signal, so
+    that entrants which are no accumulator (for example the AutoML baseline) can
+    be scored by ``score_folds``.
+    """
+
+    row: np.ndarray
+    t: np.ndarray
+    obs: np.ndarray
+    participant: np.ndarray
+    session_participant: np.ndarray
+
+    @classmethod
+    def from_sessions(cls, sessions: list[Session]) -> RatingTable:
+        return cls(
+            row=np.concatenate([np.full(s.ratings.n, i) for i, s in enumerate(sessions)]),
+            t=np.concatenate([s.ratings.t for s in sessions]),
+            obs=np.concatenate([s.ratings.value for s in sessions]),
+            participant=np.concatenate(
+                [np.full(s.ratings.n, s.participant, dtype=object) for s in sessions]
+            ),
+            session_participant=np.array([s.participant for s in sessions], dtype=object),
+        )
+
+
+def score_folds(
+    table: Design | RatingTable,
+    sessions: list[Session],
+    folds: dict[str, tuple[float, np.ndarray]],
+    fits: pd.DataFrame,
+    protocols: tuple[str, ...] = ("lopo", "personal", "forecast"),
+    horizons: tuple[float, ...] = (120.0, 300.0, 600.0),
+    gain_prior_weight: float = 4.0,
+    onset_threshold: float = 4.0,
+) -> dict[str, ProtocolResult]:
+    """Score the fold predictions of one entrant under every requested protocol.
+
+    ``folds`` maps each held-out participant to the mean rating of the training
+    participants and a prediction for every rating of ``table``. Only the rows of
+    the held-out participant are read, so other rows may hold NaN.
+    """
+    participants = sorted(folds)
+    session_names = np.array([s.session for s in sessions], dtype=object)[table.row]
     results: dict[str, ProtocolResult] = {}
 
     if "lopo" in protocols:
         score_rows, pred_frames = [], []
         for p in participants:
-            _, train_mean, pred = folds[p]
-            test = design.participant == p
-            score_rows.append(
-                {"participant": p, **_score(design.obs[test], pred[test], train_mean)}
-            )
+            train_mean, pred = folds[p]
+            test = table.participant == p
+            score_rows.append({"participant": p, **_score(table.obs[test], pred[test], train_mean)})
             pred_frames.append(
                 pd.DataFrame(
                     {
                         "participant": p,
                         "session": session_names[test],
-                        "t": design.t[test],
-                        "obs": design.obs[test],
+                        "t": table.t[test],
+                        "obs": table.obs[test],
                         "pred": pred[test],
                     }
                 )
             )
         results["lopo"] = ProtocolResult(pd.DataFrame(score_rows), pd.concat(pred_frames), fits)
 
-    n_sessions = {p: int(np.sum(design.session_participant == p)) for p in participants}
+    n_sessions = {p: int(np.sum(table.session_participant == p)) for p in participants}
     if "personal" in protocols and min(n_sessions.values()) >= 2:
         score_rows, pred_frames = [], []
         for p in participants:
-            _, train_mean, pred = folds[p]
-            mine = design.participant == p
-            personal = np.full(design.obs.size, np.nan)
-            gains = np.full(design.obs.size, np.nan)
-            for row in np.flatnonzero(design.session_participant == p):
-                target = design.row == row
+            train_mean, pred = folds[p]
+            mine = table.participant == p
+            personal = np.full(table.obs.size, np.nan)
+            gains = np.full(table.obs.size, np.nan)
+            for row in np.flatnonzero(table.session_participant == p):
+                target = table.row == row
                 others = mine & ~target
-                gain = fit_gain(pred[others], design.obs[others])
+                gain = fit_gain(pred[others], table.obs[others])
                 personal[target] = gain * pred[target]
                 gains[target] = gain
             score_rows.append(
-                {"participant": p, **_score(design.obs[mine], personal[mine], train_mean)}
+                {"participant": p, **_score(table.obs[mine], personal[mine], train_mean)}
             )
             pred_frames.append(
                 pd.DataFrame(
                     {
                         "participant": p,
                         "session": session_names[mine],
-                        "t": design.t[mine],
-                        "obs": design.obs[mine],
+                        "t": table.t[mine],
+                        "obs": table.obs[mine],
                         "pred": personal[mine],
                         "gain": gains[mine],
                     }
@@ -152,13 +202,13 @@ def run_protocols(
     if "forecast" in protocols:
         rows = []
         for p in participants:
-            _, _, pred = folds[p]
-            for row in np.flatnonzero(design.session_participant == p):
-                target = design.row == row
+            _, pred = folds[p]
+            for row in np.flatnonzero(table.session_participant == p):
+                target = table.row == row
                 rows += _forecast_session(
                     sessions[row],
-                    design.t[target],
-                    design.obs[target],
+                    table.t[target],
+                    table.obs[target],
                     pred[target],
                     horizons,
                     gain_prior_weight,
