@@ -30,6 +30,8 @@ dependencies = [
 [project.optional-dependencies]
 plot = ["matplotlib>=3.9"]
 closedloop = ["torch>=2.4", "botorch>=0.13", "dbo-torch"]
+# AutoML baseline (tier "automl"). AutoGluon supports Python 3.10 to 3.13.
+automl = ["autogluon.tabular[lightgbm,catboost,xgboost]>=1.6"]
 dev = ["pytest>=8", "ruff>=0.17", "matplotlib>=3.9"]
 
 [project.scripts]

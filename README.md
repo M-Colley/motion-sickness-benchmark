@@ -15,14 +15,17 @@ cd motion-sickness-benchmark
 pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
 pip install -e ".[dev]"
 
+# AutoGluon baseline only (Python 3.10 to 3.13; a separate environment avoids its version pins)
+pip install -e ".[automl]"
+
 # closed-loop track only (dbo-torch is installed from GitHub, PyPI does not carry it)
 pip install "dbo-torch @ git+https://github.com/M-Colley/dbo-torch"
 pip install -e ".[closedloop]"
 
 msbench list                       # datasets and models
 msbench run --out results/prediction        # prediction track, about 30 min
-# prediction track on the four datasets of the tables below, about 12 min
-msbench run --datasets atdoms reuten_cues ludicrous_speed hold_me_tight --out results/prediction
+# prediction track on the four datasets of the tables below, with the AutoGluon baseline
+msbench run --datasets atdoms reuten_cues ludicrous_speed hold_me_tight --tiers published structure automl --out results/prediction
 # without --datasets the run also covers agulhas_winter2022, which adds about 11 min
 msbench population                 # individual parameters and cue effects from open data
 python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48   # closed-loop track, all tables
@@ -47,15 +50,15 @@ The results below were computed on the first four datasets. `agulhas_winter2022`
 
 ## Prediction track
 
-**Entrants.** A drive source (a model's conflict or weighted acceleration, a recorded motion feature, or the bare exposure indicator), an accumulator, and a link to the rating scale. Two tiers are scored. The *published* tier uses every model preset with its published parameters, once unchanged where the model already predicts the dataset's scale (`@zero_shot`) and once with a two-parameter link fitted on the training participants. The *structure* tier fits all parameters of each accumulator structure on the training participants, so structures compete on equal terms.
+**Entrants.** A drive source (a model's conflict or weighted acceleration, a recorded motion feature, or the bare exposure indicator), an accumulator, and a link to the rating scale. Two tiers are scored. The *published* tier uses every model preset with its published parameters, once unchanged where the model already predicts the dataset's scale (`@zero_shot`) and once with a two-parameter link fitted on the training participants. The *structure* tier fits all parameters of each accumulator structure on the training participants, so structures compete on equal terms. The *automl* tier runs AutoGluon-Tabular (`autogluon_tabular`, `medium_quality` preset) on the inputs that the fitted entrants receive. Each rating is one row, with the current value, the integral since the start and two leaky integrals (60 s and 600 s) of every drive source as features. Every feature uses the input strictly before the rating, and participant identity, condition labels and questionnaire scores are no features. It is trained once per held-out participant, and its predictions pass through the same protocols ([src/msbench/automl.py](src/msbench/automl.py)).
 
 **Fitting.** Fitted parameters minimise the squared error on the ratings of the training participants (bounded least squares, `scipy.optimize.least_squares`). Every fit starts from the declared parameter values and from two random perturbations of them. A fit with time constants also starts from seven points that spread each time constant over its bounds. The solution with the lowest training error is kept. With the first three starts alone, 243 of the 1610 fits on the four datasets end more than 0.01 % above the lowest training error of 17 starts. `msbench run --spread 0` reproduces the tables of that rule.
 
 **Protocols.** `lopo` holds out one participant and predicts them with no personal information. `personal` adds one personal gain estimated from the held-out participant's other sessions. `forecast` updates a personal gain from the ratings of the running session and predicts the rating 2, 5 and 10 min ahead.
 
-**Baselines.** `baseline_clock` (elapsed time), `baseline_exposure_time` (time in motion), and for forecasts persistence (the current rating).
+**Baselines.** `baseline_clock` (elapsed time), `baseline_exposure_time` (time in motion), the AutoGluon regressor of the *automl* tier, and for forecasts persistence (the current rating).
 
-Full tables: [results/prediction/LEADERBOARD.md](results/prediction/LEADERBOARD.md). The numbers below are in [results/prediction/key_numbers.csv](results/prediction/key_numbers.csv). The repository holds summary tables only. `msbench run` regenerates the per-participant scores, fits and predictions.
+Full tables: [results/prediction/LEADERBOARD.md](results/prediction/LEADERBOARD.md). Each table gives the paired difference in RMSE to the clock baseline with a bootstrap interval over participants, and marks the *top group*: the entrants whose paired difference to the best entrant has an interval that includes zero. The order inside the top group is not supported by the data. The numbers below are in [results/prediction/key_numbers.csv](results/prediction/key_numbers.csv). The repository holds summary tables only. `msbench run` regenerates the per-participant scores, fits and predictions.
 
 ### Result 1: the person matters more than the model
 
@@ -72,9 +75,25 @@ RMSE on held-out participants in rating points. The best entrant is selected on 
 
 - For an unseen passenger, the best of all published and fitted models lowers the error of a clock by 0.5 to 13 %.
 - One personal gain lowers it by a further 17 to 32 %.
-- On `atdoms`, Oman two-path dynamics with an output power law score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), the two-path variant with a Hill-saturated input (1.72 to 1.73), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). The differences between structures are of the size of the bootstrap intervals.
+- On `atdoms`, Oman two-path dynamics with an output power law score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), the two-path variant with a Hill-saturated input (1.72 to 1.73), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). In paired comparisons on the same participants, four models and the AutoGluon baseline form the top group of the leaderboard: the data do not separate them from the best entrant. Each of them beats the clock by 0.17 to 0.22 rating points.
 - The three subjective-vertical-conflict presets give the same score on `atdoms` (1.75). The motion has one axis and one frequency, so perception stages cannot be told apart after calibration. No open dataset can currently discriminate them.
 - The dose value of ISO 2631-1 is defined for vertical motion and is zero for all four datasets, whose motion is horizontal.
+
+### Result 1b: a generic AutoML regressor does not beat the models
+
+AutoGluon-Tabular gets the inputs of the fitted entrants and is scored under the same protocols. RMSE on held-out participants; in brackets the paired difference to the best entrant of the table with its 95 % interval.
+
+| dataset | best entrant, group level | AutoGluon, group level | best entrant with personal gain | AutoGluon with personal gain |
+|---|---|---|---|---|
+| `atdoms` | 1.57 | 1.61 (+0.04 [-0.04, +0.13]) | 1.31 | 1.43 (+0.12 [+0.05, +0.21]) |
+| `reuten_cues` | 1.77 | 1.77 (+0.01 [-0.02, +0.03]) | 1.24 | 1.33 (+0.09 [+0.01, +0.18]) |
+| `ludicrous_speed` | 0.95 | 1.07 (+0.11 [-0.15, +0.41]) | 0.65 | 0.70 (+0.05 [-0.03, +0.14]) |
+| `hold_me_tight` | 3.18 | 3.22 (+0.03 [-0.15, +0.22]) | 2.49 | 2.98 (+0.50 [+0.03, +1.21]) |
+
+- At group level, AutoGluon is in the top group on all four datasets and beats the clock on `atdoms` only (-0.18 [-0.28, -0.08]). It is the best entrant on none of them.
+- With a personal gain, it falls behind the best entrant on three datasets. The personal gain multiplies the prediction. This suits an accumulator, whose prediction starts at zero and scales with susceptibility, better than a regressor whose prediction carries an offset.
+- Anchored forecasts 10 min ahead are level with or worse than `oman_power|exposure`: 1.42 against 1.40 on `atdoms`, 1.87 against 1.78 on `reuten_cues`, 0.35 against 0.33 on `ludicrous_speed` and 2.48 against 2.26 on `hold_me_tight` (MAE).
+- With the information that these open datasets carry (motion or exposure, no personal covariates, 17 to 30 participants), a flexible regressor finds no structure beyond what the accumulators capture.
 
 ### Result 2: forecasts beat persistence, onset detection does not
 
@@ -151,7 +170,7 @@ The learner assumes population time constants and a linear cue response, while t
 
 ## Limits
 
-- Exposure in three datasets ended at a stop rating, so the duration of the motion carries information about the outcome. Scores are comparable between entrants and optimistic in absolute terms.
+- Exposure in three datasets ended at a stop rating, so the duration of the motion carries information about the outcome. Scores are comparable between entrants and optimistic in absolute terms. A flexible regressor can exploit this much more than an accumulator. In a first run, AutoGluon saw the input at the time of each rating and predicted the rating at an early stop (always the stop rating) on `reuten_cues` with an RMSE of 0.48, against 3.7 to 3.9 for every other entrant. Its features now end before the rating. After an early stop, the shorter exposure still tells it that the stop rating was reached.
 - The forecast protocol uses a single multiplicative gain. It is a baseline, and a filter over more parameters should do better.
 - `ludicrous_speed` condition labels differ between its files and were matched by section duration. Vestibular-only entrants do not use them.
 - The acceleration statistics of `hold_me_tight` have undocumented units. The benchmark uses its MSDV column to derive a weighted r.m.s. acceleration per minute.

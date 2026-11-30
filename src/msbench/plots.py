@@ -78,12 +78,16 @@ def plot_leaderboard(
 
     _style()
     g = summary[(summary.dataset == dataset) & (summary.protocol == protocol)].sort_values("rmse")
-    keep = pd.concat([g.head(top), g[g.family == "baseline"]]).drop_duplicates("entrant")
+    if "same_as" in g:
+        g = g[g.same_as.fillna("") == ""]  # one dot per set of identical predictions
+    always = g[g.family.isin(["baseline", "automl"])]
+    keep = pd.concat([g.head(top), always]).drop_duplicates("entrant")
     keep = keep.sort_values("rmse", ascending=False)
     fig, ax = plt.subplots(figsize=(6.6, 0.3 * len(keep) + 1.1))
     y = np.arange(len(keep))
     is_base = (keep.family == "baseline").to_numpy()
-    colours = np.where(is_base, NEUTRAL, BLUE)
+    is_automl = (keep.family == "automl").to_numpy()
+    colours = np.where(is_base, NEUTRAL, np.where(is_automl, ORANGE, BLUE))
     ax.hlines(y, keep.rmse_lo, keep.rmse_hi, color=colours, linewidth=1.6)
     ax.scatter(keep.rmse, y, s=42, c=colours, zorder=3, edgecolor=SURFACE, linewidth=1.2)
     ax.set_yticks(y, [e.replace("|", "  |  ") for e in keep.entrant])
@@ -94,7 +98,9 @@ def plot_leaderboard(
     ax.set_title(f"{DATASET_LABEL.get(dataset, dataset)}: protocol {protocol}")
     ax.scatter([], [], s=42, c=BLUE, label="model")
     ax.scatter([], [], s=42, c=NEUTRAL, label="baseline")
-    fig.legend(loc="lower right", ncols=2, bbox_to_anchor=(0.98, -0.06))
+    if is_automl.any():
+        ax.scatter([], [], s=42, c=ORANGE, label="AutoGluon")
+    fig.legend(loc="lower right", ncols=3, bbox_to_anchor=(0.98, -0.06))
     ax.tick_params(length=0)
     return _save(fig, path)
 
@@ -105,6 +111,7 @@ def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path:
 
     _style()
     rows = []
+    summary = summary[summary.family != "automl"]  # "best model" means a model or baseline
     for dataset, g in summary.groupby("dataset", sort=False):
         lopo = g[g.protocol == "lopo"]
         personal = g[g.protocol == "personal"]
