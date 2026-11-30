@@ -27,6 +27,7 @@ DATASET_LABEL = {
     "reuten_cues": "Sled cues (MISC)",
     "ludicrous_speed": "Ludicrous Speed (car, MISC)",
     "hold_me_tight": "Hold me tight (car, FMS)",
+    "agulhas_winter2022": "SA Agulhas II (ship, illness 0 to 3)",
 }
 
 

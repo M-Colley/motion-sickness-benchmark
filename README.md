@@ -23,10 +23,10 @@ pip install "dbo-torch @ git+https://github.com/M-Colley/dbo-torch"
 pip install -e ".[closedloop]"
 
 msbench list                       # datasets and models
-msbench run --out results/prediction        # prediction track, about 30 min
-# prediction track on the four datasets of the tables below, with the AutoGluon baseline
-msbench run --datasets atdoms reuten_cues ludicrous_speed hold_me_tight --tiers published structure automl --out results/prediction
-# without --datasets the run also covers agulhas_winter2022, which adds about 11 min
+msbench run --out results/prediction        # prediction track on all datasets, models and baselines
+# the tables below: all five datasets with the AutoGluon baseline, about 80 min
+# (half of it is oman_power|exposure on agulhas_winter2022)
+msbench run --tiers published structure automl --out results/prediction
 msbench population                 # individual parameters and cue effects from open data
 python -m msbench.closedloop.experiment --scenarios base marginal strong gated long --n 48   # closed-loop track, all tables
 msbench figures                    # figures from the result tables
@@ -46,7 +46,7 @@ A systematic search of eight research-data indexes (27 November 2026) found no o
 | `hold_me_tight` | 30 | passenger car, cornering, active seat belt | per-minute statistics | FMS every minute |
 | `agulhas_winter2022` | 16 | research vessel, 20-day voyage through open water and ice | weighted vertical acceleration per 5 min | illness rating 0 to 3, self-initiated |
 
-The results below were computed on the first four datasets. `agulhas_winter2022` was added afterwards and is not part of them.
+The results below cover all five datasets (104 participants). Forecasts need ratings at fixed horizons inside one motion phase. The sparse, self-initiated ratings of `agulhas_winter2022` give none, so the forecast results cover the first four datasets.
 
 ## Prediction track
 
@@ -70,14 +70,15 @@ Full tables: [results/prediction/LEADERBOARD.md](results/prediction/LEADERBOARD.
 | `reuten_cues` (MISC) | 1.80 | 1.77 (-2 %) | 1.24 (-30 % further) |
 | `ludicrous_speed` (MISC) | 1.04 | 0.95 (-8 %) | 0.65 (-32 % further) |
 | `hold_me_tight` (FMS) | 3.20 | 3.18 (-0.5 %) | 2.49 (-22 % further) |
+| `agulhas_winter2022` (illness 0 to 3) | 0.41 | 0.41 (0 %) | 0.32 (-23 % further) |
 
 RMSE on held-out participants in rating points. The best entrant is selected on the test scores, so the model column is an upper bound on what model choice achieves.
 
-- For an unseen passenger, the best of all published and fitted models lowers the error of a clock by 0.5 to 13 %.
-- One personal gain lowers it by a further 17 to 32 %.
+- For an unseen passenger, the best of all published and fitted models lowers the error of a clock by 0 to 13 %. On `agulhas_winter2022` no entrant beats the clock without personal information.
+- One personal gain lowers it by a further 17 to 32 %. On the ship, the measured motion matters only once the person is known: with a personal gain, the entrants driven by the weighted vertical acceleration beat the clock (0.32 against 0.35, paired difference -0.03 [-0.05, -0.01]), and the entrants driven by exposure time alone do not.
 - On `atdoms`, Oman two-path dynamics with an output power law score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), the two-path variant with a Hill-saturated input (1.72 to 1.73), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). In paired comparisons on the same participants, four models and the AutoGluon baseline form the top group of the leaderboard: the data do not separate them from the best entrant. Each of them beats the clock by 0.17 to 0.22 rating points.
 - The three subjective-vertical-conflict presets give the same score on `atdoms` (1.75). The motion has one axis and one frequency, so perception stages cannot be told apart after calibration. No open dataset can currently discriminate them.
-- The dose value of ISO 2631-1 is defined for vertical motion and is zero for all four datasets, whose motion is horizontal.
+- The dose value of ISO 2631-1 is defined for vertical motion and is zero for the four road, sled and simulator datasets, whose motion is horizontal. On the ship it applies, and the W_f-weighted vertical acceleration of `agulhas_winter2022` is one of its drive sources.
 
 ### Result 1b: a generic AutoML regressor does not beat the models
 
@@ -89,11 +90,12 @@ AutoGluon-Tabular gets the inputs of the fitted entrants and is scored under the
 | `reuten_cues` | 1.77 | 1.77 (+0.01 [-0.02, +0.03]) | 1.24 | 1.33 (+0.09 [+0.01, +0.18]) |
 | `ludicrous_speed` | 0.95 | 1.07 (+0.11 [-0.15, +0.41]) | 0.65 | 0.70 (+0.05 [-0.03, +0.14]) |
 | `hold_me_tight` | 3.18 | 3.22 (+0.03 [-0.15, +0.22]) | 2.49 | 2.98 (+0.50 [+0.03, +1.21]) |
+| `agulhas_winter2022` | 0.41 | 0.42 (+0.00 [-0.03, +0.04]) | 0.32 | 0.33 (+0.01 [-0.01, +0.03]) |
 
-- At group level, AutoGluon is in the top group on all four datasets and beats the clock on `atdoms` only (-0.18 [-0.28, -0.08]). It is the best entrant on none of them.
+- At group level, AutoGluon is in the top group on all five datasets and beats the clock on `atdoms` only (-0.18 [-0.28, -0.08]). It is the best entrant on none of them.
 - With a personal gain, it falls behind the best entrant on three datasets. The personal gain multiplies the prediction. This suits an accumulator, whose prediction starts at zero and scales with susceptibility, better than a regressor whose prediction carries an offset.
 - Anchored forecasts 10 min ahead are level with or worse than `oman_power|exposure`: 1.42 against 1.40 on `atdoms`, 1.87 against 1.78 on `reuten_cues`, 0.35 against 0.33 on `ludicrous_speed` and 2.48 against 2.26 on `hold_me_tight` (MAE).
-- With the information that these open datasets carry (motion or exposure, no personal covariates, 17 to 30 participants), a flexible regressor finds no structure beyond what the accumulators capture.
+- With the information that these open datasets carry (motion or exposure, no personal covariates, 16 to 30 participants), a flexible regressor finds no structure beyond what the accumulators capture.
 
 ### Result 2: forecasts beat persistence, onset detection does not
 
