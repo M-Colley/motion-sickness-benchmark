@@ -32,7 +32,8 @@ import numpy as np
 import pandas as pd
 
 from .. import metrics
-from ..population import individual_oman_fits
+from ..entrants import TIME_UNIT
+from ..population import individual_oman_entrant, individual_oman_fits
 from .environment import CueEnv, Journey, Passenger, sample_journey, sample_passengers
 
 _BASE = dict(
@@ -192,9 +193,33 @@ def _work(args) -> list[dict]:
     return rows
 
 
-def usable_fits(fits: pd.DataFrame) -> pd.DataFrame:
-    """Individual fits whose parameters are inside the search bounds."""
-    ok = (fits.tau1 > 2.5) & (fits.tau2 < 7000.0) & (fits.k1 < 1000.0) & (fits.k1 > 0.5)
+def usable_fits(fits: pd.DataFrame, margin: float = 0.01) -> pd.DataFrame:
+    """Individual fits with every fitted parameter away from its search bounds.
+
+    The bounds are those of ``individual_oman_entrant``: the declared bounds of
+    the msmodels parameters, a time constant no shorter than the step, and a
+    time constant declared ``below`` another one no longer than it. A value
+    counts as at a bound when it lies within ``margin`` of its search range
+    from that bound, on the scale of the fit (log10 for log-scaled parameters).
+    """
+    entrant = individual_oman_entrant()
+    specs = {s.name: s for s in entrant.accumulator.param_specs()}
+
+    def scaled(name: str, values) -> np.ndarray:
+        values = np.asarray(values, dtype=float)
+        return np.log10(values) if specs[name].log else values
+
+    ok = np.ones(len(fits), dtype=bool)
+    for name in entrant.fit:
+        s = specs[name]
+        floor = max(s.bounds[0], 1.0 / entrant.fs) if s.unit == TIME_UNIT else s.bounds[0]
+        lo, hi = scaled(name, [floor, s.bounds[1]])
+        tol = margin * (hi - lo)
+        value = scaled(name, fits[name])
+        ok &= (value > lo + tol) & (value < hi - tol)
+        up = getattr(s, "below", None)
+        if up in entrant.fit:
+            ok &= scaled(up, fits[up]) - value > tol
     return fits[ok].reset_index(drop=True)
 
 
