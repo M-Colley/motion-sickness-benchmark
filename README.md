@@ -171,6 +171,26 @@ What would make it usable: a context input (state estimate and upcoming provocat
 
 The learner assumes population time constants and a linear cue response, while the passengers have their own. Its rating model and its 400 parameter samples are simple. A better estimator will do better, and the numbers above are a baseline for it.
 
+### Cross-model test: which parts of personalisation help
+
+`msbench.closedloop.crossmodel` asks whether a mechanistic controller still helps when the passenger follows a different sickness model than the controller assumes. Virtual passengers follow one of four generators: the Oman model with individual fits (the controller's own structure), Oman's model with a Hill nonlinearity, the Hill and second-order lag accumulation of the subjective vertical conflict models, and a first-order leaky dose. Every generator is scaled to the cue-free severity of an individually fitted Oman passenger. Two cue families differ in efficacy by a person effect and a person-by-cue effect (`sigma_pc`), and a day effect varies sickness between journeys. The controller plans with the population mean of the disruption weight, because a road study collects no per-trial disruption rating. Its planner sets the intensity of the coming trial and one intensity for the rest of a 10-min horizon, so it can switch the cue off on a calm stretch and on before a provoking one.
+
+```bash
+python -m msbench.closedloop.crossmodel --n 500 --sigma-day 0.3                    # main grid
+python -m msbench.closedloop.crossmodel_arms --n 500 --d-prior 0.4 \
+    --out results/crossmodel_arms_default_d0.4                                      # arms of a road trial
+CROSSMODEL_ROUTE=mixed python -m msbench.closedloop.crossmodel_arms --n 500 --d-prior 0.4 \
+    --out results/crossmodel_arms_mixed_d0.4                                        # routes with calm stretches
+```
+
+Three generators give cue effects within a factor of two of the open sled data; the OmanHill generator gives effects about five times larger. On those three ([results/crossmodel/summary.csv](results/crossmodel/summary.csv), 500 passengers per condition):
+
+- Tracking the passenger's state within the journey performs like the best fixed setting of the cue on routes without calm stretches (within 0.03 rating points per trial).
+- Personal parameters carried over from four earlier journeys make the controller worse in 8 of 9 conditions, by up to 0.06 rating points per trial. Starting each journey from the population prior is better.
+- At `sigma_pc = 0.1`, three learning journeys do not identify which of two cue families helps a passenger (correlation 0.00 to 0.18 between estimated and true efficacy difference). Learning costs up to 0.08 rating points per trial and gives no reliable gain afterwards.
+
+`msbench.closedloop.crossmodel_arms` runs the arms of a crossover trial with one cue: none, always on at full intensity, always on at the population-optimal intensity, reactive (on from the first rating of 4), and the controller. With a disruption weight of 0.4, which weighs comfort above disruption, the controller uses 29 to 83 % less cue than the always-on cue for 0.05 to 0.20 rating points more journey-mean sickness on routes that alternate calm and provoking stretches ([summary](results/crossmodel_arms_mixed_d0.4/summary.csv)). On routes without calm stretches, it saves 7 to 8 % where the cue works well ([summary](results/crossmodel_arms_default_d0.4/summary.csv)). Reactive use has a higher combined cost of sickness and disruption than the controller in all six conditions. With the population-mean disruption weight of 0.85 (`--d-prior 0.85`), the controller uses 43 to 94 % less cue for 0.18 to 0.42 rating points more sickness ([default routes](results/crossmodel_arms_default_d0.85/summary.csv), [mixed routes](results/crossmodel_arms_mixed_d0.85/summary.csv)).
+
 ## Limits
 
 - Exposure in three datasets ended at a stop rating, so the duration of the motion carries information about the outcome. Scores are comparable between entrants and optimistic in absolute terms. A flexible regressor can exploit this much more than an accumulator. In a first run, AutoGluon saw the input at the time of each rating and predicted the rating at an early stop (always the stop rating) on `reuten_cues` with an RMSE of 0.48, against 3.7 to 3.9 for every other entrant. Its features now end before the rating. After an early stop, the shorter exposure still tells it that the stop rating was reached.
@@ -179,6 +199,7 @@ The learner assumes population time constants and a linear cue response, while t
 - The acceleration statistics of `hold_me_tight` have undocumented units. The benchmark uses its MSDV column to derive a weighted r.m.s. acceleration per minute.
 - `agulhas_winter2022` cuts a continuous voyage into one session per calendar day, and three of its inputs rest on assumptions that the files do not settle: the clock of the motion record, the link between location names and motion columns, and the cabin positions ([docs/datasets.md](docs/datasets.md)). The benchmark simulates its sessions on a 60 s step, so its fitted time constants are at least 60 s.
 - The virtual passengers of the closed-loop track have dynamics estimated from 17 people on a motion simulator, and their cue response is assumed.
+- The cross-model test assumes how cues act (they scale the motion input), a quadratic disruption cost, and its route profiles. Its numbers show which parts of personalisation can help under these assumptions; road data have to confirm them.
 
 ## Development
 

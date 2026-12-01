@@ -1,0 +1,211 @@
+"""Simulated arms of a crossover trial: one cue, five ways of using it.
+
+The virtual passengers, journeys and calibration are those of
+``msbench.closedloop.crossmodel``. Every arm uses cue family A:
+
+``none``        no cue.
+``full``        the cue always on at full intensity.
+``tuned``       the cue always on at the population-optimal constant intensity.
+``reactive``    full intensity from the first rating of 4 on.
+``controller``  forecast-driven intensity: the population prior, updated within
+                the journey from the ratings, planned over the route preview.
+
+Per arm the output gives the journey-mean sickness level (rating points at the
+end of each two-minute trial, the stopping level after a stop), the mean cue
+intensity (dose), the disruption cost ``d * x**2`` (rating-equivalent units)
+and the share of journeys that reached the stopping level, plus paired
+differences of the controller against every other arm.
+
+Run ``python -m msbench.closedloop.crossmodel_arms --help``.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from ..population import individual_oman_fits
+from .crossmodel import (
+    MU_E,
+    STOP,
+    Belief,
+    Constant,
+    Controller,
+    calibrate_cell,
+    run_environment,
+    sample_day,
+    sample_truth,
+)
+from .experiment import usable_fits
+
+ARMS = ("none", "full", "tuned", "reactive", "controller")
+MEASURES = ("misc", "dose", "disruption", "stopped")
+
+
+class Reactive:
+    """Full intensity from the first rating at or above ``threshold`` on."""
+
+    def __init__(self, threshold: float = 4.0):
+        self.threshold, self.on = threshold, False
+
+    def suggest(self, k, preview):
+        return (0, 1.0 if self.on else 0.0)
+
+    def observe(self, f, x, amp, rating, dis_rating):
+        self.on = self.on or rating >= self.threshold
+
+
+def run_detail(truth, day, policy) -> dict:
+    """Journey-mean sickness, mean intensity, disruption cost, and whether the journey stopped."""
+    state, n = None, day.amp.size
+    trace, xs, stopped = [], [], False
+    for k in range(n):
+        f, x = policy.suggest(k, day.amp[k:])
+        misc, state = truth.trial(f, x, float(day.amp[k]), state, day.day)
+        xs.append(x)
+        if misc >= STOP:
+            stopped = True
+            trace += [STOP] * (n - k)
+            xs += [0.0] * (n - k - 1)
+            break
+        trace.append(misc)
+        rating = float(np.clip(np.rint(misc + day.rating_noise[k]), 0.0, 10.0))
+        policy.observe(f, x, float(day.amp[k]), rating, 0.0)
+    xs = np.asarray(xs)
+    return {
+        "misc": float(np.mean(trace)),
+        "dose": float(xs.mean()),
+        "disruption": float(truth.disruption * np.mean(xs**2)),
+        "stopped": stopped,
+    }
+
+
+def simulate_arms(args) -> list[dict]:
+    seed, gen, sigma_pc, sigma_day, fit, prior, tau1, tau2, x_pop, r, n_trials, n_part, d_w = args
+    rng = np.random.default_rng(seed)
+    truth = sample_truth(gen, fit, sigma_pc, rng)
+    days = [sample_day(rng, n_trials, sigma_day) for _ in range(2)]
+    rows = []
+    for j, day in enumerate(days):
+        brng = np.random.default_rng(seed + 7 + j)
+        belief = Belief(brng, n_part, prior, tau1, tau2, scale_e=r, d_prior=d_w)
+        policies = {
+            "none": Constant(0, 0.0),
+            "full": Constant(0, 1.0),
+            "tuned": Constant(0, x_pop),
+            "reactive": Reactive(),
+            "controller": Controller(belief, 0, r * MU_E[0]),
+        }
+        for arm, policy in policies.items():
+            row = {"seed": seed, "generator": gen, "sigma_pc": sigma_pc, "sigma_day": sigma_day}
+            rows.append({**row, "journey": j, "arm": arm, **run_detail(truth, day, policy)})
+    return rows
+
+
+def summarise(frame: pd.DataFrame) -> pd.DataFrame:
+    keys = ["generator", "sigma_pc", "sigma_day"]
+    per = frame.groupby([*keys, "seed", "arm"])[list(MEASURES)].mean()
+    wide = per.unstack("arm")
+    rows = []
+    for key, g in wide.groupby(level=keys):
+        out = dict(zip(keys, key, strict=True))
+        out["n"] = len(g)
+        for arm in ARMS:
+            for m in MEASURES:
+                out[f"{arm}_{m}"] = float(g[(m, arm)].mean())
+        for arm in ("full", "tuned", "reactive"):
+            for m in ("misc", "dose", "disruption"):
+                d = (g[(m, "controller")] - g[(m, arm)]).to_numpy()
+                se = d.std(ddof=1) / np.sqrt(d.size)
+                out[f"ctrl_minus_{arm}_{m}"] = float(d.mean())
+                out[f"ctrl_minus_{arm}_{m}_lo"] = float(d.mean() - 1.96 * se)
+                out[f"ctrl_minus_{arm}_{m}_hi"] = float(d.mean() + 1.96 * se)
+                out[f"ctrl_minus_{arm}_{m}_sd"] = float(d.std(ddof=1))
+        rows.append(out)
+    return pd.DataFrame(rows)
+
+
+def main(argv: list[str] | None = None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    gens = ["oman", "leaky_dose", "svc_hill_lag2", "oman_hill"]
+    ap.add_argument("--generators", nargs="+", default=gens)
+    ap.add_argument("--sigma-pc", nargs="+", type=float, default=[0.1])
+    ap.add_argument("--sigma-day", nargs="+", type=float, default=[0.3])
+    ap.add_argument("--n", type=int, default=1000)
+    ap.add_argument("--trials", type=int, default=20)
+    ap.add_argument("--particles", type=int, default=400)
+    ap.add_argument("--workers", type=int, default=max((os.cpu_count() or 2) - 2, 1))
+    ap.add_argument("--out", type=Path, default=Path("results/crossmodel_arms"))
+    ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument(
+        "--d-prior",
+        type=float,
+        default=0.85,
+        help="disruption weight of the controller (population mean 0.85)",
+    )
+    a = ap.parse_args(argv)
+
+    t0 = time.time()
+    fits = usable_fits(individual_oman_fits())
+    log_k1 = np.log(fits.k1.to_numpy())
+    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
+    tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    rng = np.random.default_rng(a.seed)
+    cells = [(g, spc, sd) for g in a.generators for spc in a.sigma_pc for sd in a.sigma_day]
+    cal_args = [(*c, fits, prior, tau1, tau2, a.trials) for c in cells]
+    with ProcessPoolExecutor(max_workers=a.workers) as pool:
+        calib = list(pool.map(calibrate_cell, cal_args))
+        jobs = []
+        for ci, ((g, spc, sd), (x_pop, r)) in enumerate(zip(cells, calib, strict=True)):
+            for i in range(a.n):
+                fit = fits.iloc[int(rng.integers(len(fits)))]
+                seed = a.seed * 1_000_000 + ci * 10_000 + i
+                jobs.append(
+                    (
+                        seed,
+                        g,
+                        spc,
+                        sd,
+                        fit,
+                        prior,
+                        tau1,
+                        tau2,
+                        x_pop,
+                        r,
+                        a.trials,
+                        a.particles,
+                        a.d_prior,
+                    )
+                )
+        rows = [row for chunk in pool.map(simulate_arms, jobs, chunksize=4) for row in chunk]
+    frame = pd.DataFrame(rows)
+    a.out.mkdir(parents=True, exist_ok=True)
+    frame.to_csv(a.out / "journeys.csv", index=False, float_format="%.6g")
+    summary = summarise(frame)
+    summary.to_csv(a.out / "summary.csv", index=False, float_format="%.4g")
+    cell_info = {
+        f"{c[0]}/{c[1]}/{c[2]}": {
+            "population_intensity": round(x, 3),
+            "efficacy_scale": round(rr, 3),
+        }
+        for c, (x, rr) in zip(cells, calib, strict=True)
+    }
+    info = {
+        "args": {k: (v.as_posix() if isinstance(v, Path) else v) for k, v in vars(a).items()},
+        "cells": cell_info,
+        **run_environment(),
+        "minutes": round((time.time() - t0) / 60.0, 1),
+    }
+    (a.out / "run_info.json").write_text(json.dumps(info, indent=2))
+    print(summary.round(3).T.to_string())
+
+
+if __name__ == "__main__":
+    main()
