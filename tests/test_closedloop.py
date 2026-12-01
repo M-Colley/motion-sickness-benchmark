@@ -203,3 +203,21 @@ def test_run_info_names_the_optimiser_packages():
     info = run_info(["base"], 2, ["none"], 0)
     assert info["passengers_per_scenario"] == 2
     assert "motion-sickness-benchmark" in info["packages"]
+
+
+def test_usable_fits_drop_values_at_a_search_bound():
+    import pandas as pd
+
+    from msbench.closedloop.experiment import usable_fits
+    from msbench.population import individual_oman_entrant
+
+    entrant = individual_oman_entrant()
+    specs = {s.name: s for s in entrant.accumulator.param_specs()}
+    # Geometric midpoints of the log-scaled bounds, ordered for the time constants.
+    mid = {name: float(np.sqrt(np.prod(specs[name].bounds))) for name in entrant.fit}
+    at_bounds = [{**mid, name: specs[name].bounds[k]} for name in entrant.fit for k in (0, 1)]
+    equal = {**mid, "tau1": mid["tau2"]}
+    rows = [mid, *at_bounds] + ([equal] if specs["tau1"].below == "tau2" else [])
+    kept = usable_fits(pd.DataFrame(rows))
+    assert len(kept) == 1
+    assert kept.iloc[0].to_dict() == pytest.approx(mid)

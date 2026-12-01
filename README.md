@@ -52,7 +52,7 @@ The results below cover all five datasets (104 participants). Forecasts need rat
 
 **Entrants.** A drive source (a model's conflict or weighted acceleration, a recorded motion feature, or the bare exposure indicator), an accumulator, and a link to the rating scale. Two tiers are scored. The *published* tier uses every model preset with its published parameters, once unchanged where the model already predicts the dataset's scale (`@zero_shot`) and once with a two-parameter link fitted on the training participants. The *structure* tier fits all parameters of each accumulator structure on the training participants, so structures compete on equal terms. The *automl* tier runs AutoGluon-Tabular (`autogluon_tabular`, `medium_quality` preset) on the inputs that the fitted entrants receive. Each rating is one row, with the current value, the integral since the start and two leaky integrals (60 s and 600 s) of every drive source as features. Every feature uses the input strictly before the rating, and participant identity, condition labels and questionnaire scores are no features. It is trained once per held-out participant, and its predictions pass through the same protocols ([src/msbench/automl.py](src/msbench/automl.py)).
 
-**Fitting.** Fitted parameters minimise the squared error on the ratings of the training participants (bounded least squares, `scipy.optimize.least_squares`). Every fit starts from the declared parameter values and from two random perturbations of them. A fit with time constants also starts from seven points that spread each time constant over its bounds. The solution with the lowest training error is kept. With the first three starts alone, 243 of the 1610 fits on the four datasets end more than 0.01 % above the lowest training error of 17 starts. `msbench run --spread 0` reproduces the tables of that rule.
+**Fitting.** Fitted parameters minimise the squared error on the ratings of the training participants (bounded least squares, `scipy.optimize.least_squares`). The bounds are those that msmodels declares. For `oman_hill` and `oman_power` they are the search ranges of Inoue et al. (2025, Table 2), and the fast time constant must not exceed the slow one. The optimiser keeps this order: it moves the slow time constant and the position of the fast one between its lower bound and the slow one. Every fit starts from the declared parameter values and from two random perturbations of them. A fit with time constants also starts from seven points that spread each time constant over its bounds. The solution with the lowest training error is kept. With the first three starts alone and the earlier bounds, 243 of the 1610 fits on the four datasets end more than 0.01 % above the lowest training error of 17 starts. `msbench run --spread 0` applies that rule.
 
 **Protocols.** `lopo` holds out one participant and predicts them with no personal information. `personal` adds one personal gain estimated from the held-out participant's other sessions. `forecast` updates a personal gain from the ratings of the running session and predicts the rating 2, 5 and 10 min ahead.
 
@@ -76,7 +76,8 @@ RMSE on held-out participants in rating points. The best entrant is selected on 
 
 - For an unseen passenger, the best of all published and fitted models lowers the error of a clock by 0 to 13 %. On `agulhas_winter2022` no entrant beats the clock without personal information.
 - One personal gain lowers it by a further 17 to 32 %. On the ship, the measured motion matters only once the person is known: with a personal gain, the entrants driven by the weighted vertical acceleration beat the clock (0.32 against 0.35, paired difference -0.03 [-0.05, -0.01]), and the entrants driven by exposure time alone do not.
-- On `atdoms`, Oman two-path dynamics with an output power law score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), the two-path variant with a Hill-saturated input (1.72 to 1.73), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). In paired comparisons on the same participants, four models and the AutoGluon baseline form the top group of the leaderboard: the data do not separate them from the best entrant. Each of them beats the clock by 0.17 to 0.22 rating points.
+- On `atdoms`, Oman two-path dynamics with an output power law score best (RMSE 1.57 to 1.62), ahead of leaky dose (1.71), the two-path variant with a Hill-saturated input under its published parameters (1.73), Hill saturation with a second-order lag (1.75) and energy dose without recovery (1.93). In paired comparisons on the same participants, four models and the AutoGluon baseline form the top group of the leaderboard: the data do not separate them from the best entrant. Each of them beats the clock by 0.18 to 0.22 rating points.
+- Fitted with its fast time constant at or below its slow one, the Hill-saturated variant scores 1.84 to 1.85 on `atdoms` and no longer beats the clock (1.80). Without this order its fits made the fast path the slower one and scored 1.72 to 1.73.
 - The three subjective-vertical-conflict presets give the same score on `atdoms` (1.75). The motion has one axis and one frequency, so perception stages cannot be told apart after calibration. No open dataset can currently discriminate them.
 - The dose value of ISO 2631-1 is defined for vertical motion and is zero for the four road, sled and simulator datasets, whose motion is horizontal. On the ship it applies, and the W_f-weighted vertical acceleration of `agulhas_winter2022` is one of its drive sources.
 
@@ -94,7 +95,7 @@ AutoGluon-Tabular gets the inputs of the fitted entrants and is scored under the
 
 - At group level, AutoGluon is in the top group on all five datasets and beats the clock on `atdoms` only (-0.18 [-0.28, -0.08]). It is the best entrant on none of them.
 - With a personal gain, it falls behind the best entrant on three datasets. The personal gain multiplies the prediction. This suits an accumulator, whose prediction starts at zero and scales with susceptibility, better than a regressor whose prediction carries an offset.
-- Anchored forecasts 10 min ahead are level with or worse than `oman_power|exposure`: 1.42 against 1.40 on `atdoms`, 1.87 against 1.78 on `reuten_cues`, 0.35 against 0.33 on `ludicrous_speed` and 2.48 against 2.26 on `hold_me_tight` (MAE).
+- Anchored forecasts 10 min ahead are level with or worse than `oman_power|exposure`: 1.42 against 1.40 on `atdoms`, 1.87 against 1.79 on `reuten_cues`, 0.35 against 0.33 on `ludicrous_speed` and 2.48 against 2.26 on `hold_me_tight` (MAE).
 - With the information that these open datasets carry (motion or exposure, no personal covariates, 16 to 30 participants), a flexible regressor finds no structure beyond what the accumulators capture.
 
 ### Result 2: forecasts beat persistence, onset detection does not
@@ -106,11 +107,11 @@ One fixed entrant (`oman_power|exposure`, anchored on the current rating, person
 | dataset | 2 min | 5 min | 10 min |
 |---|---|---|---|
 | `atdoms` | 0.59 vs 0.69 | 0.93 vs 1.21 | 1.40 vs 1.76 |
-| `reuten_cues` | 0.96 vs 1.31 | 1.19 vs 1.95 | 1.78 vs 2.56 |
-| `hold_me_tight` | 0.99 vs 1.14 | 1.54 vs 2.01 | 2.26 vs 3.10 |
-| `ludicrous_speed` | 0.20 vs 0.15 | 0.38 vs 0.28 | 0.33 vs 0.28 |
+| `reuten_cues` | 0.97 vs 1.31 | 1.20 vs 1.95 | 1.79 vs 2.56 |
+| `hold_me_tight` | 0.98 vs 1.14 | 1.53 vs 2.01 | 2.26 vs 3.10 |
+| `ludicrous_speed` | 0.21 vs 0.15 | 0.39 vs 0.28 | 0.33 vs 0.28 |
 
-The forecast lowers the error of persistence by 13 to 27 % at 2 min and by 20 to 30 % at 10 min on three datasets. It is worse than persistence on `ludicrous_speed`, where ratings stayed near zero. As a detector of a rating of 4 or more five minutes ahead, the forecast reaches an AUC of 0.71 to 0.84, against 0.76 to 0.81 for the current rating alone. The motion in all four datasets is stationary within a session, so none of them can show what a forecast gains from knowing the road ahead.
+The forecast lowers the error of persistence by 14 to 26 % at 2 min and by 20 to 30 % at 10 min on three datasets. It is worse than persistence on `ludicrous_speed`, where ratings stayed near zero. As a detector of a rating of 4 or more five minutes ahead, the forecast reaches an AUC of 0.71 to 0.84, against 0.76 to 0.81 for the current rating alone. The motion in all four datasets is stationary within a session, so none of them can show what a forecast gains from knowing the road ahead.
 
 ### Result 3: what open data say about individual parameters and cue effects
 
@@ -137,33 +138,33 @@ Regret per trial against a clairvoyant reference, in rating-equivalent units (lo
 
 | policy | base | strong | marginal | gated | long | mean |
 |---|---|---|---|---|---|---|
-| mechanistic learner, plans to journey end | 0.22 | 0.42 | 0.08 | 0.08 | 0.25 | 0.21 |
+| mechanistic learner, plans to journey end | 0.22 | 0.43 | 0.08 | 0.08 | 0.25 | 0.21 |
 | fixed half intensity | 0.19 | 0.28 | 0.24 | 0.17 | 0.21 | 0.22 |
-| BO on cost increment | 0.24 | 0.34 | 0.20 | 0.17 | 0.30 | 0.25 |
+| BO on cost increment | 0.23 | 0.33 | 0.21 | 0.17 | 0.29 | 0.25 |
 | state-conditioned GP | 0.23 | 0.33 | 0.25 | 0.18 | 0.26 | 0.25 |
-| dbo-torch on cost increment | 0.24 | 0.34 | 0.21 | 0.20 | 0.32 | 0.26 |
-| BO on cost level | 0.25 | 0.32 | 0.25 | 0.21 | 0.28 | 0.26 |
+| dbo-torch on cost increment | 0.24 | 0.35 | 0.22 | 0.19 | 0.30 | 0.26 |
+| BO on cost level | 0.26 | 0.32 | 0.25 | 0.21 | 0.28 | 0.26 |
 | random intensity | 0.27 | 0.34 | 0.39 | 0.25 | 0.27 | 0.30 |
-| dbo-torch on cost level | 0.31 | 0.40 | 0.30 | 0.26 | 0.35 | 0.32 |
+| dbo-torch on cost level | 0.31 | 0.40 | 0.29 | 0.26 | 0.35 | 0.32 |
 | no cue | 0.36 | 0.72 | 0.14 | 0.12 | 0.44 | 0.35 |
 | full cue | 0.50 | 0.30 | 1.18 | 0.66 | 0.43 | 0.62 |
 
-The tables in `results/closedloop` are the output of the command above, with the package versions listed in [run_info.json](results/closedloop/run_info.json). The optimiser policies follow the versions of PyTorch, BoTorch and dbo-torch to the last digit, so other versions give slightly different journeys. BoTorch redraws poor restart points only when it can record one of its own warnings. A launch with `-W ignore` therefore changed about 30 % of the optimiser journeys in an earlier version of these tables. The policy now pins the warning filter, and a test checks that both ways of launching give the same journey.
+The tables in `results/closedloop` are the output of the command above, with the package versions listed in [run_info.json](results/closedloop/run_info.json). The optimiser policies follow the versions of PyTorch, BoTorch and dbo-torch to the last digit, so other versions give slightly different journeys. BoTorch redraws poor restart points only when it can record one of its own warnings. A launch with `-W ignore` therefore changed about 30 % of the optimiser journeys in an earlier version of these tables. The policy now pins the warning filter, and a test checks that both ways of launching give the same journey. The same code and package versions did not reproduce all journeys of the previous tables (28 November 2026) on 1 December 2026. Of the 240 journeys per policy, 52 to 120 of the four optimiser policies differed, and their mean regret per trial moved by at most 0.02 per scenario. The other policies reproduced every journey except two of `greybox_design`. The cause is not known.
 
 ### Can dbo-torch be used on this moving target?
 
 Not as it stands. Paired differences on the same passengers with 95 % bootstrap intervals are in [results/closedloop/paired.csv](results/closedloop/paired.csv).
 
-1. **On the cost level, dbo-torch detects the drift and still does worse than stationary BO.** It fitted a decay of 0.92 to 0.96 per trial, and the decay was below 0.99 in 96 to 100 % of journeys. Its cost per trial was higher than that of stationary BO in all five scenarios, by 0.04 to 0.08 rating points (every interval excludes zero, 75 to 83 % of passengers). Discounting old trials leaves too few of the 20 to 40 observations to locate a good intensity.
+1. **On the cost level, dbo-torch detects the drift and still does worse than stationary BO.** It fitted a decay of 0.92 to 0.96 per trial, and the decay was below 0.99 in 96 to 100 % of journeys. Its cost per trial was higher than that of stationary BO in all five scenarios, by 0.04 to 0.08 rating points (every interval excludes zero, 69 to 81 % of passengers). Discounting old trials leaves too few of the 20 to 40 observations to locate a good intensity.
 2. **On the cost increment the drift disappears.** Feeding the change in rating instead of its level made the target nearly stationary (median decay 0.999 to 1.000), and dbo-torch then behaves like stationary BO. Differencing is the cheapest way to use either optimiser here.
-3. **No black-box optimiser beat a fixed mid-intensity cue.** Of the 25 paired comparisons between the five optimisers and the fixed cue, none favours an optimiser and 12 favour the fixed cue. BO on the increment was level with the fixed cue in four scenarios and worse in the long one (+0.09, interval 0.02 to 0.17). With an integer rating per trial, 20 to 40 trials do not carry enough information to tune one continuous parameter per person.
+3. **No black-box optimiser beat a fixed mid-intensity cue.** Of the 25 paired comparisons between the five optimisers and the fixed cue, none favours an optimiser and 12 favour the fixed cue. BO on the increment was level with the fixed cue in four scenarios and worse in the long one (+0.08, interval 0.01 to 0.16). With an integer rating per trial, 20 to 40 trials do not carry enough information to tune one continuous parameter per person.
 4. **The reasons are structural.** The drift follows the exposure and the optimiser's own choices, which a kernel in time cannot represent (the dbo-torch README names this case as a misspecification). The budget is a quarter to a half of the 80 iterations of the published validation. `suggest()` takes no context, so the optimiser cannot use the state estimate or the route preview.
 
 What would make it usable: a context input (state estimate and upcoming provocation) in the kernel and in `suggest`, a mechanistic mean function, and a time index that spans a passenger's journeys.
 
 ### What the mechanistic learner shows
 
-- It is the only policy that beat no cue in all five scenarios (0.04 to 0.30 rating points per trial), and it has the lowest mean regret. It did not beat the fixed mid-intensity cue where the cue helped most (`strong`: +0.14, interval 0.07 to 0.23).
+- It is the only policy that beat no cue in all five scenarios (0.03 to 0.29 rating points per trial), and it has the lowest mean regret. It did not beat the fixed mid-intensity cue where the cue helped most (`strong`: +0.15, interval 0.07 to 0.24).
 - Within one journey it identifies a passenger's **susceptibility**: the correlation between estimated and true gain is 0.6 after 10 trials and 0.75 after 20 ([identification.csv](results/closedloop/identification.csv)).
 - It does **not** identify a passenger's **cue efficacy** within a journey. With an on-off contrast in every trial, the correlation between estimated and true efficacy is 0.2 to 0.3 after 20 trials and 0.47 after 40, and the estimate is no more accurate than the prior mean.
 - Spending six trials on a designed contrast before exploiting did not pay within 20 trials.

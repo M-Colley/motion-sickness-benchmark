@@ -29,14 +29,13 @@ IRMAK2022_MEDIANS = {"k1": 70.8, "tau1": 66.2, "tau2": 502.4}
 """Group medians reported by Irmak et al. (2022) for an output exponent of 0.4."""
 
 
-def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd.DataFrame:
-    """Fit gain and both time constants of the Oman dynamics to each ATDOMS participant.
+def individual_oman_entrant(p: float = 0.4) -> Entrant:
+    """Oman dynamics with gain and both time constants free, as fitted by ``individual_oman_fits``.
 
     The drive is the acceleration amplitude in m/s^2, the slow-path gain is 1
     and the output exponent is fixed at ``p``, as in the source analysis.
     """
-    dataset = get_dataset("atdoms")
-    entrant = Entrant(
+    return Entrant(
         "oman_individual",
         ModelSource(stage=ms.drives.AccelerationEnvelope(axes="xyz", tau=5.0), name="amplitude"),
         OmanPower(k1=70.8, k2=1.0, tau1=66.2, tau2=502.4, p=p),
@@ -44,6 +43,12 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
         link="identity",
         fs=1.0,
     )
+
+
+def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd.DataFrame:
+    """Fit gain and both time constants of the Oman dynamics to each ATDOMS participant."""
+    dataset = get_dataset("atdoms")
+    entrant = individual_oman_entrant(p)
     design = Design(entrant, dataset.sessions)
     covariates = {s.participant: s.covariates for s in dataset.sessions}
     rows = []

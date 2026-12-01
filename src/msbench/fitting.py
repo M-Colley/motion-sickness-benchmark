@@ -87,23 +87,93 @@ class Design:
         return apply_link(self.raw(fit.theta or None), fit)
 
 
-def _pack(entrant: Entrant) -> tuple[list[str], np.ndarray, np.ndarray, np.ndarray, list[bool]]:
-    """Names, start, lower, upper and log flags of the optimisation variables.
+@dataclass(frozen=True, eq=False)
+class Space:
+    """Optimisation variables of an entrant: names, log flags, start and bounds.
+
+    A variable moves on the log10 scale if its parameter is declared with
+    ``log``. An order ``low <= up`` between two fitted parameters (``below`` in
+    the msmodels declaration of ``low``) is imposed by a change of variables.
+    The variable of ``low`` becomes a position ``s`` in [0, 1], and ``low = lo +
+    s (min(hi, up) - lo)`` on the scale of the pair, with ``lo`` and ``hi`` the
+    bounds of ``low``. Every point of the box maps to an ordered pair, and
+    every ordered pair inside the bounds has a point. ``ordered`` lists the
+    pairs as (position of ``low``, position of ``up``, ``lo``, ``hi``).
+    """
+
+    names: list[str]
+    logs: list[bool]
+    x0: np.ndarray
+    lo: np.ndarray
+    hi: np.ndarray
+    ordered: tuple[tuple[int, int, float, float], ...] = ()
+
+    def unpack(self, x: np.ndarray) -> GroupFit:
+        """Parameter values at the optimiser point ``x``."""
+        v = np.array(x, dtype=float)
+        for i, j, low, high in self.ordered:
+            v[i] = low + v[i] * (min(high, v[j]) - low)
+        theta, a, p = {}, 1.0, 1.0
+        for name, is_log, value in zip(self.names, self.logs, v, strict=True):
+            value = float(10.0**value) if is_log else float(value)
+            if name == "link.a":
+                a = value
+            elif name == "link.p":
+                p = value
+            else:
+                theta[name.removeprefix("theta.")] = value
+        return GroupFit(theta=theta, a=a, p=p)
+
+
+def _pack(entrant: Entrant) -> Space:
+    """Optimisation variables of an entrant, with the declared values as start.
 
     The lower bound of a time constant is its declared bound or the simulation
-    step of the entrant, whichever is larger (see ``entrants.on_grid``).
+    step of the entrant, whichever is larger (see ``entrants.on_grid``). A
+    parameter that is declared ``below`` another one stays at or under it: by
+    the change of variables of ``Space`` if both are fitted, and by a tighter
+    bound if one of the two keeps its declared value.
     """
     specs = {s.name: s for s in entrant.accumulator.param_specs()}
     step = 1.0 / entrant.fs
+
+    def coord(name: str, value: float) -> float:
+        return float(np.log10(value)) if specs[name].log else float(value)
+
     names, x0, lo, hi, logs = [], [], [], [], []
     for name in entrant.fit:
         s = specs[name]
         lower = max(s.bounds[0], step) if s.unit == TIME_UNIT else s.bounds[0]
         names.append(f"theta.{name}")
         logs.append(s.log)
-        x0.append(np.log10(s.value) if s.log else s.value)
-        lo.append(np.log10(lower) if s.log else lower)
-        hi.append(np.log10(s.bounds[1]) if s.log else s.bounds[1])
+        x0.append(coord(name, s.value))
+        lo.append(coord(name, lower))
+        hi.append(coord(name, s.bounds[1]))
+    ordered, paired = [], set()
+    for low, s in specs.items():
+        # getattr: msmodels releases before the order constraints have no ``below``.
+        up = getattr(s, "below", None)
+        if up is None or (low not in entrant.fit and up not in entrant.fit):
+            continue
+        if specs[up].log != s.log or {low, up} & paired:
+            raise ValueError(f"{entrant.name}: order {low} <= {up} needs one scale and no chain")
+        paired |= {low, up}
+        if up not in entrant.fit:
+            i = entrant.fit.index(low)
+            hi[i] = min(hi[i], coord(up, specs[up].value))
+        elif low not in entrant.fit:
+            j = entrant.fit.index(up)
+            lo[j] = max(lo[j], coord(low, s.value))
+        else:
+            i, j = entrant.fit.index(low), entrant.fit.index(up)
+            lo[j] = max(lo[j], lo[i])
+            top = min(hi[i], float(np.clip(x0[j], lo[j], hi[j])))
+            s0 = (x0[i] - lo[i]) / (top - lo[i]) if top > lo[i] else 0.0
+            x0[i] = float(np.clip(s0, 0.0, 1.0))
+            ordered.append((i, j, lo[i], hi[i]))
+            lo[i], hi[i] = 0.0, 1.0
+    if any(a > b for a, b in zip(lo, hi, strict=True)):
+        raise ValueError(f"{entrant.name}: the order leaves no value inside the bounds")
     if entrant.link in ("gain", "power"):
         names.append("link.a")
         logs.append(True)
@@ -116,20 +186,8 @@ def _pack(entrant: Entrant) -> tuple[list[str], np.ndarray, np.ndarray, np.ndarr
         x0.append(1.0)
         lo.append(_P_BOUNDS[0])
         hi.append(_P_BOUNDS[1])
-    return names, np.array(x0, float), np.array(lo, float), np.array(hi, float), logs
-
-
-def _unpack(names: list[str], logs: list[bool], x: np.ndarray) -> GroupFit:
-    theta, a, p = {}, 1.0, 1.0
-    for name, is_log, value in zip(names, logs, x, strict=True):
-        v = float(10.0**value) if is_log else float(value)
-        if name == "link.a":
-            a = v
-        elif name == "link.p":
-            p = v
-        else:
-            theta[name.removeprefix("theta.")] = v
-    return GroupFit(theta=theta, a=a, p=p)
+    arrays = (np.array(v, float) for v in (x0, lo, hi))
+    return Space(names, logs, *arrays, ordered=tuple(ordered))
 
 
 def _time_constants(entrant: Entrant, names: list[str]) -> list[int]:
@@ -175,17 +233,20 @@ def fit_group(
     spread starts. The training error of a structure with time constants can
     have local optima at several time scales, and the perturbations stay
     close to the declared ones. The fit with the lowest training SSE wins and
-    the earlier start wins a tie, so adding starts never raises it.
+    the earlier start wins a tie, so adding starts never raises it. A time
+    constant declared ``below`` another one moves on its position between its
+    lower bound and the other one (see ``Space``), and so do its spread starts.
     """
     entrant = design.entrant
     obs = design.obs[train]
-    names, x0, lo, hi, logs = _pack(entrant)
+    space = _pack(entrant)
+    names, x0, lo, hi = space.names, space.x0, space.lo, space.hi
     if not names:
         pred = design.predict(GroupFit())[train]
         return GroupFit(sse=float(np.sum((pred - obs) ** 2)), n=int(obs.size))
 
     def residuals(x: np.ndarray) -> np.ndarray:
-        pred = design.predict(_unpack(names, logs, x))[train]
+        pred = design.predict(space.unpack(x))[train]
         return np.nan_to_num(pred - obs, nan=1e3, posinf=1e3, neginf=-1e3)
 
     def start_gain(x: np.ndarray, theta: dict[str, float] | None = None) -> np.ndarray:
@@ -213,7 +274,7 @@ def fit_group(
     for u in spread_points(n_spread, len(tc)):
         x = x0.copy()
         x[tc] = lo[tc] + u * (hi[tc] - lo[tc])
-        starts.append(start_gain(x, _unpack(names, logs, x).theta))
+        starts.append(start_gain(x, space.unpack(x).theta))
 
     best = None
     for start in starts:
@@ -226,7 +287,7 @@ def fit_group(
         )
         if best is None or res.cost < best.cost:
             best = res
-    fit = _unpack(names, logs, best.x)
+    fit = space.unpack(best.x)
     return GroupFit(theta=fit.theta, a=fit.a, p=fit.p, sse=float(2.0 * best.cost), n=int(obs.size))
 
 

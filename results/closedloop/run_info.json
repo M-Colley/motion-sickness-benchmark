@@ -42,15 +42,15 @@
     "full": 0.1,
     "half": 0.1,
     "random": 0.1,
-    "bo_level": 76.4,
-    "dbo_level": 50.1,
-    "bo_increment": 48.8,
-    "dbo_increment": 58.4,
-    "state_gp": 10.3,
+    "bo_level": 67.3,
+    "dbo_level": 47.5,
+    "bo_increment": 46.4,
+    "dbo_increment": 56.5,
+    "state_gp": 9.1,
     "greybox": 0.2,
     "greybox_no_transfer": 0.2,
-    "greybox_plan": 0.7,
-    "greybox_design": 0.5,
+    "greybox_plan": 0.6,
+    "greybox_design": 0.4,
     "greybox_probe": 0.1
   }
 }

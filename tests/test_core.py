@@ -7,7 +7,7 @@ import msmodels as ms
 import numpy as np
 import pandas as pd
 import pytest
-from msmodels.accumulators import LeakyDose, OmanPower
+from msmodels.accumulators import LeakyDose, OmanHill, OmanPower
 from scipy.integrate import trapezoid
 
 import msbench
@@ -239,17 +239,70 @@ def test_time_constants_stay_at_or_above_the_step():
     for step in (1.0, COARSE_STEP):
         for entrant in structure_entrants({"exposure": ExposureSource()}, fs=1.0 / step):
             specs = {s.name: s for s in entrant.accumulator.param_specs()}
-            names, x0, lo, _, logs = _pack(entrant)
-            for name, start, lower, is_log in zip(names, x0, lo, logs, strict=True):
-                spec = specs.get(name.removeprefix("theta."))
-                if spec is None or spec.unit != "s":
+            space = _pack(entrant)
+            lowest, start = space.unpack(space.lo).theta, space.unpack(space.x0).theta
+            for name, lower in lowest.items():
+                if specs[name].unit != "s":
                     continue
                 # At 1 s the declared bounds hold. At 60 s the step replaces lower ones.
-                floor = max(spec.bounds[0], step)
-                assert (10.0**lower if is_log else lower) == pytest.approx(floor)
-                assert start >= lower
+                assert lower == pytest.approx(max(specs[name].bounds[0], step))
+                assert start[name] >= lower
     with pytest.raises(ValueError, match="time constant tau"):
         Entrant("fixed", ExposureSource(), LeakyDose(gain=1.0, tau=30.0), fs=1.0 / COARSE_STEP)
+
+
+def test_declared_order_holds_everywhere_in_the_box():
+    # Every optimiser point maps to an ordered pair inside the bounds, and the start to the
+    # declared values.
+    rng = np.random.default_rng(0)
+    ordered = set()
+    for step in (1.0, COARSE_STEP):
+        for entrant in structure_entrants({"exposure": ExposureSource()}, fs=1.0 / step):
+            specs = {s.name: s for s in entrant.accumulator.param_specs()}
+            pairs = [(s.name, s.below) for s in specs.values() if getattr(s, "below", None)]
+            space = _pack(entrant)
+            assert len(space.ordered) == len(pairs)
+            if not pairs:
+                continue
+            ordered.add(entrant.name.split("|")[0])
+            declared = {name: specs[name].value for name in entrant.fit}
+            assert space.unpack(space.x0).theta == pytest.approx(declared)
+            u = rng.random((200, space.lo.size))
+            u[0], u[1] = 0.0, 1.0  # lowest and highest corner
+            u[2, ::2], u[2, 1::2] = 0.0, 1.0  # two mixed corners
+            u[3] = 1.0 - u[2]
+            for x in space.lo + u * (space.hi - space.lo):
+                theta = space.unpack(x).theta
+                for low, up in pairs:
+                    assert theta[low] <= theta[up] * (1.0 + 1e-12)
+                for name, value in theta.items():
+                    s = specs[name]
+                    lower = max(s.bounds[0], step) if s.unit == "s" else s.bounds[0]
+                    assert lower * (1.0 - 1e-12) <= value <= s.bounds[1] * (1.0 + 1e-12)
+    assert "oman_hill" in ordered
+
+
+def test_order_with_one_fixed_parameter_tightens_its_partner():
+    acc = OmanHill(beta1=50.0, beta2=100.0)
+    low = _pack(Entrant("low", ExposureSource(), acc, fit=("beta1",), link="identity", fs=1.0))
+    up = _pack(Entrant("up", ExposureSource(), acc, fit=("beta2",), link="identity", fs=1.0))
+    assert not low.ordered and not up.ordered
+    assert 10.0 ** low.hi[0] == pytest.approx(100.0)
+    assert 10.0 ** up.lo[0] == pytest.approx(50.0)
+
+
+def test_group_fit_enters_and_ends_in_the_declared_order():
+    # A start with beta1 > beta2 enters the fit at beta1 = beta2.
+    sessions = synthetic_sessions(4)
+    acc = OmanHill(beta1=500.0, beta2=100.0)
+    source = default_sources(sessions)["amplitude"]
+    fit = ("b", "beta1", "beta2", "k")
+    entrant = Entrant("swapped", source, acc, fit=fit, link="identity", fs=1.0)
+    space = _pack(entrant)
+    assert space.unpack(space.x0).theta["beta1"] == pytest.approx(100.0)
+    design = Design(entrant, sessions)
+    fit = fit_group(design, design.participant != "S00", n_starts=2, n_spread=3, max_nfev=20)
+    assert fit.theta["beta1"] <= fit.theta["beta2"]
 
 
 def test_grid_covers_the_end_of_the_session():

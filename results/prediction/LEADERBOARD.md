@@ -28,9 +28,9 @@ Leave-one-participant-out. Group parameters come from the other participants. Th
 | 14 | `leaky_dose\|aw_z_rms` | structure | 2 | 0.42 [0.36, 0.49] | +0.01 [-0.02, +0.05] | yes | 0.34 | 0.32 | -0.21 |
 | 15 | `oman_hill\|aw_z_rms` | structure | 4 | 0.43 [0.36, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.33 | 0.32 | -0.26 |
 | 16 | `hill_lag2\|aw_z_rms` | structure | 3 | 0.43 [0.36, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.33 | 0.32 | -0.26 |
-| 17 | `oman_hill\|aw_z_rms_ship` | structure | 4 | 0.43 [0.37, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.33 | 0.32 | -0.26 |
+| 17 | `oman_hill\|aw_z_rms_ship` | structure | 4 | 0.43 [0.37, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.33 | 0.31 | -0.26 |
 | 18 | `hill_lag2\|aw_z_rms_ship` | structure | 3 | 0.43 [0.37, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.33 | 0.31 | -0.26 |
-| 19 | `oman_power\|aw_z_rms` | structure | 5 | 0.43 [0.36, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.34 | 0.31 | -0.28 |
+| 19 | `oman_power\|aw_z_rms` | structure | 5 | 0.43 [0.36, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.34 | 0.32 | -0.27 |
 | 20 | `oman_power\|aw_z_rms_ship` | structure | 5 | 0.43 [0.37, 0.50] | +0.01 [-0.02, +0.06] | yes | 0.33 | 0.30 | -0.28 |
 
 ### Protocol: personal (16 participants)
@@ -42,19 +42,19 @@ Leave-one-participant-out for the group parameters, plus one personal gain estim
 | 1 | `oman_hill\|aw_z_rms` | structure | 4 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] | yes | 0.23 | 0.15 | 0.37 |
 | 2 | `hill_lag2\|aw_z_rms` | structure | 3 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] |  | 0.23 | 0.14 | 0.37 |
 | 3 | `oman_hill\|aw_z_rms_ship` | structure | 4 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] |  | 0.23 | 0.14 | 0.36 |
-| 4 | `oman_power\|aw_z_rms` | structure | 5 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] |  | 0.23 | 0.13 | 0.36 |
-| 5 | `hill_lag2\|aw_z_rms_ship` | structure | 3 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] |  | 0.23 | 0.13 | 0.36 |
+| 4 | `hill_lag2\|aw_z_rms_ship` | structure | 3 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] |  | 0.23 | 0.13 | 0.36 |
+| 5 | `oman_power\|aw_z_rms` | structure | 5 | 0.32 [0.20, 0.44] | -0.03 [-0.05, -0.01] |  | 0.23 | 0.13 | 0.36 |
 | 6 | `oman_power\|aw_z_rms_ship` | structure | 5 | 0.32 [0.20, 0.44] | -0.02 [-0.05, 0.00] | yes | 0.23 | 0.13 | 0.35 |
 | 7 | `leaky_dose\|aw_z_rms` | structure | 2 | 0.32 [0.20, 0.44] | -0.02 [-0.04, -0.01] | yes | 0.24 | 0.10 | 0.35 |
 | 8 | `energy_dose\|aw_z_rms` | structure | 1 | 0.32 [0.20, 0.45] | -0.02 [-0.05, 0.00] | yes | 0.24 | 0.09 | 0.35 |
 | 9 | `energy_dose\|aw_z_rms_ship` | structure | 1 | 0.32 [0.20, 0.45] | -0.02 [-0.05, 0.00] |  | 0.24 | 0.07 | 0.35 |
-| 10 | `leaky_dose\|aw_z_rms_ship` | structure | 2 | 0.32 [0.20, 0.44] | -0.02 [-0.04, -0.01] |  | 0.24 | 0.08 | 0.35 |
+| 10 | `leaky_dose\|aw_z_rms_ship` | structure | 2 | 0.32 [0.20, 0.44] | -0.02 [-0.04, -0.01] | yes | 0.24 | 0.08 | 0.35 |
 | 11 | `autogluon_tabular` | automl | n/a | 0.33 [0.20, 0.45] | -0.02 [-0.04, 0.00] | yes | 0.23 | 0.07 | 0.35 |
 | 12 | `power_time\|aw_z_rms_ship` | structure | 2 | 0.33 [0.21, 0.46] | -0.01 [-0.02, 0.00] |  | 0.25 | -0.10 | 0.31 |
 | 13 | `power_time\|aw_z_rms` | structure | 2 | 0.33 [0.21, 0.46] | -0.01 [-0.02, 0.00] |  | 0.26 | -0.10 | 0.31 |
 | 14 | `leaky_dose\|exposure` | structure | 2 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.61 | 0.26 |
-| 15 | `oman_hill\|exposure` | structure | 4 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.60 | 0.26 |
-| 16 | `hill_lag2\|exposure` | structure | 3 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.60 | 0.26 |
+| 15 | `hill_lag2\|exposure` | structure | 3 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.60 | 0.26 |
+| 16 | `oman_hill\|exposure` | structure | 4 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.60 | 0.26 |
 | 17 | `oman_power\|exposure` | structure | 5 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.60 | 0.26 |
 | 18 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.59 | 0.26 |
 | 19 | `baseline_clock` | baseline | 2 | 0.35 [0.21, 0.47] | 0.00 [0.00, 0.00] |  | 0.27 | -0.58 | 0.26 |
@@ -73,24 +73,24 @@ Leave-one-participant-out. Group parameters come from the other participants. Th
 | 2 | `oman_irmak2022_misc` | published | 2 | 1.59 [1.42, 1.79] | -0.20 [-0.29, -0.10] | yes | 1.32 | 0.67 | 0.24 |
 | 3 | `oman_power\|amplitude` | structure | 5 | 1.60 [1.42, 1.79] | -0.20 [-0.29, -0.09] | yes | 1.32 | 0.67 | 0.24 |
 | 4 | `autogluon_tabular` | automl | n/a | 1.61 [1.44, 1.81] | -0.18 [-0.28, -0.08] | yes | 1.36 | 0.61 | 0.24 |
-| 5 | `oman_power\|exposure` | structure | 5 | 1.62 [1.47, 1.79] | -0.17 [-0.25, -0.09] | yes | 1.34 | 0.60 | 0.23 |
+| 5 | `oman_power\|exposure` | structure | 5 | 1.62 [1.47, 1.79] | -0.18 [-0.25, -0.10] | yes | 1.33 | 0.60 | 0.23 |
 | 6 | `svc_kotian2025_am0_misc` | published | 2 | 1.65 [1.49, 1.85] | -0.14 [-0.22, -0.04] |  | 1.38 | 0.62 | 0.19 |
 | 7 | `netdose_forstberg2000` | published | 2 | 1.69 [1.53, 1.87] | -0.10 [-0.17, -0.02] |  | 1.42 | 0.58 | 0.15 |
 | 8 | `leaky_dose\|exposure` | structure | 2 | 1.71 [1.56, 1.87] | -0.09 [-0.17, 0.00] |  | 1.38 | 0.53 | 0.14 |
-| 9 | `oman_hill\|amplitude` | structure | 4 | 1.72 [1.56, 1.90] | -0.07 [-0.16, +0.03] |  | 1.39 | 0.57 | 0.12 |
-| 10 | `svc6dof_in1_omanhill_misc` | published | 2 | 1.73 [1.58, 1.87] | -0.07 [-0.11, -0.03] |  | 1.46 | 0.48 | 0.14 |
-| 11 | `oman_hill\|exposure` | structure | 4 | 1.73 [1.58, 1.89] | -0.07 [-0.15, +0.02] |  | 1.40 | 0.53 | 0.12 |
-| 12 | `hill_lag2\|amplitude` | structure | 3 | 1.75 [1.60, 1.92] | -0.05 [-0.12, +0.04] |  | 1.41 | 0.51 | 0.10 |
-| 13 | `hill_lag2\|exposure` | structure | 3 | 1.75 [1.61, 1.91] | -0.05 [-0.12, +0.03] |  | 1.39 | 0.49 | 0.11 |
-| 14 | `leaky_dose\|amplitude` | structure | 2 | 1.75 [1.59, 1.94] | -0.04 [-0.15, +0.08] |  | 1.41 | 0.58 | 0.07 |
-| 15 | `svc6dof_in3_msi` | published | 2 | 1.75 [1.61, 1.90] | -0.04 [-0.08, 0.00] |  | 1.50 | 0.43 | 0.11 |
-| 16 | `svc_bos1998_msi` | published | 2 | 1.75 [1.61, 1.90] | -0.04 [-0.08, 0.00] |  | 1.50 | 0.43 | 0.11 |
-| 17 | `svc6dof_in1_msi` | published | 2 | 1.75 [1.60, 1.91] | -0.04 [-0.08, 0.00] |  | 1.49 | 0.43 | 0.11 |
-| 18 | `power_time\|amplitude` | structure | 2 | 1.79 [1.64, 1.94] | -0.01 [-0.04, +0.03] |  | 1.52 | 0.40 | 0.07 |
-| 19 | `msdv_xyz` | published | 2 | 1.79 [1.63, 1.94] | -0.01 [-0.05, +0.05] |  | 1.53 | 0.42 | 0.07 |
-| 20 | `msdv_horizontal_donohew2004` | published | 2 | 1.79 [1.63, 1.94] | -0.01 [-0.05, +0.05] |  | 1.53 | 0.42 | 0.07 |
-| 21 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 1.79 [1.66, 1.93] | 0.00 [-0.01, +0.01] |  | 1.54 | 0.35 | 0.07 |
-| 22 | `baseline_clock` | baseline | 2 | 1.80 [1.66, 1.93] | 0.00 [0.00, 0.00] |  | 1.54 | 0.33 | 0.07 |
+| 9 | `svc6dof_in1_omanhill_misc` | published | 2 | 1.73 [1.58, 1.87] | -0.07 [-0.11, -0.03] |  | 1.46 | 0.48 | 0.14 |
+| 10 | `hill_lag2\|amplitude` | structure | 3 | 1.75 [1.60, 1.92] | -0.05 [-0.12, +0.04] |  | 1.41 | 0.51 | 0.10 |
+| 11 | `hill_lag2\|exposure` | structure | 3 | 1.75 [1.61, 1.91] | -0.05 [-0.12, +0.03] |  | 1.39 | 0.49 | 0.11 |
+| 12 | `leaky_dose\|amplitude` | structure | 2 | 1.75 [1.59, 1.94] | -0.04 [-0.15, +0.08] |  | 1.41 | 0.58 | 0.07 |
+| 13 | `svc6dof_in3_msi` | published | 2 | 1.75 [1.61, 1.90] | -0.04 [-0.08, 0.00] |  | 1.50 | 0.43 | 0.11 |
+| 14 | `svc_bos1998_msi` | published | 2 | 1.75 [1.61, 1.90] | -0.04 [-0.08, 0.00] |  | 1.50 | 0.43 | 0.11 |
+| 15 | `svc6dof_in1_msi` | published | 2 | 1.75 [1.60, 1.91] | -0.04 [-0.08, 0.00] |  | 1.49 | 0.43 | 0.11 |
+| 16 | `power_time\|amplitude` | structure | 2 | 1.79 [1.64, 1.94] | -0.01 [-0.04, +0.03] |  | 1.52 | 0.40 | 0.07 |
+| 17 | `msdv_xyz` | published | 2 | 1.79 [1.63, 1.94] | -0.01 [-0.05, +0.05] |  | 1.53 | 0.42 | 0.07 |
+| 18 | `msdv_horizontal_donohew2004` | published | 2 | 1.79 [1.63, 1.94] | -0.01 [-0.05, +0.05] |  | 1.53 | 0.42 | 0.07 |
+| 19 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 1.79 [1.66, 1.93] | 0.00 [-0.01, +0.01] |  | 1.54 | 0.35 | 0.07 |
+| 20 | `baseline_clock` | baseline | 2 | 1.80 [1.66, 1.93] | 0.00 [0.00, 0.00] |  | 1.54 | 0.33 | 0.07 |
+| 21 | `oman_hill\|exposure` | structure | 4 | 1.84 [1.69, 2.01] | +0.04 [-0.06, +0.15] |  | 1.44 | 0.49 | 0.00 |
+| 22 | `oman_hill\|amplitude` | structure | 4 | 1.85 [1.68, 2.05] | +0.06 [-0.06, +0.18] |  | 1.46 | 0.51 | -0.03 |
 | 23 | `energy_dose\|exposure` | structure | 1 | 1.93 [1.79, 2.08] | +0.13 [+0.03, +0.22] |  | 1.58 | 0.33 | -0.11 |
 | 24 | `energy_dose\|amplitude` | structure | 1 | 1.93 [1.74, 2.16] | +0.14 [-0.02, +0.30] |  | 1.58 | 0.41 | -0.15 |
 | 25 | `oman_irmak2022_misc@zero_shot` | published_zero_shot | 0 | 2.57 [2.02, 3.20] | +0.78 [+0.23, +1.37] |  | 2.19 | 0.68 | -1.49 |
@@ -103,28 +103,28 @@ Leave-one-participant-out for the group parameters, plus one personal gain estim
 | # | entrant | family | k | RMSE | Δ clock | top group | MAE | r | skill |
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `oman_irmak2022_misc@zero_shot` | published_zero_shot | 0 | 1.31 [1.19, 1.46] | -0.40 [-0.52, -0.29] | yes | 1.04 | 0.61 | 0.49 |
-| 2 | `oman_irmak2022_misc` | published | 2 | 1.35 [1.21, 1.51] | -0.36 [-0.46, -0.27] | yes | 1.10 | 0.57 | 0.47 |
-| 3 | `oman_power\|amplitude` | structure | 5 | 1.35 [1.21, 1.51] | -0.36 [-0.46, -0.26] | yes | 1.11 | 0.57 | 0.46 |
+| 2 | `oman_power\|amplitude` | structure | 5 | 1.34 [1.21, 1.51] | -0.36 [-0.46, -0.26] | yes | 1.10 | 0.57 | 0.47 |
+| 3 | `oman_irmak2022_misc` | published | 2 | 1.35 [1.21, 1.51] | -0.36 [-0.46, -0.27] | yes | 1.10 | 0.57 | 0.47 |
 | 4 | `svc_kotian2025_am0_misc@zero_shot` | published_zero_shot | 0 | 1.39 [1.26, 1.56] | -0.31 [-0.42, -0.22] |  | 1.14 | 0.53 | 0.43 |
 | 5 | `svc_kotian2025_am0_misc` | published | 2 | 1.42 [1.28, 1.59] | -0.29 [-0.37, -0.21] |  | 1.17 | 0.52 | 0.41 |
 | 6 | `autogluon_tabular` | automl | n/a | 1.43 [1.27, 1.62] | -0.28 [-0.37, -0.19] |  | 1.18 | 0.50 | 0.40 |
 | 7 | `leaky_dose\|amplitude` | structure | 2 | 1.46 [1.31, 1.63] | -0.25 [-0.38, -0.15] |  | 1.16 | 0.50 | 0.37 |
 | 8 | `netdose_forstberg2000` | published | 2 | 1.47 [1.33, 1.63] | -0.24 [-0.33, -0.16] |  | 1.21 | 0.48 | 0.37 |
-| 9 | `oman_power\|exposure` | structure | 5 | 1.50 [1.33, 1.70] | -0.20 [-0.32, -0.08] |  | 1.25 | 0.47 | 0.30 |
-| 10 | `oman_hill\|amplitude` | structure | 4 | 1.51 [1.36, 1.70] | -0.19 [-0.28, -0.09] |  | 1.22 | 0.46 | 0.31 |
-| 11 | `hill_lag2\|amplitude` | structure | 3 | 1.55 [1.39, 1.74] | -0.16 [-0.25, -0.06] |  | 1.23 | 0.43 | 0.28 |
-| 12 | `svc6dof_in1_omanhill_misc` | published | 2 | 1.56 [1.40, 1.74] | -0.15 [-0.26, -0.06] |  | 1.28 | 0.38 | 0.29 |
-| 13 | `svc_bos1998_msi` | published | 2 | 1.60 [1.45, 1.78] | -0.11 [-0.19, -0.03] |  | 1.33 | 0.32 | 0.25 |
-| 14 | `svc6dof_in3_msi` | published | 2 | 1.60 [1.45, 1.78] | -0.11 [-0.19, -0.03] |  | 1.33 | 0.32 | 0.25 |
-| 15 | `svc6dof_in1_msi` | published | 2 | 1.61 [1.46, 1.78] | -0.10 [-0.17, -0.04] |  | 1.33 | 0.31 | 0.24 |
-| 16 | `leaky_dose\|exposure` | structure | 2 | 1.61 [1.42, 1.82] | -0.10 [-0.23, +0.05] |  | 1.30 | 0.41 | 0.20 |
-| 17 | `msdv_xyz` | published | 2 | 1.62 [1.47, 1.79] | -0.09 [-0.15, -0.03] |  | 1.36 | 0.29 | 0.23 |
-| 18 | `msdv_horizontal_donohew2004` | published | 2 | 1.62 [1.47, 1.79] | -0.09 [-0.15, -0.03] |  | 1.36 | 0.29 | 0.23 |
-| 19 | `energy_dose\|amplitude` | structure | 1 | 1.63 [1.47, 1.81] | -0.08 [-0.24, +0.05] |  | 1.32 | 0.34 | 0.21 |
+| 9 | `oman_power\|exposure` | structure | 5 | 1.50 [1.33, 1.71] | -0.20 [-0.32, -0.08] |  | 1.25 | 0.47 | 0.30 |
+| 10 | `hill_lag2\|amplitude` | structure | 3 | 1.55 [1.39, 1.74] | -0.16 [-0.25, -0.06] |  | 1.23 | 0.43 | 0.28 |
+| 11 | `svc6dof_in1_omanhill_misc` | published | 2 | 1.56 [1.40, 1.74] | -0.15 [-0.26, -0.06] |  | 1.28 | 0.38 | 0.29 |
+| 12 | `svc_bos1998_msi` | published | 2 | 1.60 [1.45, 1.78] | -0.11 [-0.19, -0.03] |  | 1.33 | 0.32 | 0.25 |
+| 13 | `svc6dof_in3_msi` | published | 2 | 1.60 [1.45, 1.78] | -0.11 [-0.19, -0.03] |  | 1.33 | 0.32 | 0.25 |
+| 14 | `svc6dof_in1_msi` | published | 2 | 1.61 [1.46, 1.78] | -0.10 [-0.17, -0.04] |  | 1.33 | 0.31 | 0.24 |
+| 15 | `leaky_dose\|exposure` | structure | 2 | 1.61 [1.42, 1.82] | -0.10 [-0.23, +0.05] |  | 1.30 | 0.41 | 0.20 |
+| 16 | `msdv_xyz` | published | 2 | 1.62 [1.47, 1.79] | -0.09 [-0.15, -0.03] |  | 1.36 | 0.29 | 0.23 |
+| 17 | `msdv_horizontal_donohew2004` | published | 2 | 1.62 [1.47, 1.79] | -0.09 [-0.15, -0.03] |  | 1.36 | 0.29 | 0.23 |
+| 18 | `energy_dose\|amplitude` | structure | 1 | 1.63 [1.47, 1.81] | -0.08 [-0.24, +0.05] |  | 1.32 | 0.34 | 0.21 |
+| 19 | `oman_hill\|amplitude` | structure | 4 | 1.63 [1.46, 1.84] | -0.08 [-0.18, +0.04] |  | 1.26 | 0.43 | 0.19 |
 | 20 | `hill_lag2\|exposure` | structure | 3 | 1.64 [1.45, 1.84] | -0.07 [-0.17, +0.05] |  | 1.31 | 0.39 | 0.18 |
 | 21 | `power_time\|amplitude` | structure | 2 | 1.65 [1.50, 1.81] | -0.06 [-0.09, -0.04] |  | 1.38 | 0.25 | 0.20 |
-| 22 | `oman_hill\|exposure` | structure | 4 | 1.66 [1.44, 1.89] | -0.05 [-0.19, +0.12] |  | 1.35 | 0.40 | 0.14 |
-| 23 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 1.70 [1.55, 1.88] | -0.01 [-0.02, +0.01] |  | 1.43 | 0.19 | 0.14 |
+| 22 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 1.70 [1.55, 1.88] | -0.01 [-0.02, +0.01] |  | 1.43 | 0.19 | 0.14 |
+| 23 | `oman_hill\|exposure` | structure | 4 | 1.70 [1.51, 1.91] | 0.00 [-0.13, +0.14] |  | 1.32 | 0.41 | 0.10 |
 | 24 | `baseline_clock` | baseline | 2 | 1.71 [1.55, 1.89] | 0.00 [0.00, 0.00] |  | 1.44 | 0.17 | 0.14 |
 | 25 | `energy_dose\|exposure` | structure | 1 | 1.88 [1.68, 2.09] | +0.17 [+0.05, +0.33] |  | 1.53 | 0.21 | -0.11 |
 | 26 | `svc6dof_in1_omanhill_misc@zero_shot` | published_zero_shot | 0 | 2.03 [1.76, 2.33] | +0.32 [+0.14, +0.54] |  | 1.57 | 0.37 | -0.26 |
@@ -141,27 +141,27 @@ Leave-one-participant-out. Group parameters come from the other participants. Th
 | 1 | `energy_dose\|exposure` | structure | 1 | 3.18 [2.55, 3.82] | -0.02 [-0.03, -0.01] | yes | 2.67 | 0.71 | 0.18 |
 | 2 | `baseline_clock` | baseline | 2 | 3.20 [2.57, 3.83] | 0.00 [0.00, 0.00] |  | 2.69 | 0.70 | 0.17 |
 | 3 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 3.20 [2.57, 3.83] | 0.00 [0.00, 0.00] |  | 2.69 | 0.70 | 0.17 |
-| 4 | `leaky_dose\|exposure` | structure | 2 | 3.20 [2.57, 3.85] | +0.01 [-0.01, +0.03] | yes | 2.69 | 0.70 | 0.17 |
-| 5 | `oman_power\|exposure` | structure | 5 | 3.20 [2.58, 3.85] | +0.01 [0.00, +0.02] |  | 2.69 | 0.70 | 0.17 |
+| 4 | `oman_power\|exposure` | structure | 5 | 3.20 [2.57, 3.85] | 0.00 [-0.01, +0.02] |  | 2.69 | 0.70 | 0.17 |
+| 5 | `leaky_dose\|exposure` | structure | 2 | 3.20 [2.57, 3.85] | +0.01 [-0.01, +0.03] | yes | 2.69 | 0.70 | 0.17 |
 | 6 | `oman_power\|aw_rms` | structure | 5 | 3.21 [2.57, 3.85] | +0.01 [-0.01, +0.03] |  | 2.68 | 0.70 | 0.17 |
 | 7 | `autogluon_tabular` | automl | n/a | 3.22 [2.65, 3.79] | +0.02 [-0.17, +0.20] | yes | 2.69 | 0.60 | 0.11 |
 | 8 | `power_time\|aw_rms` | structure | 2 | 3.22 [2.58, 3.87] | +0.02 [0.00, +0.04] |  | 2.69 | 0.69 | 0.16 |
-| 9 | `oman_hill\|exposure` | structure | 4 | 3.22 [2.58, 3.87] | +0.02 [-0.01, +0.05] |  | 2.69 | 0.69 | 0.17 |
-| 10 | `oman_hill\|aw_rms` | structure | 4 | 3.22 [2.57, 3.88] | +0.02 [-0.02, +0.06] | yes | 2.67 | 0.70 | 0.16 |
-| 11 | `energy_dose\|aw_rms` | structure | 1 | 3.23 [2.57, 3.89] | +0.03 [-0.01, +0.07] |  | 2.69 | 0.69 | 0.15 |
-| 12 | `hill_lag2\|exposure` | structure | 3 | 3.23 [2.60, 3.88] | +0.03 [0.00, +0.07] |  | 2.70 | 0.68 | 0.16 |
-| 13 | `hill_lag2\|aw_rms` | structure | 3 | 3.24 [2.59, 3.90] | +0.04 [0.00, +0.08] |  | 2.68 | 0.68 | 0.15 |
-| 14 | `oman_power\|head_acc_rms_xy` | structure | 5 | 3.25 [2.42, 4.21] | +0.01 [-0.18, +0.20] | yes | 2.75 | 0.76 | 0.21 |
+| 9 | `energy_dose\|aw_rms` | structure | 1 | 3.23 [2.57, 3.89] | +0.03 [-0.01, +0.07] |  | 2.69 | 0.69 | 0.15 |
+| 10 | `hill_lag2\|exposure` | structure | 3 | 3.23 [2.60, 3.88] | +0.03 [0.00, +0.07] |  | 2.70 | 0.68 | 0.16 |
+| 11 | `oman_hill\|exposure` | structure | 4 | 3.24 [2.60, 3.88] | +0.04 [0.00, +0.08] |  | 2.70 | 0.68 | 0.16 |
+| 12 | `hill_lag2\|aw_rms` | structure | 3 | 3.24 [2.59, 3.90] | +0.04 [0.00, +0.08] |  | 2.68 | 0.68 | 0.15 |
+| 13 | `oman_hill\|aw_rms` | structure | 4 | 3.24 [2.60, 3.91] | +0.05 [0.00, +0.09] |  | 2.69 | 0.68 | 0.15 |
+| 14 | `oman_power\|head_acc_rms_xy` | structure | 5 | 3.25 [2.42, 4.21] | +0.01 [-0.18, +0.20] | yes | 2.75 | 0.76 | 0.22 |
 | 15 | `leaky_dose\|aw_rms` | structure | 2 | 3.25 [2.59, 3.93] | +0.06 [+0.01, +0.11] |  | 2.70 | 0.68 | 0.14 |
 | 16 | `energy_dose\|head_acc_rms_xy` | structure | 1 | 3.26 [2.34, 4.33] | +0.02 [-0.34, +0.36] | yes | 2.72 | 0.77 | 0.15 |
 | 17 | `power_time\|head_acc_rms_xy` | structure | 2 | 3.27 [2.42, 4.22] | +0.02 [-0.18, +0.23] | yes | 2.76 | 0.75 | 0.21 |
-| 18 | `oman_power\|acc_rms_xy` | structure | 5 | 3.28 [2.46, 4.23] | +0.04 [-0.11, +0.22] | yes | 2.77 | 0.72 | 0.20 |
+| 18 | `oman_power\|acc_rms_xy` | structure | 5 | 3.28 [2.45, 4.23] | +0.04 [-0.12, +0.22] | yes | 2.77 | 0.73 | 0.20 |
 | 19 | `leaky_dose\|head_acc_rms_xy` | structure | 2 | 3.31 [2.35, 4.42] | +0.07 [-0.28, +0.38] | yes | 2.76 | 0.76 | 0.15 |
-| 20 | `oman_hill\|head_acc_rms_xy` | structure | 4 | 3.32 [2.44, 4.30] | +0.08 [-0.09, +0.26] | yes | 2.78 | 0.72 | 0.20 |
-| 21 | `power_time\|acc_rms_xy` | structure | 2 | 3.33 [2.52, 4.27] | +0.09 [-0.10, +0.30] | yes | 2.80 | 0.69 | 0.17 |
-| 22 | `hill_lag2\|head_acc_rms_xy` | structure | 3 | 3.34 [2.46, 4.30] | +0.09 [-0.09, +0.28] | yes | 2.79 | 0.71 | 0.20 |
-| 23 | `oman_hill\|acc_rms_xy` | structure | 4 | 3.38 [2.49, 4.38] | +0.14 [-0.02, +0.31] | yes | 2.85 | 0.70 | 0.16 |
-| 24 | `hill_lag2\|acc_rms_xy` | structure | 3 | 3.39 [2.50, 4.38] | +0.15 [-0.02, +0.32] | yes | 2.84 | 0.70 | 0.16 |
+| 20 | `power_time\|acc_rms_xy` | structure | 2 | 3.33 [2.52, 4.27] | +0.09 [-0.10, +0.30] | yes | 2.80 | 0.69 | 0.17 |
+| 21 | `hill_lag2\|head_acc_rms_xy` | structure | 3 | 3.34 [2.46, 4.30] | +0.09 [-0.09, +0.28] | yes | 2.79 | 0.71 | 0.20 |
+| 22 | `oman_hill\|head_acc_rms_xy` | structure | 4 | 3.34 [2.47, 4.31] | +0.10 [-0.09, +0.29] | yes | 2.80 | 0.70 | 0.19 |
+| 23 | `hill_lag2\|acc_rms_xy` | structure | 3 | 3.39 [2.50, 4.38] | +0.15 [-0.02, +0.32] | yes | 2.84 | 0.70 | 0.16 |
+| 24 | `oman_hill\|acc_rms_xy` | structure | 4 | 3.42 [2.51, 4.43] | +0.18 [+0.02, +0.35] |  | 2.87 | 0.69 | 0.14 |
 | 25 | `leaky_dose\|acc_rms_xy` | structure | 2 | 3.74 [2.72, 4.86] | +0.49 [-0.01, +0.96] |  | 3.09 | 0.61 | -0.17 |
 | 26 | `energy_dose\|acc_rms_xy` | structure | 1 | 3.74 [2.73, 4.87] | +0.50 [-0.02, +0.97] |  | 3.11 | 0.64 | -0.21 |
 
@@ -174,17 +174,17 @@ Leave-one-participant-out for the group parameters, plus one personal gain estim
 | 1 | `energy_dose\|exposure` | structure | 1 | 2.49 [1.91, 3.10] | -0.02 [-0.04, 0.00] | yes | 2.18 | 0.30 | 0.22 |
 | 2 | `baseline_clock` | baseline | 2 | 2.50 [1.93, 3.12] | 0.00 [0.00, 0.00] |  | 2.19 | 0.29 | 0.22 |
 | 3 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 2.50 [1.93, 3.12] | 0.00 [0.00, 0.00] |  | 2.19 | 0.29 | 0.22 |
-| 4 | `oman_power\|exposure` | structure | 5 | 2.51 [1.92, 3.11] | 0.00 [-0.04, +0.04] | yes | 2.16 | 0.29 | 0.21 |
+| 4 | `oman_power\|exposure` | structure | 5 | 2.51 [1.93, 3.12] | +0.01 [-0.04, +0.05] | yes | 2.18 | 0.29 | 0.21 |
 | 5 | `leaky_dose\|exposure` | structure | 2 | 2.54 [1.95, 3.15] | +0.04 [-0.03, +0.12] | yes | 2.20 | 0.29 | 0.21 |
-| 6 | `oman_hill\|exposure` | structure | 4 | 2.60 [1.99, 3.24] | +0.10 [-0.01, +0.25] | yes | 2.24 | 0.30 | 0.19 |
-| 7 | `hill_lag2\|exposure` | structure | 3 | 2.65 [2.04, 3.28] | +0.15 [+0.02, +0.32] |  | 2.27 | 0.29 | 0.19 |
-| 8 | `oman_power\|head_acc_rms_xy` | structure | 5 | 2.96 [1.98, 4.47] | +0.43 [-0.09, +1.40] | yes | 2.56 | 0.33 | 0.09 |
+| 6 | `hill_lag2\|exposure` | structure | 3 | 2.65 [2.04, 3.28] | +0.15 [+0.02, +0.32] |  | 2.27 | 0.29 | 0.19 |
+| 7 | `oman_hill\|exposure` | structure | 4 | 2.67 [2.06, 3.29] | +0.17 [+0.02, +0.35] |  | 2.28 | 0.29 | 0.18 |
+| 8 | `oman_power\|head_acc_rms_xy` | structure | 5 | 2.96 [1.98, 4.48] | +0.43 [-0.09, +1.41] | yes | 2.57 | 0.33 | 0.09 |
 | 9 | `autogluon_tabular` | automl | n/a | 2.98 [2.23, 3.98] | +0.48 [+0.02, +1.19] |  | 2.57 | 0.16 | 0.00 |
 | 10 | `power_time\|head_acc_rms_xy` | structure | 2 | 3.34 [2.03, 5.58] | +0.81 [-0.09, +2.51] | yes | 2.90 | 0.32 | -0.17 |
 | 11 | `energy_dose\|head_acc_rms_xy` | structure | 1 | 5.08 [1.91, 10.95] | +2.55 [-0.32, +8.02] | yes | 4.24 | 0.38 | -3.17 |
 | 12 | `leaky_dose\|head_acc_rms_xy` | structure | 2 | 5.43 [1.93, 11.97] | +2.90 [-0.30, +9.00] | yes | 4.37 | 0.39 | -4.01 |
 | 13 | `hill_lag2\|head_acc_rms_xy` | structure | 3 | 6.11 [2.11, 13.72] | +3.58 [+0.03, +10.60] |  | 4.88 | 0.32 | -5.57 |
-| 14 | `oman_hill\|head_acc_rms_xy` | structure | 4 | 6.76 [2.03, 15.79] | +4.23 [-0.04, +12.66] | yes | 5.37 | 0.33 | -7.96 |
+| 14 | `oman_hill\|head_acc_rms_xy` | structure | 4 | 7.43 [2.12, 17.67] | +4.90 [+0.04, +14.55] |  | 5.86 | 0.32 | -10.36 |
 ## ludicrous_speed
 
 Ludicrous Speed: in-car VR with vehicular translational gain and attenuation. car passenger with VR headset, straight urban road, visual speed gain/attenuation. Scale: misc. Input level: motion. Licence: CC-BY-4.0.
@@ -197,27 +197,27 @@ Leave-one-participant-out. Group parameters come from the other participants. Th
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `svc6dof_in1_omanhill_misc@zero_shot` | published_zero_shot | 0 | 0.95 [0.51, 1.47] | -0.09 [-0.38, +0.18] | yes | 0.68 | 0.38 | 0.04 |
 | 2 | `energy_dose\|amplitude` | structure | 1 | 1.03 [0.81, 1.35] | -0.01 [-0.04, +0.03] | yes | 0.85 | 0.51 | -0.02 |
-| 3 | `svc_kotian2025_am0_misc@zero_shot` | published_zero_shot | 0 | 1.04 [0.83, 1.32] | 0.00 [-0.06, +0.05] | yes | 0.84 | 0.44 | -0.08 |
-| 4 | `leaky_dose\|amplitude` | structure | 2 | 1.04 [0.81, 1.36] | 0.00 [-0.04, +0.03] | yes | 0.84 | 0.51 | -0.03 |
-| 5 | `power_time\|amplitude` | structure | 2 | 1.04 [0.81, 1.36] | 0.00 [-0.03, +0.02] | yes | 0.83 | 0.53 | -0.03 |
-| 6 | `svc_kotian2025_am0_misc` | published | 2 | 1.04 [0.80, 1.35] | 0.00 [-0.06, +0.05] | yes | 0.81 | 0.48 | -0.03 |
-| 7 | `baseline_clock` | baseline | 2 | 1.04 [0.81, 1.38] | 0.00 [0.00, 0.00] | yes | 0.84 | 0.52 | -0.02 |
-| 8 | `energy_dose\|exposure` | structure | 1 | 1.04 [0.80, 1.38] | 0.00 [-0.02, +0.02] | yes | 0.85 | 0.50 | -0.01 |
-| 9 | `msdv_horizontal_donohew2004` | published | 2 | 1.04 [0.81, 1.35] | 0.00 [-0.06, +0.06] | yes | 0.84 | 0.51 | -0.05 |
-| 10 | `oman_hill\|amplitude` | structure | 4 | 1.04 [0.81, 1.37] | 0.00 [-0.06, +0.06] | yes | 0.83 | 0.48 | -0.05 |
+| 3 | `oman_hill\|amplitude` | structure | 4 | 1.04 [0.80, 1.37] | 0.00 [-0.04, +0.03] | yes | 0.80 | 0.50 | -0.01 |
+| 4 | `svc_kotian2025_am0_misc@zero_shot` | published_zero_shot | 0 | 1.04 [0.83, 1.32] | 0.00 [-0.06, +0.05] | yes | 0.84 | 0.44 | -0.08 |
+| 5 | `leaky_dose\|amplitude` | structure | 2 | 1.04 [0.81, 1.36] | 0.00 [-0.04, +0.03] | yes | 0.84 | 0.51 | -0.03 |
+| 6 | `power_time\|amplitude` | structure | 2 | 1.04 [0.81, 1.36] | 0.00 [-0.03, +0.02] | yes | 0.83 | 0.53 | -0.03 |
+| 7 | `svc_kotian2025_am0_misc` | published | 2 | 1.04 [0.80, 1.35] | 0.00 [-0.06, +0.05] | yes | 0.81 | 0.48 | -0.03 |
+| 8 | `baseline_clock` | baseline | 2 | 1.04 [0.81, 1.38] | 0.00 [0.00, 0.00] | yes | 0.84 | 0.52 | -0.02 |
+| 9 | `energy_dose\|exposure` | structure | 1 | 1.04 [0.80, 1.38] | 0.00 [-0.02, +0.02] | yes | 0.85 | 0.50 | -0.01 |
+| 10 | `msdv_horizontal_donohew2004` | published | 2 | 1.04 [0.81, 1.35] | 0.00 [-0.06, +0.06] | yes | 0.84 | 0.51 | -0.05 |
 | 11 | `hill_lag2\|amplitude` | structure | 3 | 1.04 [0.81, 1.36] | 0.00 [-0.06, +0.06] | yes | 0.83 | 0.48 | -0.05 |
 | 12 | `msdv_xyz` | published | 2 | 1.04 [0.80, 1.36] | 0.00 [-0.06, +0.06] | yes | 0.84 | 0.50 | -0.04 |
 | 13 | `oman_irmak2022_misc` | published | 2 | 1.04 [0.82, 1.37] | 0.00 [-0.03, +0.04] | yes | 0.83 | 0.45 | -0.03 |
-| 14 | `oman_power\|exposure` | structure | 5 | 1.04 [0.81, 1.38] | 0.00 [-0.01, +0.02] | yes | 0.84 | 0.49 | -0.02 |
+| 14 | `oman_power\|exposure` | structure | 5 | 1.05 [0.81, 1.38] | +0.01 [-0.01, +0.02] | yes | 0.85 | 0.49 | -0.02 |
 | 15 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 1.05 [0.81, 1.38] | +0.01 [-0.01, +0.02] | yes | 0.85 | 0.49 | -0.02 |
 | 16 | `hill_lag2\|exposure` | structure | 3 | 1.05 [0.80, 1.38] | +0.01 [-0.02, +0.03] | yes | 0.82 | 0.47 | -0.01 |
 | 17 | `leaky_dose\|exposure` | structure | 2 | 1.05 [0.80, 1.38] | +0.01 [-0.02, +0.03] | yes | 0.84 | 0.48 | -0.02 |
-| 18 | `svc6dof_in3_msi` | published | 2 | 1.05 [0.80, 1.37] | +0.01 [-0.06, +0.07] | yes | 0.82 | 0.48 | -0.05 |
-| 19 | `oman_hill\|exposure` | structure | 4 | 1.05 [0.80, 1.38] | +0.01 [-0.02, +0.03] | yes | 0.82 | 0.46 | -0.02 |
+| 18 | `oman_hill\|exposure` | structure | 4 | 1.05 [0.80, 1.38] | +0.01 [-0.02, +0.03] | yes | 0.82 | 0.47 | -0.02 |
+| 19 | `svc6dof_in3_msi` | published | 2 | 1.05 [0.80, 1.37] | +0.01 [-0.06, +0.07] | yes | 0.82 | 0.48 | -0.05 |
 | 20 | `netdose_forstberg2000` | published | 2 | 1.05 [0.81, 1.37] | +0.01 [-0.05, +0.06] | yes | 0.84 | 0.43 | -0.03 |
 | 21 | `svc_bos1998_msi` | published | 2 | 1.05 [0.80, 1.37] | +0.01 [-0.05, +0.07] | yes | 0.83 | 0.46 | -0.04 |
-| 22 | `svc6dof_in1_msi` | published | 2 | 1.06 [0.81, 1.38] | +0.02 [-0.05, +0.09] | yes | 0.83 | 0.47 | -0.07 |
-| 23 | `oman_power\|amplitude` | structure | 5 | 1.06 [0.83, 1.38] | +0.02 [-0.04, +0.08] | yes | 0.84 | 0.48 | -0.10 |
+| 22 | `oman_power\|amplitude` | structure | 5 | 1.05 [0.82, 1.38] | +0.01 [-0.04, +0.07] | yes | 0.82 | 0.50 | -0.07 |
+| 23 | `svc6dof_in1_msi` | published | 2 | 1.06 [0.81, 1.38] | +0.02 [-0.05, +0.09] | yes | 0.83 | 0.47 | -0.07 |
 | 24 | `svc6dof_in1_omanhill_misc` | published | 2 | 1.07 [0.81, 1.39] | +0.03 [-0.06, +0.11] | yes | 0.86 | 0.37 | -0.08 |
 | 25 | `autogluon_tabular` | automl | n/a | 1.07 [0.83, 1.40] | +0.03 [-0.01, +0.07] | yes | 0.87 | 0.44 | -0.09 |
 | 26 | `oman_irmak2022_misc@zero_shot` | published_zero_shot | 0 | 1.33 [1.18, 1.50] | +0.29 [+0.04, +0.52] | yes | 1.13 | 0.45 | -1.67 |
@@ -234,18 +234,18 @@ Leave-one-participant-out for the group parameters, plus one personal gain estim
 | 4 | `energy_dose\|amplitude` | structure | 1 | 0.67 [0.39, 0.96] | +0.02 [-0.01, +0.05] | yes | 0.53 | 0.05 | 0.42 |
 | 5 | `oman_power\|exposure` | structure | 5 | 0.67 [0.38, 0.98] | +0.02 [0.00, +0.06] | yes | 0.53 | 0.07 | 0.44 |
 | 6 | `oman_irmak2022_misc@zero_shot` | published_zero_shot | 0 | 0.68 [0.39, 0.97] | +0.02 [-0.01, +0.06] | yes | 0.53 | 0.07 | 0.41 |
-| 7 | `oman_irmak2022_misc` | published | 2 | 0.68 [0.39, 0.97] | +0.03 [0.00, +0.06] | yes | 0.52 | 0.10 | 0.40 |
-| 8 | `energy_dose\|exposure` | structure | 1 | 0.68 [0.38, 1.00] | +0.03 [0.00, +0.09] | yes | 0.55 | 0.06 | 0.44 |
-| 9 | `svc_kotian2025_am0_misc@zero_shot` | published_zero_shot | 0 | 0.68 [0.39, 0.99] | +0.03 [-0.01, +0.08] | yes | 0.55 | -0.01 | 0.41 |
-| 10 | `hill_lag2\|amplitude` | structure | 3 | 0.68 [0.40, 0.98] | +0.03 [-0.01, +0.08] | yes | 0.53 | 0.11 | 0.37 |
-| 11 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 0.69 [0.39, 1.01] | +0.03 [0.00, +0.09] | yes | 0.55 | 0.04 | 0.43 |
-| 12 | `oman_power\|amplitude` | structure | 5 | 0.69 [0.39, 0.98] | +0.03 [-0.03, +0.09] | yes | 0.53 | 0.12 | 0.35 |
-| 13 | `msdv_horizontal_donohew2004` | published | 2 | 0.69 [0.39, 0.99] | +0.03 [-0.01, +0.08] | yes | 0.54 | 0.12 | 0.40 |
-| 14 | `oman_hill\|amplitude` | structure | 4 | 0.69 [0.40, 0.98] | +0.04 [-0.02, +0.09] | yes | 0.53 | 0.10 | 0.36 |
+| 7 | `oman_power\|amplitude` | structure | 5 | 0.68 [0.39, 0.97] | +0.02 [-0.02, +0.07] | yes | 0.52 | 0.16 | 0.38 |
+| 8 | `oman_hill\|amplitude` | structure | 4 | 0.68 [0.38, 0.99] | +0.03 [-0.02, +0.07] | yes | 0.52 | 0.17 | 0.42 |
+| 9 | `oman_irmak2022_misc` | published | 2 | 0.68 [0.39, 0.97] | +0.03 [0.00, +0.06] | yes | 0.52 | 0.10 | 0.40 |
+| 10 | `energy_dose\|exposure` | structure | 1 | 0.68 [0.38, 1.00] | +0.03 [0.00, +0.09] | yes | 0.55 | 0.06 | 0.44 |
+| 11 | `svc_kotian2025_am0_misc@zero_shot` | published_zero_shot | 0 | 0.68 [0.39, 0.99] | +0.03 [-0.01, +0.08] | yes | 0.55 | -0.01 | 0.41 |
+| 12 | `hill_lag2\|amplitude` | structure | 3 | 0.68 [0.40, 0.98] | +0.03 [-0.01, +0.08] | yes | 0.53 | 0.11 | 0.37 |
+| 13 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 0.69 [0.39, 1.01] | +0.03 [0.00, +0.09] | yes | 0.55 | 0.04 | 0.43 |
+| 14 | `msdv_horizontal_donohew2004` | published | 2 | 0.69 [0.39, 0.99] | +0.03 [-0.01, +0.08] | yes | 0.54 | 0.12 | 0.40 |
 | 15 | `leaky_dose\|exposure` | structure | 2 | 0.70 [0.38, 1.04] | +0.05 [-0.01, +0.14] | yes | 0.55 | 0.09 | 0.44 |
-| 16 | `oman_hill\|exposure` | structure | 4 | 0.70 [0.38, 1.04] | +0.05 [-0.01, +0.14] | yes | 0.54 | 0.12 | 0.43 |
-| 17 | `autogluon_tabular` | automl | n/a | 0.70 [0.41, 1.02] | +0.05 [-0.03, +0.14] | yes | 0.55 | -0.03 | 0.38 |
-| 18 | `svc_kotian2025_am0_misc` | published | 2 | 0.70 [0.40, 1.02] | +0.05 [0.00, +0.11] |  | 0.54 | 0.14 | 0.38 |
+| 16 | `autogluon_tabular` | automl | n/a | 0.70 [0.41, 1.02] | +0.05 [-0.03, +0.14] | yes | 0.55 | -0.03 | 0.38 |
+| 17 | `svc_kotian2025_am0_misc` | published | 2 | 0.70 [0.40, 1.02] | +0.05 [0.00, +0.11] |  | 0.54 | 0.14 | 0.38 |
+| 18 | `oman_hill\|exposure` | structure | 4 | 0.71 [0.39, 1.06] | +0.05 [-0.01, +0.16] | yes | 0.55 | 0.13 | 0.43 |
 | 19 | `hill_lag2\|exposure` | structure | 3 | 0.71 [0.39, 1.06] | +0.05 [-0.01, +0.16] | yes | 0.55 | 0.12 | 0.43 |
 | 20 | `msdv_xyz` | published | 2 | 0.72 [0.40, 1.06] | +0.06 [0.00, +0.14] |  | 0.56 | 0.11 | 0.38 |
 | 21 | `netdose_forstberg2000` | published | 2 | 0.72 [0.41, 1.05] | +0.07 [+0.01, +0.14] |  | 0.56 | 0.09 | 0.37 |
@@ -268,7 +268,7 @@ Leave-one-participant-out. Group parameters come from the other participants. Th
 | 2 | `oman_hill\|exposure` | structure | 4 | 1.77 [1.61, 1.95] | -0.03 [-0.07, +0.01] | yes | 1.43 | 0.66 | 0.15 |
 | 3 | `autogluon_tabular` | automl | n/a | 1.77 [1.62, 1.95] | -0.03 [-0.06, +0.01] | yes | 1.45 | 0.68 | 0.15 |
 | 4 | `leaky_dose\|exposure` | structure | 2 | 1.78 [1.61, 1.95] | -0.02 [-0.05, +0.01] | yes | 1.44 | 0.68 | 0.15 |
-| 5 | `oman_power\|exposure` | structure | 5 | 1.78 [1.62, 1.96] | -0.02 [-0.05, +0.02] |  | 1.44 | 0.67 | 0.14 |
+| 5 | `oman_power\|exposure` | structure | 5 | 1.78 [1.62, 1.96] | -0.02 [-0.05, +0.01] |  | 1.44 | 0.68 | 0.14 |
 | 6 | `baseline_clock` | baseline | 2 | 1.80 [1.63, 1.98] | 0.00 [0.00, 0.00] | yes | 1.48 | 0.71 | 0.13 |
 | 7 | `baseline_exposure_time`<br>`power_time\|exposure` | baseline | 2 | 1.80 [1.63, 1.98] | 0.00 [0.00, 0.00] | yes | 1.48 | 0.71 | 0.13 |
 | 8 | `energy_dose\|exposure` | structure | 1 | 1.87 [1.64, 2.11] | +0.07 [0.00, +0.14] |  | 1.52 | 0.74 | 0.05 |
@@ -281,7 +281,7 @@ Leave-one-participant-out for the group parameters, plus one personal gain estim
 |---|---|---|---|---|---|---|---|---|---|
 | 1 | `energy_dose\|exposure` | structure | 1 | 1.24 [1.08, 1.41] | -0.07 [-0.12, -0.01] | yes | 1.01 | 0.60 | 0.52 |
 | 2 | `leaky_dose\|exposure` | structure | 2 | 1.28 [1.13, 1.44] | -0.03 [-0.07, +0.01] | yes | 1.03 | 0.54 | 0.49 |
-| 3 | `oman_power\|exposure` | structure | 5 | 1.30 [1.15, 1.45] | -0.01 [-0.06, +0.03] | yes | 1.04 | 0.53 | 0.49 |
+| 3 | `oman_power\|exposure` | structure | 5 | 1.29 [1.15, 1.44] | -0.02 [-0.06, +0.02] | yes | 1.04 | 0.53 | 0.49 |
 | 4 | `hill_lag2\|exposure` | structure | 3 | 1.30 [1.15, 1.44] | -0.01 [-0.07, +0.05] | yes | 1.04 | 0.53 | 0.49 |
 | 5 | `baseline_clock` | baseline | 2 | 1.31 [1.15, 1.47] | 0.00 [0.00, 0.00] |  | 1.08 | 0.54 | 0.48 |
 | 6 | `oman_hill\|exposure` | structure | 4 | 1.31 [1.17, 1.46] | 0.00 [-0.07, +0.07] | yes | 1.04 | 0.52 | 0.48 |
@@ -298,18 +298,18 @@ Persistence: MAE 0.69, onset AUC 0.82.
 
 | # | entrant | MAE anchored | Δ persistence | top group | MAE gain-scaled | onset AUC |
 |---|---|---|---|---|---|---|
-| 1 | `oman_power\|amplitude` | 0.59 [0.50, 0.70] | -0.10 [-0.18, -0.03] | yes | 1.01 | 0.88 |
-| 2 | `oman_irmak2022_misc` | 0.59 [0.50, 0.70] | -0.09 [-0.17, -0.02] | yes | 1.02 | 0.88 |
-| 3 | `oman_power\|exposure` | 0.59 [0.50, 0.71] | -0.09 [-0.17, -0.03] | yes | 1.03 | 0.88 |
-| 4 | `hill_lag2\|exposure` | 0.60 [0.50, 0.71] | -0.09 [-0.18, -0.02] | yes | 1.07 | 0.88 |
-| 5 | `oman_irmak2022_misc@zero_shot` | 0.60 [0.52, 0.69] | -0.09 [-0.20, +0.01] | yes | 0.91 | 0.88 |
-| 6 | `leaky_dose\|exposure` | 0.60 [0.50, 0.72] | -0.09 [-0.16, -0.02] | yes | 1.03 | 0.89 |
-| 7 | `hill_lag2\|amplitude` | 0.60 [0.51, 0.72] | -0.09 [-0.17, -0.01] | yes | 1.07 | 0.88 |
-| 8 | `leaky_dose\|amplitude` | 0.60 [0.51, 0.72] | -0.08 [-0.16, -0.02] |  | 1.04 | 0.89 |
-| 9 | `autogluon_tabular` | 0.61 [0.52, 0.70] | -0.08 [-0.15, -0.02] | yes | 1.08 | 0.87 |
-| 10 | `svc_kotian2025_am0_misc@zero_shot` | 0.61 [0.51, 0.73] | -0.08 [-0.14, -0.03] | yes | 1.08 | 0.88 |
-| 11 | `oman_hill\|amplitude` | 0.62 [0.51, 0.73] | -0.07 [-0.13, -0.02] |  | 1.04 | 0.88 |
-| 12 | `oman_hill\|exposure` | 0.62 [0.51, 0.73] | -0.07 [-0.13, -0.02] |  | 1.03 | 0.88 |
+| 1 | `oman_hill\|exposure` | 0.58 [0.49, 0.67] | -0.11 [-0.21, -0.03] | yes | 1.06 | 0.89 |
+| 2 | `oman_hill\|amplitude` | 0.58 [0.50, 0.68] | -0.11 [-0.21, -0.02] |  | 1.06 | 0.88 |
+| 3 | `oman_power\|amplitude` | 0.59 [0.50, 0.70] | -0.10 [-0.18, -0.03] | yes | 1.01 | 0.88 |
+| 4 | `oman_power\|exposure` | 0.59 [0.50, 0.70] | -0.10 [-0.17, -0.03] | yes | 1.03 | 0.88 |
+| 5 | `oman_irmak2022_misc` | 0.59 [0.50, 0.70] | -0.09 [-0.17, -0.02] | yes | 1.02 | 0.88 |
+| 6 | `hill_lag2\|exposure` | 0.60 [0.50, 0.71] | -0.09 [-0.18, -0.02] | yes | 1.07 | 0.88 |
+| 7 | `oman_irmak2022_misc@zero_shot` | 0.60 [0.52, 0.69] | -0.09 [-0.20, +0.01] |  | 0.91 | 0.88 |
+| 8 | `leaky_dose\|exposure` | 0.60 [0.50, 0.72] | -0.09 [-0.16, -0.02] | yes | 1.03 | 0.89 |
+| 9 | `hill_lag2\|amplitude` | 0.60 [0.51, 0.72] | -0.09 [-0.17, -0.01] |  | 1.07 | 0.88 |
+| 10 | `leaky_dose\|amplitude` | 0.60 [0.51, 0.72] | -0.08 [-0.16, -0.02] | yes | 1.04 | 0.89 |
+| 11 | `autogluon_tabular` | 0.61 [0.52, 0.70] | -0.08 [-0.15, -0.02] | yes | 1.08 | 0.87 |
+| 12 | `svc_kotian2025_am0_misc@zero_shot` | 0.61 [0.51, 0.73] | -0.08 [-0.14, -0.03] | yes | 1.08 | 0.88 |
 | 13 | `svc_kotian2025_am0_misc` | 0.62 [0.51, 0.74] | -0.07 [-0.12, -0.03] | yes | 1.12 | 0.88 |
 | 14 | `netdose_forstberg2000` | 0.65 [0.54, 0.79] | -0.04 [-0.08, 0.00] |  | 1.17 | 0.87 |
 | 15 | `svc6dof_in1_omanhill_misc` | 0.68 [0.54, 0.82] | -0.01 [-0.04, +0.01] |  | 1.26 | 0.87 |
@@ -331,20 +331,20 @@ Persistence: MAE 1.21, onset AUC 0.76.
 
 | # | entrant | MAE anchored | Δ persistence | top group | MAE gain-scaled | onset AUC |
 |---|---|---|---|---|---|---|
-| 1 | `leaky_dose\|amplitude` | 0.88 [0.73, 1.05] | -0.33 [-0.53, -0.14] | yes | 1.17 | 0.86 |
-| 2 | `hill_lag2\|amplitude` | 0.89 [0.77, 1.04] | -0.32 [-0.57, -0.09] | yes | 1.16 | 0.85 |
-| 3 | `leaky_dose\|exposure` | 0.89 [0.74, 1.06] | -0.32 [-0.52, -0.13] |  | 1.16 | 0.85 |
-| 4 | `hill_lag2\|exposure` | 0.89 [0.77, 1.05] | -0.31 [-0.56, -0.09] | yes | 1.16 | 0.85 |
-| 5 | `oman_irmak2022_misc` | 0.90 [0.76, 1.07] | -0.31 [-0.51, -0.12] |  | 1.15 | 0.85 |
-| 6 | `oman_irmak2022_misc@zero_shot` | 0.91 [0.81, 1.03] | -0.30 [-0.59, -0.04] | yes | 1.04 | 0.83 |
-| 7 | `oman_power\|amplitude` | 0.91 [0.77, 1.08] | -0.29 [-0.49, -0.11] |  | 1.14 | 0.84 |
-| 8 | `oman_hill\|amplitude` | 0.93 [0.76, 1.13] | -0.28 [-0.44, -0.13] |  | 1.20 | 0.85 |
-| 9 | `svc_kotian2025_am0_misc@zero_shot` | 0.93 [0.76, 1.13] | -0.28 [-0.44, -0.13] | yes | 1.26 | 0.84 |
-| 10 | `oman_power\|exposure` | 0.93 [0.77, 1.11] | -0.28 [-0.46, -0.10] |  | 1.17 | 0.84 |
-| 11 | `autogluon_tabular` | 0.93 [0.80, 1.08] | -0.28 [-0.48, -0.10] |  | 1.24 | 0.84 |
-| 12 | `oman_hill\|exposure` | 0.94 [0.77, 1.15] | -0.27 [-0.41, -0.13] |  | 1.19 | 0.84 |
-| 13 | `svc_kotian2025_am0_misc` | 0.96 [0.78, 1.19] | -0.24 [-0.38, -0.12] |  | 1.32 | 0.84 |
-| 14 | `netdose_forstberg2000` | 1.00 [0.81, 1.24] | -0.21 [-0.33, -0.09] |  | 1.37 | 0.83 |
+| 1 | `oman_hill\|exposure` | 0.88 [0.77, 1.01] | -0.33 [-0.60, -0.09] | yes | 1.14 | 0.85 |
+| 2 | `leaky_dose\|amplitude` | 0.88 [0.73, 1.05] | -0.33 [-0.53, -0.14] | yes | 1.17 | 0.86 |
+| 3 | `oman_hill\|amplitude` | 0.88 [0.78, 1.02] | -0.32 [-0.60, -0.08] | yes | 1.14 | 0.85 |
+| 4 | `hill_lag2\|amplitude` | 0.89 [0.77, 1.04] | -0.32 [-0.57, -0.09] | yes | 1.16 | 0.85 |
+| 5 | `leaky_dose\|exposure` | 0.89 [0.74, 1.06] | -0.32 [-0.52, -0.13] | yes | 1.16 | 0.85 |
+| 6 | `hill_lag2\|exposure` | 0.89 [0.77, 1.05] | -0.31 [-0.56, -0.09] | yes | 1.16 | 0.85 |
+| 7 | `oman_irmak2022_misc` | 0.90 [0.76, 1.07] | -0.31 [-0.51, -0.12] | yes | 1.15 | 0.85 |
+| 8 | `oman_irmak2022_misc@zero_shot` | 0.91 [0.81, 1.03] | -0.30 [-0.59, -0.04] | yes | 1.04 | 0.83 |
+| 9 | `oman_power\|amplitude` | 0.91 [0.77, 1.08] | -0.29 [-0.49, -0.11] | yes | 1.14 | 0.84 |
+| 10 | `svc_kotian2025_am0_misc@zero_shot` | 0.93 [0.76, 1.13] | -0.28 [-0.44, -0.13] | yes | 1.26 | 0.84 |
+| 11 | `oman_power\|exposure` | 0.93 [0.77, 1.10] | -0.28 [-0.46, -0.11] | yes | 1.17 | 0.84 |
+| 12 | `autogluon_tabular` | 0.93 [0.80, 1.08] | -0.28 [-0.48, -0.10] | yes | 1.24 | 0.84 |
+| 13 | `svc_kotian2025_am0_misc` | 0.96 [0.78, 1.19] | -0.24 [-0.38, -0.12] | yes | 1.32 | 0.84 |
+| 14 | `netdose_forstberg2000` | 1.00 [0.81, 1.24] | -0.21 [-0.33, -0.09] | yes | 1.37 | 0.83 |
 | 15 | `svc6dof_in1_omanhill_misc` | 1.06 [0.83, 1.32] | -0.15 [-0.24, -0.07] |  | 1.49 | 0.81 |
 | 16 | `energy_dose\|amplitude` | 1.11 [0.88, 1.39] | -0.10 [-0.17, -0.04] |  | 1.52 | 0.80 |
 | 17 | `energy_dose\|exposure` | 1.12 [0.88, 1.39] | -0.09 [-0.16, -0.03] |  | 1.51 | 0.79 |
@@ -367,15 +367,15 @@ Persistence: MAE 1.76, onset AUC 0.75.
 | 1 | `svc_kotian2025_am0_misc@zero_shot` | 1.27 [1.04, 1.53] | -0.49 [-0.78, -0.22] | yes | 1.41 | 0.67 |
 | 2 | `hill_lag2\|amplitude` | 1.28 [1.05, 1.54] | -0.47 [-0.78, -0.19] | yes | 1.50 | 0.63 |
 | 3 | `leaky_dose\|amplitude` | 1.28 [1.03, 1.58] | -0.47 [-0.72, -0.23] | yes | 1.47 | 0.72 |
-| 4 | `oman_hill\|amplitude` | 1.30 [1.06, 1.60] | -0.46 [-0.71, -0.21] | yes | 1.46 | 0.70 |
+| 4 | `oman_hill\|amplitude` | 1.30 [1.09, 1.54] | -0.46 [-0.78, -0.15] | yes | 1.51 | 0.61 |
 | 5 | `leaky_dose\|exposure` | 1.30 [1.06, 1.59] | -0.45 [-0.70, -0.21] | yes | 1.48 | 0.67 |
-| 6 | `hill_lag2\|exposure` | 1.31 [1.07, 1.58] | -0.45 [-0.74, -0.17] | yes | 1.53 | 0.62 |
-| 7 | `oman_hill\|exposure` | 1.33 [1.08, 1.65] | -0.42 [-0.66, -0.20] | yes | 1.50 | 0.69 |
+| 6 | `oman_hill\|exposure` | 1.30 [1.09, 1.55] | -0.45 [-0.78, -0.15] | yes | 1.51 | 0.61 |
+| 7 | `hill_lag2\|exposure` | 1.31 [1.07, 1.58] | -0.45 [-0.74, -0.17] | yes | 1.53 | 0.62 |
 | 8 | `svc_kotian2025_am0_misc` | 1.34 [1.08, 1.64] | -0.42 [-0.65, -0.20] |  | 1.49 | 0.69 |
 | 9 | `oman_irmak2022_misc@zero_shot` | 1.34 [1.18, 1.52] | -0.42 [-0.84, -0.03] | yes | 1.47 | 0.57 |
 | 10 | `oman_irmak2022_misc` | 1.35 [1.08, 1.65] | -0.41 [-0.64, -0.20] |  | 1.50 | 0.68 |
 | 11 | `oman_power\|amplitude` | 1.38 [1.10, 1.70] | -0.38 [-0.59, -0.19] |  | 1.53 | 0.68 |
-| 12 | `oman_power\|exposure` | 1.40 [1.11, 1.73] | -0.35 [-0.55, -0.17] |  | 1.56 | 0.67 |
+| 12 | `oman_power\|exposure` | 1.40 [1.11, 1.73] | -0.36 [-0.55, -0.17] |  | 1.56 | 0.67 |
 | 13 | `netdose_forstberg2000` | 1.42 [1.11, 1.77] | -0.34 [-0.50, -0.18] |  | 1.60 | 0.71 |
 | 14 | `autogluon_tabular` | 1.42 [1.15, 1.75] | -0.33 [-0.58, -0.12] |  | 1.63 | 0.72 |
 | 15 | `energy_dose\|amplitude` | 1.44 [1.11, 1.80] | -0.32 [-0.46, -0.17] |  | 1.60 | 0.72 |
@@ -398,30 +398,30 @@ Persistence: MAE 1.12 to 1.32 (entrants cover different sessions), onset AUC 0.8
 | # | entrant | MAE anchored | Δ persistence | top group | MAE gain-scaled | onset AUC |
 |---|---|---|---|---|---|---|
 | 1 | `leaky_dose\|aw_rms` | 0.97 [0.70, 1.35] | -0.14 [-0.31, 0.00] | yes | 1.45 | 0.88 |
-| 2 | `oman_hill\|aw_rms` | 0.98 [0.70, 1.36] | -0.14 [-0.30, 0.00] | yes | 1.44 | 0.88 |
-| 3 | `oman_power\|aw_rms` | 0.98 [0.71, 1.34] | -0.14 [-0.31, +0.01] | yes | 1.44 | 0.88 |
-| 4 | `energy_dose\|aw_rms` | 0.98 [0.71, 1.35] | -0.14 [-0.31, 0.00] | yes | 1.43 | 0.88 |
-| 5 | `power_time\|aw_rms` | 0.98 [0.71, 1.35] | -0.14 [-0.31, +0.01] | yes | 1.46 | 0.88 |
-| 6 | `leaky_dose\|exposure` | 0.98 [0.71, 1.35] | -0.16 [-0.34, 0.00] | yes | 1.43 | 0.87 |
-| 7 | `oman_power\|exposure` | 0.99 [0.73, 1.34] | -0.15 [-0.35, +0.02] | yes | 1.47 | 0.88 |
-| 8 | `energy_dose\|exposure` | 1.00 [0.72, 1.37] | -0.14 [-0.32, 0.00] | yes | 1.43 | 0.88 |
-| 9 | `baseline_clock` | 1.00 [0.72, 1.37] | -0.14 [-0.32, +0.01] | yes | 1.46 | 0.88 |
-| 10 | `baseline_exposure_time`<br>`power_time\|exposure` | 1.00 [0.72, 1.37] | -0.14 [-0.32, +0.01] | yes | 1.46 | 0.88 |
-| 11 | `oman_hill\|exposure` | 1.00 [0.71, 1.39] | -0.14 [-0.30, 0.00] | yes | 1.45 | 0.87 |
-| 12 | `hill_lag2\|aw_rms` | 1.01 [0.72, 1.41] | -0.11 [-0.25, +0.02] |  | 1.51 | 0.87 |
-| 13 | `hill_lag2\|exposure` | 1.03 [0.73, 1.43] | -0.11 [-0.26, +0.02] |  | 1.51 | 0.87 |
+| 2 | `oman_power\|aw_rms` | 0.98 [0.71, 1.34] | -0.14 [-0.31, +0.01] | yes | 1.44 | 0.88 |
+| 3 | `energy_dose\|aw_rms` | 0.98 [0.71, 1.35] | -0.14 [-0.31, 0.00] | yes | 1.43 | 0.88 |
+| 4 | `power_time\|aw_rms` | 0.98 [0.71, 1.35] | -0.14 [-0.31, +0.01] | yes | 1.46 | 0.88 |
+| 5 | `leaky_dose\|exposure` | 0.98 [0.71, 1.35] | -0.16 [-0.34, 0.00] | yes | 1.43 | 0.87 |
+| 6 | `oman_power\|exposure` | 0.98 [0.72, 1.34] | -0.15 [-0.34, 0.00] | yes | 1.45 | 0.87 |
+| 7 | `energy_dose\|exposure` | 1.00 [0.72, 1.37] | -0.14 [-0.32, 0.00] | yes | 1.43 | 0.88 |
+| 8 | `baseline_clock` | 1.00 [0.72, 1.37] | -0.14 [-0.32, +0.01] | yes | 1.46 | 0.88 |
+| 9 | `baseline_exposure_time`<br>`power_time\|exposure` | 1.00 [0.72, 1.37] | -0.14 [-0.32, +0.01] | yes | 1.46 | 0.88 |
+| 10 | `hill_lag2\|aw_rms` | 1.01 [0.72, 1.41] | -0.11 [-0.25, +0.02] |  | 1.51 | 0.87 |
+| 11 | `oman_hill\|aw_rms` | 1.01 [0.72, 1.41] | -0.10 [-0.25, +0.02] |  | 1.52 | 0.87 |
+| 12 | `hill_lag2\|exposure` | 1.03 [0.73, 1.43] | -0.11 [-0.26, +0.02] |  | 1.51 | 0.87 |
+| 13 | `oman_hill\|exposure` | 1.04 [0.74, 1.44] | -0.10 [-0.25, +0.03] |  | 1.52 | 0.87 |
 | 14 | `energy_dose\|head_acc_rms_xy` | 1.09 [0.71, 1.63] | -0.23 [-0.49, -0.04] | yes | 1.56 | 0.89 |
 | 15 | `oman_power\|head_acc_rms_xy` | 1.09 [0.73, 1.63] | -0.23 [-0.49, -0.03] | yes | 1.54 | 0.92 |
-| 16 | `oman_power\|acc_rms_xy` | 1.10 [0.71, 1.67] | -0.19 [-0.42, -0.01] | yes | 1.59 | 0.91 |
+| 16 | `oman_power\|acc_rms_xy` | 1.10 [0.71, 1.67] | -0.19 [-0.42, -0.01] | yes | 1.59 | 0.90 |
 | 17 | `leaky_dose\|head_acc_rms_xy` | 1.10 [0.72, 1.66] | -0.22 [-0.46, -0.05] | yes | 1.60 | 0.91 |
 | 18 | `power_time\|head_acc_rms_xy` | 1.10 [0.74, 1.63] | -0.22 [-0.48, -0.02] | yes | 1.60 | 0.89 |
-| 19 | `oman_hill\|acc_rms_xy` | 1.12 [0.71, 1.74] | -0.17 [-0.35, -0.01] | yes | 1.59 | 0.90 |
-| 20 | `oman_hill\|head_acc_rms_xy` | 1.13 [0.74, 1.73] | -0.19 [-0.40, -0.03] | yes | 1.58 | 0.90 |
-| 21 | `power_time\|acc_rms_xy` | 1.13 [0.73, 1.72] | -0.15 [-0.36, 0.00] | yes | 1.72 | 0.88 |
-| 22 | `hill_lag2\|acc_rms_xy` | 1.13 [0.72, 1.75] | -0.15 [-0.33, 0.00] | yes | 1.62 | 0.90 |
-| 23 | `energy_dose\|acc_rms_xy` | 1.14 [0.71, 1.79] | -0.14 [-0.29, -0.02] | yes | 1.72 | 0.92 |
-| 24 | `hill_lag2\|head_acc_rms_xy` | 1.16 [0.77, 1.76] | -0.17 [-0.36, -0.01] |  | 1.65 | 0.90 |
-| 25 | `leaky_dose\|acc_rms_xy` | 1.16 [0.73, 1.80] | -0.12 [-0.28, 0.00] |  | 1.78 | 0.91 |
+| 19 | `power_time\|acc_rms_xy` | 1.13 [0.73, 1.72] | -0.15 [-0.36, 0.00] | yes | 1.72 | 0.88 |
+| 20 | `hill_lag2\|acc_rms_xy` | 1.13 [0.72, 1.75] | -0.15 [-0.33, 0.00] | yes | 1.62 | 0.90 |
+| 21 | `energy_dose\|acc_rms_xy` | 1.14 [0.71, 1.79] | -0.14 [-0.29, -0.02] | yes | 1.72 | 0.92 |
+| 22 | `hill_lag2\|head_acc_rms_xy` | 1.16 [0.77, 1.76] | -0.17 [-0.36, -0.01] |  | 1.65 | 0.90 |
+| 23 | `leaky_dose\|acc_rms_xy` | 1.16 [0.73, 1.80] | -0.12 [-0.28, 0.00] |  | 1.78 | 0.91 |
+| 24 | `oman_hill\|acc_rms_xy` | 1.16 [0.74, 1.80] | -0.12 [-0.30, +0.02] |  | 1.65 | 0.90 |
+| 25 | `oman_hill\|head_acc_rms_xy` | 1.16 [0.77, 1.76] | -0.16 [-0.35, -0.01] |  | 1.66 | 0.90 |
 | 26 | `autogluon_tabular` | 1.17 [0.80, 1.64] | +0.03 [-0.07, +0.13] |  | 1.75 | 0.85 |
 
 ### hold_me_tight, horizon 5 min (29 participants)
@@ -431,27 +431,27 @@ Persistence: MAE 1.95 to 2.19 (entrants cover different sessions), onset AUC 0.8
 | # | entrant | MAE anchored | Δ persistence | top group | MAE gain-scaled | onset AUC |
 |---|---|---|---|---|---|---|
 | 1 | `leaky_dose\|aw_rms` | 1.44 [1.16, 1.76] | -0.51 [-0.85, -0.19] | yes | 1.85 | 0.76 |
-| 2 | `oman_hill\|aw_rms` | 1.44 [1.16, 1.76] | -0.51 [-0.86, -0.18] | yes | 1.83 | 0.75 |
-| 3 | `energy_dose\|aw_rms` | 1.47 [1.16, 1.83] | -0.48 [-0.78, -0.20] | yes | 1.85 | 0.78 |
-| 4 | `oman_power\|aw_rms` | 1.47 [1.17, 1.83] | -0.48 [-0.78, -0.20] | yes | 1.87 | 0.77 |
-| 5 | `hill_lag2\|aw_rms` | 1.48 [1.22, 1.78] | -0.47 [-0.83, -0.12] | yes | 1.88 | 0.72 |
-| 6 | `power_time\|aw_rms` | 1.48 [1.17, 1.85] | -0.47 [-0.77, -0.19] | yes | 1.89 | 0.76 |
+| 2 | `energy_dose\|aw_rms` | 1.47 [1.16, 1.83] | -0.48 [-0.78, -0.20] | yes | 1.85 | 0.78 |
+| 3 | `oman_power\|aw_rms` | 1.47 [1.17, 1.83] | -0.48 [-0.78, -0.20] | yes | 1.87 | 0.77 |
+| 4 | `hill_lag2\|aw_rms` | 1.48 [1.22, 1.78] | -0.47 [-0.83, -0.12] | yes | 1.88 | 0.72 |
+| 5 | `power_time\|aw_rms` | 1.48 [1.17, 1.85] | -0.47 [-0.77, -0.19] | yes | 1.89 | 0.76 |
+| 6 | `oman_hill\|aw_rms` | 1.49 [1.23, 1.78] | -0.47 [-0.83, -0.11] | yes | 1.88 | 0.71 |
 | 7 | `leaky_dose\|exposure` | 1.51 [1.18, 1.88] | -0.51 [-0.85, -0.19] | yes | 1.85 | 0.76 |
-| 8 | `oman_hill\|exposure` | 1.52 [1.19, 1.90] | -0.49 [-0.84, -0.16] | yes | 1.84 | 0.74 |
-| 9 | `oman_hill\|acc_rms_xy` | 1.52 [1.14, 2.05] | -0.59 [-1.01, -0.21] | yes | 1.77 | 0.73 |
-| 10 | `oman_power\|exposure` | 1.54 [1.21, 1.94] | -0.47 [-0.80, -0.17] |  | 1.90 | 0.74 |
-| 11 | `energy_dose\|exposure` | 1.55 [1.18, 1.97] | -0.46 [-0.75, -0.20] | yes | 1.87 | 0.78 |
-| 12 | `hill_lag2\|exposure` | 1.55 [1.25, 1.91] | -0.46 [-0.84, -0.11] | yes | 1.89 | 0.73 |
-| 13 | `oman_hill\|head_acc_rms_xy` | 1.56 [1.18, 2.07] | -0.63 [-1.05, -0.25] |  | 1.80 | 0.75 |
-| 14 | `baseline_clock` | 1.56 [1.20, 1.98] | -0.45 [-0.74, -0.18] |  | 1.91 | 0.78 |
-| 15 | `baseline_exposure_time`<br>`power_time\|exposure` | 1.56 [1.20, 1.98] | -0.45 [-0.74, -0.18] |  | 1.91 | 0.78 |
-| 16 | `hill_lag2\|acc_rms_xy` | 1.57 [1.18, 2.09] | -0.54 [-0.96, -0.16] |  | 1.84 | 0.70 |
-| 17 | `leaky_dose\|head_acc_rms_xy` | 1.58 [1.13, 2.19] | -0.61 [-0.93, -0.30] | yes | 1.92 | 0.74 |
-| 18 | `energy_dose\|head_acc_rms_xy` | 1.59 [1.11, 2.24] | -0.60 [-0.90, -0.31] | yes | 1.95 | 0.77 |
-| 19 | `oman_power\|head_acc_rms_xy` | 1.59 [1.16, 2.14] | -0.60 [-0.95, -0.28] |  | 1.94 | 0.77 |
-| 20 | `oman_power\|acc_rms_xy` | 1.60 [1.16, 2.18] | -0.52 [-0.85, -0.23] |  | 2.00 | 0.74 |
-| 21 | `hill_lag2\|head_acc_rms_xy` | 1.60 [1.23, 2.08] | -0.59 [-1.02, -0.19] |  | 1.86 | 0.70 |
-| 22 | `energy_dose\|acc_rms_xy` | 1.61 [1.11, 2.28] | -0.51 [-0.79, -0.24] | yes | 2.02 | 0.80 |
+| 8 | `oman_power\|exposure` | 1.53 [1.19, 1.92] | -0.49 [-0.81, -0.19] | yes | 1.88 | 0.76 |
+| 9 | `energy_dose\|exposure` | 1.55 [1.18, 1.97] | -0.46 [-0.75, -0.20] | yes | 1.87 | 0.78 |
+| 10 | `hill_lag2\|exposure` | 1.55 [1.25, 1.91] | -0.46 [-0.84, -0.11] | yes | 1.89 | 0.73 |
+| 11 | `oman_hill\|exposure` | 1.56 [1.26, 1.92] | -0.45 [-0.83, -0.10] |  | 1.90 | 0.71 |
+| 12 | `baseline_clock` | 1.56 [1.20, 1.98] | -0.45 [-0.74, -0.18] |  | 1.91 | 0.78 |
+| 13 | `baseline_exposure_time`<br>`power_time\|exposure` | 1.56 [1.20, 1.98] | -0.45 [-0.74, -0.18] |  | 1.91 | 0.78 |
+| 14 | `hill_lag2\|acc_rms_xy` | 1.57 [1.18, 2.09] | -0.54 [-0.96, -0.16] |  | 1.84 | 0.70 |
+| 15 | `leaky_dose\|head_acc_rms_xy` | 1.58 [1.13, 2.19] | -0.61 [-0.93, -0.30] | yes | 1.92 | 0.74 |
+| 16 | `energy_dose\|head_acc_rms_xy` | 1.59 [1.11, 2.24] | -0.60 [-0.90, -0.31] | yes | 1.95 | 0.77 |
+| 17 | `oman_power\|head_acc_rms_xy` | 1.59 [1.16, 2.14] | -0.60 [-0.95, -0.28] |  | 1.94 | 0.77 |
+| 18 | `oman_power\|acc_rms_xy` | 1.60 [1.16, 2.17] | -0.52 [-0.85, -0.23] |  | 2.00 | 0.74 |
+| 19 | `hill_lag2\|head_acc_rms_xy` | 1.60 [1.23, 2.08] | -0.59 [-1.02, -0.19] |  | 1.86 | 0.70 |
+| 20 | `oman_hill\|acc_rms_xy` | 1.61 [1.20, 2.15] | -0.51 [-0.91, -0.14] |  | 1.85 | 0.71 |
+| 21 | `energy_dose\|acc_rms_xy` | 1.61 [1.11, 2.28] | -0.51 [-0.79, -0.24] | yes | 2.02 | 0.80 |
+| 22 | `oman_hill\|head_acc_rms_xy` | 1.61 [1.24, 2.10] | -0.58 [-1.01, -0.18] |  | 1.87 | 0.70 |
 | 23 | `power_time\|head_acc_rms_xy` | 1.63 [1.18, 2.21] | -0.56 [-0.89, -0.27] |  | 2.03 | 0.77 |
 | 24 | `leaky_dose\|acc_rms_xy` | 1.65 [1.14, 2.33] | -0.46 [-0.71, -0.22] | yes | 2.07 | 0.79 |
 | 25 | `power_time\|acc_rms_xy` | 1.69 [1.20, 2.33] | -0.42 [-0.69, -0.19] |  | 2.19 | 0.74 |
@@ -463,29 +463,29 @@ Persistence: MAE 3.10 to 3.52 (entrants cover different sessions), onset AUC 0.8
 
 | # | entrant | MAE anchored | Δ persistence | top group | MAE gain-scaled | onset AUC |
 |---|---|---|---|---|---|---|
-| 1 | `oman_hill\|acc_rms_xy` | 2.05 [1.69, 2.47] | -1.30 [-2.14, -0.55] | yes | 2.13 | 0.54 |
-| 2 | `hill_lag2\|acc_rms_xy` | 2.15 [1.76, 2.59] | -1.21 [-2.01, -0.47] |  | 2.22 | 0.53 |
-| 3 | `oman_hill\|head_acc_rms_xy` | 2.15 [1.78, 2.56] | -1.37 [-2.20, -0.61] | yes | 2.24 | 0.57 |
-| 4 | `oman_hill\|aw_rms` | 2.17 [1.74, 2.67] | -0.93 [-1.46, -0.44] | yes | 2.26 | 0.56 |
-| 5 | `oman_hill\|exposure` | 2.20 [1.75, 2.72] | -0.91 [-1.39, -0.45] | yes | 2.27 | 0.54 |
-| 6 | `leaky_dose\|aw_rms` | 2.20 [1.74, 2.73] | -0.91 [-1.39, -0.45] | yes | 2.30 | 0.56 |
-| 7 | `hill_lag2\|aw_rms` | 2.20 [1.79, 2.68] | -0.90 [-1.43, -0.41] | yes | 2.28 | 0.51 |
-| 8 | `leaky_dose\|head_acc_rms_xy` | 2.20 [1.71, 2.84] | -1.32 [-1.99, -0.65] | yes | 2.33 | 0.66 |
-| 9 | `leaky_dose\|exposure` | 2.22 [1.73, 2.77] | -0.89 [-1.32, -0.47] | yes | 2.31 | 0.57 |
-| 10 | `energy_dose\|acc_rms_xy` | 2.22 [1.67, 2.94] | -1.13 [-1.79, -0.50] | yes | 2.43 | 0.79 |
-| 11 | `hill_lag2\|head_acc_rms_xy` | 2.22 [1.84, 2.65] | -1.30 [-2.11, -0.56] |  | 2.30 | 0.55 |
-| 12 | `hill_lag2\|exposure` | 2.24 [1.81, 2.75] | -0.86 [-1.35, -0.40] | yes | 2.31 | 0.51 |
+| 1 | `hill_lag2\|acc_rms_xy` | 2.15 [1.76, 2.59] | -1.21 [-2.01, -0.47] | yes | 2.22 | 0.53 |
+| 2 | `oman_hill\|acc_rms_xy` | 2.15 [1.77, 2.60] | -1.20 [-2.02, -0.44] | yes | 2.23 | 0.52 |
+| 3 | `leaky_dose\|aw_rms` | 2.20 [1.74, 2.73] | -0.91 [-1.39, -0.45] | yes | 2.30 | 0.56 |
+| 4 | `hill_lag2\|aw_rms` | 2.20 [1.79, 2.68] | -0.90 [-1.43, -0.41] | yes | 2.28 | 0.51 |
+| 5 | `leaky_dose\|head_acc_rms_xy` | 2.20 [1.71, 2.84] | -1.32 [-1.99, -0.65] | yes | 2.33 | 0.66 |
+| 6 | `oman_hill\|aw_rms` | 2.21 [1.80, 2.69] | -0.90 [-1.42, -0.40] | yes | 2.29 | 0.51 |
+| 7 | `leaky_dose\|exposure` | 2.22 [1.73, 2.77] | -0.89 [-1.32, -0.47] | yes | 2.31 | 0.57 |
+| 8 | `energy_dose\|acc_rms_xy` | 2.22 [1.67, 2.94] | -1.13 [-1.79, -0.50] | yes | 2.43 | 0.79 |
+| 9 | `hill_lag2\|head_acc_rms_xy` | 2.22 [1.84, 2.65] | -1.30 [-2.11, -0.56] | yes | 2.30 | 0.55 |
+| 10 | `oman_hill\|head_acc_rms_xy` | 2.23 [1.84, 2.66] | -1.29 [-2.09, -0.56] | yes | 2.30 | 0.55 |
+| 11 | `hill_lag2\|exposure` | 2.24 [1.81, 2.75] | -0.86 [-1.35, -0.40] | yes | 2.31 | 0.51 |
+| 12 | `oman_hill\|exposure` | 2.24 [1.82, 2.75] | -0.86 [-1.35, -0.39] | yes | 2.31 | 0.51 |
 | 13 | `energy_dose\|aw_rms` | 2.24 [1.71, 2.84] | -0.86 [-1.27, -0.48] | yes | 2.34 | 0.62 |
 | 14 | `energy_dose\|exposure` | 2.24 [1.71, 2.85] | -0.86 [-1.26, -0.49] | yes | 2.34 | 0.63 |
-| 15 | `energy_dose\|head_acc_rms_xy` | 2.26 [1.69, 3.02] | -1.26 [-1.84, -0.70] | yes | 2.40 | 0.72 |
-| 16 | `oman_power\|exposure` | 2.26 [1.75, 2.84] | -0.84 [-1.24, -0.45] |  | 2.36 | 0.60 |
+| 15 | `oman_power\|exposure` | 2.26 [1.74, 2.85] | -0.84 [-1.24, -0.46] | yes | 2.35 | 0.60 |
+| 16 | `energy_dose\|head_acc_rms_xy` | 2.26 [1.69, 3.02] | -1.26 [-1.84, -0.70] | yes | 2.40 | 0.72 |
 | 17 | `oman_power\|aw_rms` | 2.27 [1.73, 2.87] | -0.83 [-1.23, -0.47] | yes | 2.37 | 0.62 |
 | 18 | `leaky_dose\|acc_rms_xy` | 2.27 [1.71, 3.03] | -1.08 [-1.72, -0.48] | yes | 2.48 | 0.72 |
-| 19 | `baseline_clock` | 2.29 [1.74, 2.90] | -0.82 [-1.20, -0.46] |  | 2.39 | 0.62 |
-| 20 | `baseline_exposure_time`<br>`power_time\|exposure` | 2.29 [1.74, 2.90] | -0.82 [-1.19, -0.46] |  | 2.39 | 0.62 |
-| 21 | `power_time\|aw_rms` | 2.30 [1.74, 2.92] | -0.80 [-1.18, -0.46] |  | 2.41 | 0.61 |
-| 22 | `oman_power\|head_acc_rms_xy` | 2.39 [1.87, 3.04] | -1.13 [-1.71, -0.61] |  | 2.53 | 0.69 |
-| 23 | `oman_power\|acc_rms_xy` | 2.42 [1.83, 3.19] | -0.93 [-1.40, -0.50] |  | 2.59 | 0.67 |
+| 19 | `baseline_clock` | 2.29 [1.74, 2.90] | -0.82 [-1.20, -0.46] | yes | 2.39 | 0.62 |
+| 20 | `baseline_exposure_time`<br>`power_time\|exposure` | 2.29 [1.74, 2.90] | -0.82 [-1.19, -0.46] | yes | 2.39 | 0.62 |
+| 21 | `power_time\|aw_rms` | 2.30 [1.74, 2.92] | -0.80 [-1.18, -0.46] | yes | 2.41 | 0.61 |
+| 22 | `oman_power\|head_acc_rms_xy` | 2.39 [1.87, 3.03] | -1.13 [-1.71, -0.61] | yes | 2.53 | 0.69 |
+| 23 | `oman_power\|acc_rms_xy` | 2.42 [1.83, 3.19] | -0.93 [-1.40, -0.50] | yes | 2.59 | 0.67 |
 | 24 | `autogluon_tabular` | 2.48 [1.90, 3.15] | -0.62 [-1.05, -0.25] |  | 2.57 | 0.72 |
 | 25 | `power_time\|head_acc_rms_xy` | 2.50 [1.90, 3.23] | -1.03 [-1.52, -0.57] |  | 2.65 | 0.68 |
 | 26 | `power_time\|acc_rms_xy` | 2.62 [1.92, 3.49] | -0.74 [-1.08, -0.41] |  | 2.83 | 0.70 |
@@ -501,23 +501,23 @@ Persistence: MAE 0.15, onset AUC 0.88.
 | 3 | `svc6dof_in1_msi` | 0.20 [0.12, 0.27] | +0.04 [+0.04, +0.05] |  | 0.53 | 0.90 |
 | 4 | `svc_bos1998_msi` | 0.20 [0.12, 0.27] | +0.04 [+0.04, +0.05] |  | 0.54 | 0.90 |
 | 5 | `svc6dof_in3_msi` | 0.20 [0.12, 0.28] | +0.05 [+0.04, +0.05] |  | 0.53 | 0.91 |
-| 6 | `oman_power\|exposure` | 0.20 [0.13, 0.27] | +0.05 [+0.04, +0.05] |  | 0.54 | 0.90 |
-| 7 | `baseline_exposure_time`<br>`power_time\|exposure` | 0.20 [0.13, 0.28] | +0.05 [+0.05, +0.06] |  | 0.55 | 0.91 |
-| 8 | `hill_lag2\|exposure` | 0.20 [0.13, 0.28] | +0.05 [+0.05, +0.06] |  | 0.53 | 0.88 |
+| 6 | `baseline_exposure_time`<br>`power_time\|exposure` | 0.20 [0.13, 0.28] | +0.05 [+0.05, +0.06] |  | 0.55 | 0.91 |
+| 7 | `hill_lag2\|exposure` | 0.20 [0.13, 0.28] | +0.05 [+0.05, +0.06] |  | 0.53 | 0.88 |
+| 8 | `oman_hill\|exposure` | 0.20 [0.13, 0.28] | +0.05 [+0.05, +0.06] |  | 0.53 | 0.88 |
 | 9 | `energy_dose\|exposure` | 0.20 [0.13, 0.28] | +0.05 [+0.05, +0.06] |  | 0.54 | 0.91 |
-| 10 | `hill_lag2\|amplitude` | 0.21 [0.13, 0.28] | +0.06 [+0.05, +0.06] |  | 0.50 | 0.90 |
-| 11 | `energy_dose\|amplitude` | 0.21 [0.14, 0.28] | +0.06 [+0.05, +0.06] |  | 0.53 | 0.93 |
-| 12 | `oman_hill\|exposure` | 0.21 [0.14, 0.29] | +0.06 [+0.05, +0.07] |  | 0.53 | 0.88 |
+| 10 | `oman_power\|exposure` | 0.21 [0.13, 0.29] | +0.05 [+0.05, +0.06] |  | 0.54 | 0.87 |
+| 11 | `hill_lag2\|amplitude` | 0.21 [0.13, 0.28] | +0.06 [+0.05, +0.06] |  | 0.50 | 0.90 |
+| 12 | `energy_dose\|amplitude` | 0.21 [0.14, 0.28] | +0.06 [+0.05, +0.06] |  | 0.53 | 0.93 |
 | 13 | `svc_kotian2025_am0_misc@zero_shot` | 0.21 [0.14, 0.29] | +0.06 [+0.06, +0.07] |  | 0.53 | 0.93 |
 | 14 | `msdv_xyz` | 0.22 [0.14, 0.30] | +0.06 [+0.06, +0.07] |  | 0.55 | 0.92 |
 | 15 | `power_time\|amplitude` | 0.22 [0.14, 0.29] | +0.06 [+0.06, +0.07] |  | 0.52 | 0.93 |
 | 16 | `msdv_horizontal_donohew2004` | 0.22 [0.14, 0.30] | +0.07 [+0.06, +0.07] |  | 0.53 | 0.92 |
 | 17 | `autogluon_tabular` | 0.23 [0.14, 0.33] | +0.08 [+0.05, +0.12] |  | 0.56 | 0.91 |
-| 18 | `oman_hill\|amplitude` | 0.23 [0.15, 0.32] | +0.08 [+0.07, +0.10] |  | 0.51 | 0.91 |
-| 19 | `oman_power\|amplitude` | 0.23 [0.16, 0.31] | +0.08 [+0.07, +0.09] |  | 0.51 | 0.92 |
-| 20 | `svc_kotian2025_am0_misc` | 0.24 [0.16, 0.32] | +0.08 [+0.07, +0.10] |  | 0.51 | 0.93 |
-| 21 | `leaky_dose\|amplitude` | 0.24 [0.16, 0.32] | +0.09 [+0.08, +0.10] |  | 0.52 | 0.92 |
-| 22 | `leaky_dose\|exposure` | 0.24 [0.17, 0.32] | +0.09 [+0.08, +0.10] |  | 0.55 | 0.92 |
+| 18 | `svc_kotian2025_am0_misc` | 0.24 [0.16, 0.32] | +0.08 [+0.07, +0.10] |  | 0.51 | 0.93 |
+| 19 | `leaky_dose\|amplitude` | 0.24 [0.16, 0.32] | +0.09 [+0.08, +0.10] |  | 0.52 | 0.92 |
+| 20 | `oman_hill\|amplitude` | 0.24 [0.16, 0.34] | +0.09 [+0.07, +0.12] |  | 0.50 | 0.91 |
+| 21 | `leaky_dose\|exposure` | 0.24 [0.17, 0.32] | +0.09 [+0.08, +0.10] |  | 0.55 | 0.92 |
+| 22 | `oman_power\|amplitude` | 0.24 [0.16, 0.33] | +0.09 [+0.08, +0.11] |  | 0.50 | 0.93 |
 | 23 | `svc6dof_in1_omanhill_misc` | 0.24 [0.17, 0.33] | +0.09 [+0.08, +0.11] |  | 0.58 | 0.91 |
 | 24 | `netdose_forstberg2000` | 0.27 [0.19, 0.36] | +0.12 [+0.11, +0.14] |  | 0.56 | 0.92 |
 | 25 | `oman_irmak2022_misc` | 0.30 [0.22, 0.40] | +0.15 [+0.13, +0.18] |  | 0.52 | 0.90 |
@@ -535,20 +535,20 @@ Persistence: MAE 0.28, onset AUC 0.96.
 | 4 | `svc6dof_in1_msi` | 0.37 [0.26, 0.49] | +0.09 [+0.06, +0.12] |  | 0.61 | 0.93 |
 | 5 | `svc_bos1998_msi` | 0.38 [0.26, 0.49] | +0.09 [+0.07, +0.12] |  | 0.62 | 0.93 |
 | 6 | `svc6dof_in3_msi` | 0.38 [0.27, 0.49] | +0.09 [+0.07, +0.12] |  | 0.60 | 0.94 |
-| 7 | `oman_power\|exposure` | 0.38 [0.27, 0.50] | +0.10 [+0.07, +0.12] |  | 0.61 | 0.94 |
-| 8 | `baseline_exposure_time`<br>`power_time\|exposure` | 0.39 [0.27, 0.50] | +0.10 [+0.07, +0.13] |  | 0.63 | 1.00 |
-| 9 | `energy_dose\|exposure` | 0.39 [0.27, 0.50] | +0.10 [+0.07, +0.13] |  | 0.62 | 1.00 |
-| 10 | `hill_lag2\|exposure` | 0.39 [0.28, 0.50] | +0.11 [+0.07, +0.14] |  | 0.59 | 0.94 |
-| 11 | `energy_dose\|amplitude` | 0.39 [0.28, 0.51] | +0.11 [+0.07, +0.14] |  | 0.61 | 1.00 |
-| 12 | `oman_power\|amplitude` | 0.39 [0.29, 0.50] | +0.11 [+0.06, +0.16] |  | 0.56 | 0.98 |
+| 7 | `baseline_exposure_time`<br>`power_time\|exposure` | 0.39 [0.27, 0.50] | +0.10 [+0.07, +0.13] |  | 0.63 | 1.00 |
+| 8 | `energy_dose\|exposure` | 0.39 [0.27, 0.50] | +0.10 [+0.07, +0.13] |  | 0.62 | 1.00 |
+| 9 | `hill_lag2\|exposure` | 0.39 [0.28, 0.50] | +0.11 [+0.07, +0.14] |  | 0.59 | 0.94 |
+| 10 | `oman_hill\|exposure` | 0.39 [0.29, 0.49] | +0.11 [+0.07, +0.14] |  | 0.59 | 0.94 |
+| 11 | `oman_power\|exposure` | 0.39 [0.27, 0.51] | +0.11 [+0.08, +0.14] |  | 0.61 | 0.91 |
+| 12 | `energy_dose\|amplitude` | 0.39 [0.28, 0.51] | +0.11 [+0.07, +0.14] |  | 0.61 | 1.00 |
 | 13 | `power_time\|amplitude` | 0.39 [0.28, 0.51] | +0.11 [+0.07, +0.15] |  | 0.58 | 1.00 |
-| 14 | `oman_hill\|exposure` | 0.40 [0.29, 0.50] | +0.11 [+0.07, +0.15] |  | 0.60 | 0.92 |
-| 15 | `msdv_xyz` | 0.40 [0.28, 0.51] | +0.11 [+0.08, +0.14] |  | 0.62 | 0.94 |
-| 16 | `hill_lag2\|amplitude` | 0.40 [0.28, 0.51] | +0.11 [+0.08, +0.15] |  | 0.57 | 0.94 |
-| 17 | `msdv_horizontal_donohew2004` | 0.40 [0.29, 0.51] | +0.12 [+0.08, +0.15] |  | 0.60 | 1.00 |
+| 14 | `msdv_xyz` | 0.40 [0.28, 0.51] | +0.11 [+0.08, +0.14] |  | 0.62 | 0.94 |
+| 15 | `hill_lag2\|amplitude` | 0.40 [0.28, 0.51] | +0.11 [+0.08, +0.15] |  | 0.57 | 0.94 |
+| 16 | `msdv_horizontal_donohew2004` | 0.40 [0.29, 0.51] | +0.12 [+0.08, +0.15] |  | 0.60 | 1.00 |
+| 17 | `oman_power\|amplitude` | 0.40 [0.29, 0.51] | +0.12 [+0.04, +0.19] |  | 0.55 | 0.98 |
 | 18 | `svc_kotian2025_am0_misc` | 0.40 [0.30, 0.51] | +0.12 [+0.06, +0.17] |  | 0.58 | 1.00 |
-| 19 | `oman_hill\|amplitude` | 0.40 [0.29, 0.53] | +0.12 [+0.06, +0.19] |  | 0.55 | 0.98 |
-| 20 | `svc_kotian2025_am0_misc@zero_shot` | 0.41 [0.29, 0.54] | +0.13 [+0.08, +0.17] |  | 0.64 | 0.94 |
+| 19 | `svc_kotian2025_am0_misc@zero_shot` | 0.41 [0.29, 0.54] | +0.13 [+0.08, +0.17] |  | 0.64 | 0.94 |
+| 20 | `oman_hill\|amplitude` | 0.42 [0.31, 0.54] | +0.13 [+0.07, +0.21] |  | 0.54 | 0.92 |
 | 21 | `leaky_dose\|amplitude` | 0.42 [0.31, 0.54] | +0.14 [+0.09, +0.19] |  | 0.58 | 1.00 |
 | 22 | `leaky_dose\|exposure` | 0.44 [0.33, 0.56] | +0.15 [+0.09, +0.21] |  | 0.61 | 1.00 |
 | 23 | `netdose_forstberg2000` | 0.46 [0.35, 0.58] | +0.18 [+0.12, +0.24] |  | 0.64 | 0.94 |
@@ -564,18 +564,18 @@ Persistence: MAE 0.28, onset AUC nan.
 |---|---|---|---|---|---|---|
 | 1 | `svc6dof_in1_omanhill_misc@zero_shot` | 0.28 [0.00, 0.56] | 0.00 [0.00, 0.00] | yes | 0.38 | n/a |
 | 2 | `hill_lag2\|amplitude` | 0.29 [0.03, 0.56] | +0.01 [-0.01, +0.03] | yes | 0.42 | n/a |
-| 3 | `oman_hill\|amplitude` | 0.30 [0.02, 0.58] | +0.02 [+0.01, +0.03] |  | 0.42 | n/a |
-| 4 | `svc_kotian2025_am0_misc@zero_shot` | 0.30 [0.04, 0.56] | +0.02 [-0.01, +0.06] | yes | 0.42 | n/a |
-| 5 | `energy_dose\|amplitude` | 0.30 [0.04, 0.56] | +0.02 [0.00, +0.04] |  | 0.42 | n/a |
-| 6 | `oman_power\|amplitude` | 0.31 [0.04, 0.58] | +0.03 [+0.01, +0.05] |  | 0.43 | n/a |
-| 7 | `svc_bos1998_msi` | 0.31 [0.10, 0.53] | +0.03 [-0.04, +0.10] | yes | 0.42 | n/a |
-| 8 | `baseline_clock` | 0.31 [0.08, 0.55] | +0.03 [-0.02, +0.08] | yes | 0.43 | n/a |
-| 9 | `energy_dose\|exposure` | 0.32 [0.09, 0.54] | +0.03 [-0.02, +0.09] | yes | 0.41 | n/a |
-| 10 | `baseline_exposure_time`<br>`power_time\|exposure` | 0.32 [0.10, 0.54] | +0.04 [-0.02, +0.10] | yes | 0.42 | n/a |
-| 11 | `svc6dof_in1_msi` | 0.32 [0.14, 0.51] | +0.04 [-0.06, +0.14] | yes | 0.41 | n/a |
-| 12 | `oman_power\|exposure` | 0.33 [0.11, 0.54] | +0.04 [-0.02, +0.11] | yes | 0.43 | n/a |
-| 13 | `power_time\|amplitude` | 0.33 [0.10, 0.56] | +0.04 [-0.01, +0.10] | yes | 0.43 | n/a |
-| 14 | `leaky_dose\|amplitude` | 0.33 [0.09, 0.57] | +0.04 [0.00, +0.09] |  | 0.43 | n/a |
+| 3 | `svc_kotian2025_am0_misc@zero_shot` | 0.30 [0.04, 0.56] | +0.02 [-0.01, +0.06] | yes | 0.42 | n/a |
+| 4 | `energy_dose\|amplitude` | 0.30 [0.04, 0.56] | +0.02 [0.00, +0.04] |  | 0.42 | n/a |
+| 5 | `svc_bos1998_msi` | 0.31 [0.10, 0.53] | +0.03 [-0.04, +0.10] | yes | 0.42 | n/a |
+| 6 | `baseline_clock` | 0.31 [0.08, 0.55] | +0.03 [-0.02, +0.08] | yes | 0.43 | n/a |
+| 7 | `energy_dose\|exposure` | 0.32 [0.09, 0.54] | +0.03 [-0.02, +0.09] | yes | 0.41 | n/a |
+| 8 | `oman_power\|amplitude` | 0.32 [0.08, 0.55] | +0.04 [-0.01, +0.08] | yes | 0.44 | n/a |
+| 9 | `baseline_exposure_time`<br>`power_time\|exposure` | 0.32 [0.10, 0.54] | +0.04 [-0.02, +0.10] | yes | 0.42 | n/a |
+| 10 | `svc6dof_in1_msi` | 0.32 [0.14, 0.51] | +0.04 [-0.06, +0.14] | yes | 0.41 | n/a |
+| 11 | `power_time\|amplitude` | 0.33 [0.10, 0.56] | +0.04 [-0.01, +0.10] | yes | 0.43 | n/a |
+| 12 | `leaky_dose\|amplitude` | 0.33 [0.09, 0.57] | +0.04 [0.00, +0.09] |  | 0.43 | n/a |
+| 13 | `oman_power\|exposure` | 0.33 [0.12, 0.54] | +0.05 [-0.03, +0.12] | yes | 0.43 | n/a |
+| 14 | `oman_hill\|amplitude` | 0.33 [0.18, 0.48] | +0.05 [-0.10, +0.19] | yes | 0.43 | n/a |
 | 15 | `oman_irmak2022_misc@zero_shot` | 0.33 [0.05, 0.61] | +0.05 [+0.02, +0.08] |  | 0.41 | n/a |
 | 16 | `msdv_horizontal_donohew2004` | 0.33 [0.11, 0.56] | +0.05 [0.00, +0.11] | yes | 0.44 | n/a |
 | 17 | `svc6dof_in3_msi` | 0.34 [0.17, 0.52] | +0.06 [-0.04, +0.17] | yes | 0.44 | n/a |
@@ -598,7 +598,7 @@ Persistence: MAE 1.31, onset AUC 0.80.
 | 1 | `hill_lag2\|exposure` | 0.96 [0.76, 1.23] | -0.36 [-0.63, -0.10] | yes | 1.17 | 0.71 |
 | 2 | `leaky_dose\|exposure` | 0.96 [0.76, 1.24] | -0.36 [-0.61, -0.12] | yes | 1.18 | 0.73 |
 | 3 | `oman_hill\|exposure` | 0.96 [0.76, 1.23] | -0.36 [-0.64, -0.10] | yes | 1.17 | 0.71 |
-| 4 | `oman_power\|exposure` | 0.96 [0.76, 1.23] | -0.35 [-0.62, -0.11] | yes | 1.18 | 0.71 |
+| 4 | `oman_power\|exposure` | 0.97 [0.77, 1.26] | -0.34 [-0.58, -0.11] | yes | 1.19 | 0.73 |
 | 5 | `autogluon_tabular` | 1.03 [0.79, 1.38] | -0.28 [-0.49, -0.09] | yes | 1.21 | 0.75 |
 | 6 | `energy_dose\|exposure` | 1.04 [0.80, 1.38] | -0.27 [-0.45, -0.10] | yes | 1.21 | 0.76 |
 | 7 | `baseline_clock` | 1.04 [0.80, 1.37] | -0.27 [-0.46, -0.10] | yes | 1.21 | 0.74 |
@@ -614,7 +614,7 @@ Persistence: MAE 1.95, onset AUC 0.81.
 | 2 | `energy_dose\|exposure` | 1.17 [0.97, 1.40] | -0.78 [-1.11, -0.45] | yes | 1.26 | 0.83 |
 | 3 | `hill_lag2\|exposure` | 1.18 [1.03, 1.33] | -0.77 [-1.21, -0.38] | yes | 1.32 | 0.74 |
 | 4 | `oman_hill\|exposure` | 1.18 [1.04, 1.33] | -0.77 [-1.21, -0.37] | yes | 1.32 | 0.73 |
-| 5 | `oman_power\|exposure` | 1.19 [1.03, 1.36] | -0.76 [-1.17, -0.38] |  | 1.33 | 0.71 |
+| 5 | `oman_power\|exposure` | 1.20 [1.03, 1.36] | -0.75 [-1.15, -0.38] |  | 1.32 | 0.71 |
 | 6 | `baseline_clock` | 1.29 [1.06, 1.53] | -0.66 [-0.96, -0.37] |  | 1.34 | 0.78 |
 | 7 | `baseline_exposure_time`<br>`power_time\|exposure` | 1.29 [1.06, 1.54] | -0.66 [-0.96, -0.37] |  | 1.34 | 0.78 |
 | 8 | `autogluon_tabular` | 1.34 [1.13, 1.54] | -0.61 [-0.95, -0.31] |  | 1.38 | 0.79 |
@@ -627,9 +627,9 @@ Persistence: MAE 2.56, onset AUC 0.54.
 |---|---|---|---|---|---|---|
 | 1 | `energy_dose\|exposure` | 1.56 [1.36, 1.77] | -1.01 [-1.52, -0.49] | yes | 1.39 | 0.56 |
 | 2 | `leaky_dose\|exposure` | 1.78 [1.48, 2.05] | -0.78 [-1.23, -0.38] |  | 1.58 | 0.51 |
-| 3 | `oman_power\|exposure` | 1.78 [1.49, 2.06] | -0.78 [-1.23, -0.37] |  | 1.58 | 0.52 |
-| 4 | `hill_lag2\|exposure` | 1.78 [1.50, 2.05] | -0.78 [-1.22, -0.37] |  | 1.59 | 0.54 |
-| 5 | `oman_hill\|exposure` | 1.78 [1.50, 2.05] | -0.78 [-1.22, -0.37] |  | 1.59 | 0.55 |
+| 3 | `hill_lag2\|exposure` | 1.78 [1.50, 2.05] | -0.78 [-1.22, -0.37] |  | 1.59 | 0.54 |
+| 4 | `oman_hill\|exposure` | 1.78 [1.50, 2.05] | -0.78 [-1.22, -0.37] |  | 1.59 | 0.55 |
+| 5 | `oman_power\|exposure` | 1.79 [1.49, 2.07] | -0.77 [-1.20, -0.37] |  | 1.59 | 0.52 |
 | 6 | `baseline_clock` | 1.81 [1.47, 2.13] | -0.75 [-1.11, -0.42] |  | 1.59 | 0.51 |
 | 7 | `baseline_exposure_time`<br>`power_time\|exposure` | 1.81 [1.47, 2.13] | -0.75 [-1.11, -0.42] |  | 1.59 | 0.51 |
 | 8 | `autogluon_tabular` | 1.87 [1.46, 2.25] | -0.70 [-1.08, -0.36] |  | 1.62 | 0.54 |
