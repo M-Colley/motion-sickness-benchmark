@@ -185,7 +185,7 @@ CROSSMODEL_ROUTE=mixed python -m msbench.closedloop.crossmodel_arms --n 500 --d-
 
 Three generators give cue effects within a factor of two of the open sled data; the OmanHill generator gives effects about five times larger. On those three ([results/crossmodel/summary.csv](results/crossmodel/summary.csv), 500 passengers per condition):
 
-- Tracking the passenger's state within the journey performs like the best fixed setting of the cue on routes without calm stretches (within 0.02 rating points per trial).
+- Tracking the passenger's state within the journey performs like the best fixed setting of the cue on routes without calm stretches (within 0.03 rating points per trial).
 - Personal parameters carried over from four earlier journeys make the controller worse in 8 of 9 conditions, by up to 0.06 rating points per trial. Starting each journey from the population prior is better.
 - At `sigma_pc = 0.1`, three learning journeys do not identify which of two cue families helps a passenger (correlation 0.00 to 0.20 between estimated and true efficacy difference). Learning costs up to 0.09 rating points per trial and gives no reliable gain afterwards.
 
