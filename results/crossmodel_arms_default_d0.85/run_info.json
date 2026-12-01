@@ -1,0 +1,49 @@
+{
+  "args": {
+    "generators": [
+      "oman",
+      "leaky_dose",
+      "svc_hill_lag2",
+      "oman_hill"
+    ],
+    "sigma_pc": [
+      0.1
+    ],
+    "sigma_day": [
+      0.3
+    ],
+    "n": 500,
+    "trials": 20,
+    "particles": 400,
+    "workers": 22,
+    "out": "results/crossmodel_arms_default_d0.85",
+    "seed": 1,
+    "d_prior": 0.85
+  },
+  "cells": {
+    "oman/0.1/0.3": {
+      "population_intensity": 0.4,
+      "efficacy_scale": 1.5
+    },
+    "leaky_dose/0.1/0.3": {
+      "population_intensity": 0.7,
+      "efficacy_scale": 1.5
+    },
+    "svc_hill_lag2/0.1/0.3": {
+      "population_intensity": 0.1,
+      "efficacy_scale": 0.5
+    },
+    "oman_hill/0.1/0.3": {
+      "population_intensity": 1.0,
+      "efficacy_scale": 3.0
+    }
+  },
+  "python": "3.13.9",
+  "packages": {
+    "motion-sickness-models": "0.1.0",
+    "numpy": "2.5.1",
+    "scipy": "1.17.1",
+    "pandas": "2.3.3"
+  },
+  "minutes": 2.1
+}

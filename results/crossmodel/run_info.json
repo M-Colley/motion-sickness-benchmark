@@ -1,0 +1,88 @@
+{
+  "args": {
+    "generators": [
+      "oman",
+      "oman_hill",
+      "svc_hill_lag2",
+      "leaky_dose"
+    ],
+    "sigma_pc": [
+      0.0,
+      0.1,
+      0.2
+    ],
+    "sigma_day": [
+      0.3
+    ],
+    "n": 500,
+    "trials": 20,
+    "learn_journeys": 3,
+    "particles": 400,
+    "workers": 22,
+    "out": "results/crossmodel",
+    "seed": 0
+  },
+  "cells": {
+    "oman/0.0/0.3": {
+      "population_intensity": 0.4,
+      "efficacy_scale": 1.0
+    },
+    "oman/0.1/0.3": {
+      "population_intensity": 0.4,
+      "efficacy_scale": 1.5
+    },
+    "oman/0.2/0.3": {
+      "population_intensity": 0.5,
+      "efficacy_scale": 1.5
+    },
+    "oman_hill/0.0/0.3": {
+      "population_intensity": 1.0,
+      "efficacy_scale": 3.0
+    },
+    "oman_hill/0.1/0.3": {
+      "population_intensity": 1.0,
+      "efficacy_scale": 3.0
+    },
+    "oman_hill/0.2/0.3": {
+      "population_intensity": 1.0,
+      "efficacy_scale": 3.0
+    },
+    "svc_hill_lag2/0.0/0.3": {
+      "population_intensity": 0.1,
+      "efficacy_scale": 0.5
+    },
+    "svc_hill_lag2/0.1/0.3": {
+      "population_intensity": 0.1,
+      "efficacy_scale": 0.5
+    },
+    "svc_hill_lag2/0.2/0.3": {
+      "population_intensity": 0.2,
+      "efficacy_scale": 0.5
+    },
+    "leaky_dose/0.0/0.3": {
+      "population_intensity": 0.7,
+      "efficacy_scale": 1.5
+    },
+    "leaky_dose/0.1/0.3": {
+      "population_intensity": 0.7,
+      "efficacy_scale": 1.5
+    },
+    "leaky_dose/0.2/0.3": {
+      "population_intensity": 0.7,
+      "efficacy_scale": 1.5
+    }
+  },
+  "efficacy_means": [
+    0.3,
+    0.24
+  ],
+  "sd_person_efficacy": 0.15,
+  "python": "3.13.9",
+  "packages": {
+    "motion-sickness-models": "0.1.0",
+    "numpy": "2.5.1",
+    "scipy": "1.17.1",
+    "pandas": "2.3.3"
+  },
+  "minutes": 17.3
+}
