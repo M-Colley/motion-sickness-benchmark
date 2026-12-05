@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 import pyproj
 from msmodels.synth import band_noise
+from scipy.ndimage import uniform_filter1d
 from scipy.stats import pearsonr
 
 from .config import RouteConfig
@@ -65,10 +66,20 @@ def pick_session(drive: Path, participant: str | None, session: str | None) -> t
     return participant or p, session or s
 
 
+def route_heading(route_xy: np.ndarray, span: int) -> np.ndarray:
+    """Compass heading (deg, clockwise from north) of the route at each point."""
+    n = len(route_xy)
+    ahead = route_xy[np.minimum(np.arange(n) + span, n - 1)]
+    behind = route_xy[np.maximum(np.arange(n) - span, 0)]
+    d = ahead - behind
+    return np.rad2deg(np.arctan2(d[:, 0], d[:, 1])) % 360.0
+
+
 def map_match(
     xy: np.ndarray,
     t: np.ndarray,
     speed: np.ndarray,
+    heading: np.ndarray,
     route_s: np.ndarray,
     route_xy: np.ndarray,
     cfg: RouteConfig,
@@ -77,9 +88,14 @@ def map_match(
 
     Each fix takes the nearest route point inside a window that starts at the previous
     match and extends ``match_window_m`` plus twice the distance covered at the reported
-    speed. The first fix searches the first ``match_start_m``.
+    speed, so the position never moves backwards. The first fix searches the first
+    ``match_start_m``. Where a route doubles back on a road it has already used, several
+    route points are equally near. Two rules separate them: while the vehicle moves, the
+    route heading must agree with the GPS heading, and among points within
+    ``match_tolerance_m`` of the nearest the earliest on the route is taken (ties).
     """
     vc = cfg.validation
+    route_hdg = route_heading(route_xy, vc["match_heading_span"])
     n = len(xy)
     idx = np.zeros(n, dtype=int)
     dist = np.zeros(n)
@@ -91,10 +107,33 @@ def map_match(
             reach = vc["match_window_m"] + 2.0 * max(speed[k], 0.0) * (t[k] - t[k - 1])
         hi = int(np.searchsorted(route_s, route_s[prev] + reach, side="right"))
         d = np.hypot(*(route_xy[prev:hi] - xy[k]).T)
-        j = int(np.argmin(d))
+        valid = np.ones(d.size, dtype=bool)
+        if speed[k] >= vc["match_min_speed_mps"]:
+            diff = np.abs((route_hdg[prev:hi] - heading[k] + 180.0) % 360.0 - 180.0)
+            valid = diff <= vc["match_heading_tol_deg"]
+        if not valid.any():
+            valid[:] = True
+        near = np.flatnonzero(valid & (d <= d[valid].min() + vc["match_tolerance_m"]))
+        j = int(near[0])
         prev += j
         idx[k], dist[k] = prev, d[j]
     return route_s[idx], dist
+
+
+def fuse_position(
+    t: np.ndarray, s_match: np.ndarray, speed: np.ndarray, window_s: float
+) -> np.ndarray:
+    """Position from the integrated GPS speed, anchored to the matched position.
+
+    The speed from the Doppler shift is more accurate than the position. Its integral gives
+    a smooth position with a slow drift. The difference to the matched position is averaged
+    over ``window_s`` seconds and added back, which removes the jitter of the matches and
+    the drift. The result never moves backwards.
+    """
+    s_int = np.concatenate([[0.0], np.cumsum(0.5 * (speed[1:] + speed[:-1]) * np.diff(t))])
+    size = max(round(window_s / float(np.median(np.diff(t)))), 1)
+    offset = uniform_filter1d(s_match - s_int, size=size, mode="nearest")
+    return np.maximum.accumulate(s_int + offset)
 
 
 def _bin_mean(position: np.ndarray, values: np.ndarray, edges: np.ndarray) -> np.ndarray:
@@ -132,8 +171,19 @@ def validate_drive(
         to_m.transform(frame["lon"].to_numpy()[first], frame["lat"].to_numpy()[first])
     )
     g_xy = np.column_stack(to_m.transform(gps["lon"].to_numpy(), gps["lat"].to_numpy()))
-    s_gps, dist = map_match(g_xy, gps["t"].to_numpy(), gps["speed"].to_numpy(), r_s, r_xy, cfg)
+    s_gps, dist = map_match(
+        g_xy,
+        gps["t"].to_numpy(),
+        gps["speed"].to_numpy(),
+        gps["heading"].to_numpy(),
+        r_s,
+        r_xy,
+        cfg,
+    )
 
+    s_gps = fuse_position(
+        gps["t"].to_numpy(), s_gps, gps["speed"].to_numpy(), cfg.validation["fuse_window_s"]
+    )
     fs_rec = 1.0 / float(np.median(np.diff(motion["t"])))
     ay_rec = bandpass(motion["ay"].to_numpy(), fs_rec, cfg)
     s_rec = np.interp(motion["t"].to_numpy(), gps["t"].to_numpy(), s_gps)
@@ -218,6 +268,18 @@ def write_validation(val: Validation, out: Path, cfg: RouteConfig) -> tuple[Path
     return md, pdf
 
 
+def _ar1(rng: np.random.Generator, n: int, sc: dict, dt: float) -> np.ndarray:
+    """First-order autoregressive position error in metres (GNSS errors are correlated in time)."""
+    corr = sc["gps_noise_corr_s"]
+    phi = float(np.exp(-dt / corr)) if corr > 0 else 0.0
+    e = rng.normal(0.0, sc["gps_noise_m"] * np.sqrt(1.0 - phi**2), n)
+    out = np.empty(n)
+    out[0] = rng.normal(0.0, sc["gps_noise_m"])
+    for i in range(1, n):
+        out[i] = phi * out[i - 1] + e[i]
+    return out
+
+
 def synthetic_drive(
     route: Route,
     out: str | Path,
@@ -264,6 +326,7 @@ def synthetic_drive(
             "wz": wz + rng.normal(0, 0.005, t.size),
         }
     )
+    motion["t"] = motion["t"].map("{:.3f}".format)  # five significant digits repeat times
     motion.to_csv(
         out / "motion" / f"{participant}__{session}.csv", index=False, float_format="%.5g"
     )
@@ -272,9 +335,13 @@ def synthetic_drive(
     lat0 = float(f["lat"].mean())
     m_lat = 111_320.0
     m_lon = m_lat * np.cos(np.deg2rad(lat0))
-    lat = np.interp(tg, t_plan, f["lat"]) + rng.normal(0, sc["gps_noise_m"], tg.size) / m_lat
-    lon = np.interp(tg, t_plan, f["lon"]) + rng.normal(0, sc["gps_noise_m"], tg.size) / m_lon
-    heading = np.rad2deg(np.arctan2(np.gradient(lon) * m_lon, np.gradient(lat) * m_lat)) % 360.0
+    lat = np.interp(tg, t_plan, f["lat"]) + _ar1(rng, tg.size, sc, 1.0 / sc["fs_gps"]) / m_lat
+    lon = np.interp(tg, t_plan, f["lon"]) + _ar1(rng, tg.size, sc, 1.0 / sc["fs_gps"]) / m_lon
+    # Course over ground as a receiver reports it: from the true motion, not from noisy fixes.
+    dlat = np.interp(tg + 0.5, t_plan, f["lat"]) - np.interp(tg - 0.5, t_plan, f["lat"])
+    dlon = np.interp(tg + 0.5, t_plan, f["lon"]) - np.interp(tg - 0.5, t_plan, f["lon"])
+    heading = np.rad2deg(np.arctan2(dlon * m_lon, dlat * m_lat))
+    heading = (heading + rng.normal(0, sc["heading_noise_deg"], tg.size)) % 360.0
     gps = pd.DataFrame(
         {
             "t": tg,

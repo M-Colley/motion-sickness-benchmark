@@ -85,8 +85,13 @@ plot_decimate = 2              # every n-th sample is drawn in the profile plot
 screen_csv = "routes/screen/route_summary.csv"   # OSRM screen, for the comparison table
 
 [validation]
-match_window_m = 300.0         # forward search window of the map matcher, plus speed * dt * 2
+match_window_m = 50.0          # margin of the forward search window, plus 2 * speed * dt
 match_start_m = 500.0          # window for the first fix
+match_tolerance_m = 0.5        # among points this close to the nearest, the earliest on the route wins
+match_heading_tol_deg = 90.0   # route heading must agree with the GPS heading within this angle
+match_min_speed_mps = 2.0      # below this speed the GPS heading is ignored
+fuse_window_s = 30.0           # averaging window of the offset between matched and integrated position
+match_heading_span = 5         # route points on each side for the route heading
 offroute_m = 30.0              # fixes farther than this from the route count as off route
 compare_step_m = 5.0           # position bins for the comparison of ay
-synthetic = { acc_noise = 0.15, inband_noise = 0.10, gps_noise_m = 3.0, speed_noise = 0.3, fs_motion = 50.0, fs_gps = 1.0, accuracy_m = 5.0 }
+synthetic = { acc_noise = 0.15, inband_noise = 0.10, gps_noise_m = 3.0, gps_noise_corr_s = 0.0, heading_noise_deg = 3.0, speed_noise = 0.3, fs_motion = 50.0, fs_gps = 1.0, accuracy_m = 5.0 }

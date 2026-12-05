@@ -24,6 +24,7 @@ from msbench.routes.dose import trial_amplitudes  # noqa: E402
 from msbench.routes.osm import load_graph, parse_maxspeed, snap_waypoint  # noqa: E402
 from msbench.routes.preview import load_route  # noqa: E402
 from msbench.routes.validate import (  # noqa: E402
+    map_match,
     synthetic_drive,
     validate_drive,
     write_validation,
@@ -196,3 +197,24 @@ def test_stop_mode_none_removes_stops(graph, tmp_path):
     res = build_route(CANDIDATE, RouteConfig.load(f), graph=graph)
     assert res.profile.stops == []
     assert res.summary["duration_min"] < 8.0
+
+
+def test_map_matching_on_a_route_that_doubles_back():
+    # 500 m out and 500 m back on the same road, with a stop on the way out. A stationary fix
+    # is as near to the return leg, 100 m further along the route, as to the outbound leg.
+    x = np.concatenate([np.arange(0.0, 500.0, 1.0), np.arange(500.0, -1.0, -1.0)])
+    route_xy = np.column_stack([x, np.zeros_like(x)])
+    route_s = np.arange(len(x), dtype=float)
+    true_s = np.concatenate(
+        [np.arange(0.0, 450.0, 10.0), np.full(10, 450.0), np.arange(460.0, 1001.0, 10.0)]
+    )
+    speed = np.full(len(true_s), 10.0)
+    speed[45:55] = 0.1
+    heading = np.where(true_s < 500.0, 90.0, 270.0)
+    rng = np.random.default_rng(0)
+    xy = np.column_stack([np.interp(true_s, route_s, x), np.zeros(len(true_s))])
+    xy += rng.normal(0, 2.0, xy.shape)
+    t = np.arange(len(xy), dtype=float)
+    s, _ = map_match(xy, t, speed, heading, route_s, route_xy, CFG)
+    assert np.all(np.diff(s) >= 0)
+    assert np.max(np.abs(s - true_s)) < 12.0
