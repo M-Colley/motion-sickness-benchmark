@@ -1,4 +1,4 @@
-"""Command line interface: ``msbench list``, ``msbench run`` and ``msbench population``."""
+"""Command line interface: ``msbench list``, ``run``, ``population``, ``routes`` and others."""
 
 from __future__ import annotations
 
@@ -98,6 +98,56 @@ def _figures(args: argparse.Namespace) -> None:
         print(path)
 
 
+def _routes_config(args: argparse.Namespace):
+    from .routes import require_extras
+    from .routes.config import RouteConfig
+
+    require_extras()
+    return RouteConfig.load(args.config)
+
+
+def _routes_build(args: argparse.Namespace) -> None:
+    from .routes.build import build_all
+
+    cfg = _routes_config(args)
+    summary = build_all(
+        Path(args.routes),
+        Path(args.out),
+        cfg,
+        offline=args.offline_graph,
+        only=args.only,
+    )
+    print(summary.round(3).to_string(index=False))
+
+
+def _routes_validate(args: argparse.Namespace) -> None:
+    from .routes.preview import load_route
+    from .routes.report import run_info, write_run_info
+    from .routes.validate import find_route_csv, validate_drive, write_validation
+
+    cfg = _routes_config(args)
+    route = load_route(find_route_csv(args.route, Path(args.routes_dir)))
+    val = validate_drive(route, Path(args.drive), args.participant, args.session, cfg)
+    out = Path(args.out) if args.out else Path(args.routes_dir) / "validation"
+    md, pdf = write_validation(val, out, cfg)
+    write_run_info(
+        out / f"{args.route}.run_info.json",
+        run_info(cfg, route=args.route, drive=str(args.drive), r=val.r, rmse=val.rmse),
+    )
+    print(f"{args.route}: r = {val.r:.3f}, RMSE = {val.rmse:.3f} m/s^2, bins = {val.n_bins}")
+    print(md)
+    print(pdf)
+
+
+def _routes_synthetic(args: argparse.Namespace) -> None:
+    from .routes.preview import load_route
+    from .routes.validate import find_route_csv, synthetic_drive
+
+    cfg = _routes_config(args)
+    route = load_route(find_route_csv(args.route, Path(args.routes_dir)))
+    print(synthetic_drive(route, Path(args.out), cfg, seed=args.seed))
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="msbench", description=__doc__)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -140,6 +190,37 @@ def main(argv: list[str] | None = None) -> None:
     figures = sub.add_parser("figures", help="draw figures from the result tables")
     figures.add_argument("--results", default="results")
     figures.set_defaults(func=_figures)
+    routes = sub.add_parser("routes", help="route library: build profiles, validate drives")
+    rsub = routes.add_subparsers(dest="routes_command", required=True)
+
+    def _common(p: argparse.ArgumentParser) -> None:
+        p.add_argument("--config", help="TOML file that overrides keys of routes/config.toml")
+
+    build = rsub.add_parser("build", help="plan the candidate routes on OpenStreetMap data")
+    build.add_argument("--routes", default="routes/candidates", help="folder of route YAML files")
+    build.add_argument("--out", default="results/routes")
+    build.add_argument("--offline-graph", help="GraphML or OSM XML file instead of the download")
+    build.add_argument("--only", nargs="*", help="route ids to build")
+    _common(build)
+    build.set_defaults(func=_routes_build)
+    validate = rsub.add_parser("validate", help="compare a recorded drive with a planned route")
+    validate.add_argument("--route", required=True, help="route id, for example L1")
+    validate.add_argument("--drive", required=True, help="kit session folder with gps/ and motion/")
+    validate.add_argument("--participant")
+    validate.add_argument("--session")
+    validate.add_argument("--routes-dir", default="results/routes", help="output of routes build")
+    validate.add_argument("--out", help="default: <routes-dir>/validation")
+    _common(validate)
+    validate.set_defaults(func=_routes_validate)
+    synthetic = rsub.add_parser(
+        "synthetic", help="write a synthetic drive in the kit folder format"
+    )
+    synthetic.add_argument("--route", required=True)
+    synthetic.add_argument("--out", required=True)
+    synthetic.add_argument("--routes-dir", default="results/routes")
+    synthetic.add_argument("--seed", type=int, default=0)
+    _common(synthetic)
+    synthetic.set_defaults(func=_routes_synthetic)
     args = parser.parse_args(argv)
     args.func(args)
 
