@@ -1,0 +1,82 @@
+# Planning values of the CALM-RIDE road studies (plan of 5 December 2026, Section 4.1).
+# Every msbench design command reads its numbers from this file. Values marked
+# "assumption" are our picks and are documented in the README.
+
+[wp43]
+n = 72
+arms = ["always_on", "reactive", "forecast_driven"]
+n_sequences = 6                          # Williams design for three arms
+sd_paired_misc = 1.0                     # SD of the paired journey-mean MISC difference (sled data)
+sd_paired_misc_range = [0.84, 1.29]
+margin = 0.4                             # non-inferiority margin in MISC points
+margin_range = [0.2, 0.4]
+comfort_cost = 0.07                      # controller minus always-on, cross-model simulation (PR #8)
+comfort_cost_range = [0.05, 0.20]
+dz_reading = 0.5                         # standardised paired effect on comprehension-weighted reading speed
+alpha_one_sided = 0.025                  # per co-primary outcome
+power_target = 0.80
+rho_outcomes = [0.0, 0.3]                # correlation of the two paired differences
+period_effects_misc = [0.0, -0.1, -0.2]  # assumption: habituation over the three periods
+sd_person_misc = 1.0                     # assumption: between-person SD of journey-mean MISC
+reactive_minus_always_on = 0.3           # assumption: only enters the simulated datasets
+
+[wp23]
+n = 40
+replicates_per_cue = 3
+replicates_alternative = 4
+n_alternative = 60
+sd_day_log_rate = 0.44                   # sled data, 7.5-min sessions
+sd_day_alternative = 0.3
+sd_person_by_cue_range = [0.0, 0.4]
+sd_person_by_cue_design = 0.4            # SD at which the pass power is reported
+sd_person_by_cue_sled_p95 = 0.11
+pop_diff_log_rate_range = [0.0, 0.12]
+smallest_worthwhile = 0.105              # log ratio of a 10 % lower build-up rate
+false_pass_max = 0.05
+missing_rate = 0.05                      # assumption
+interim_n = 20
+nof1_replicates = 2                      # replicates per cue before the personal choice (D3.3)
+nominal_log_rate = 0.0                   # assumption: log build-up rate under the control journey
+cue_effect_log_rate = -0.117             # cue A against control: 11 % lower rate (sled data)
+period_slope_log_rate = -0.03            # assumption: habituation per journey
+sd_between_person_override = -1.0        # negative: take p * SD(log k1) of the individual Oman fits
+
+[h1]
+onset_misc = 4
+warning_min = 2
+max_false_alarms_per_30min = 1
+p_onset = 0.5
+p_onset_alternative = 0.7
+icc = [0.1, 0.3, 0.5]
+heldout_journeys = 40                    # WP2.3 control journeys
+journey_min = 30
+false_alarm_rates = [0.5, 1.0]           # per 30-min journey, for the Poisson intervals
+
+[wp13]
+n = 32
+journeys = 2
+
+[load]
+session_h = 2.5
+sessions_per_day = 2
+over_recruitment = 0.20
+pilots = 5                               # WP1.3 at UCL, WP2.3 and WP4.3 at both sites
+track_days_per_pilot = 2
+track_days_g2 = 5
+track_days_reserve = 10
+weeks_per_quarter = [13, 11]
+# assumption, TODO(PI): length of each study window in quarters (Gantt chart of the proposal)
+window_quarters = { wp13 = 1, wp23 = 2, wp43 = 2 }
+sites = { wp13 = 1, wp23 = 2, wp43 = 2 }
+
+[controller]
+s_crit_misc = 6
+epsilon = 0.05
+preview_s = 40
+
+[measures]
+rating_interval_s = 60
+comprehension_threshold = 0.70
+
+[safety]
+stop_misc = 7

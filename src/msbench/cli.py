@@ -1,4 +1,7 @@
-"""Command line interface: ``msbench list``, ``msbench run`` and ``msbench population``."""
+"""Command line interface of msbench.
+
+Subcommands: ``list``, ``run``, ``population``, ``report``, ``figures`` and ``design``.
+"""
 
 from __future__ import annotations
 
@@ -140,6 +143,9 @@ def main(argv: list[str] | None = None) -> None:
     figures = sub.add_parser("figures", help="draw figures from the result tables")
     figures.add_argument("--results", default="results")
     figures.set_defaults(func=_figures)
+    from .design.cli import add_parser as add_design_parser
+
+    add_design_parser(sub)
     args = parser.parse_args(argv)
     args.func(args)
 
