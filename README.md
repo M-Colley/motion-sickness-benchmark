@@ -171,6 +171,14 @@ What would make it usable: a context input (state estimate and upcoming provocat
 
 The learner assumes population time constants and a linear cue response, while the passengers have their own. Its rating model and its 400 parameter samples are simple. A better estimator will do better, and the numbers above are a baseline for it.
 
+### Vision figure
+
+![Vision figure](results/figures/vision_journey.png)
+
+We simulated one passenger over 24 trials of 2 min. The controller switches the cue on when the forecast probability of MISC above 6 exceeds 0.05. Against an always-on cue, it saves 58 % of the cue at a mean MISC 0.58 higher. These numbers come from one passenger and are not the proposal's 29 to 83 % result.
+
+`msbench figures vision` redraws it in under 10 s. The plotted data are in [vision_journey.csv](results/figures/vision_journey.csv), the settings in [run_info.json](results/figures/run_info.json). The controller is `risk_bounded` in `closedloop/policies.py`. It is not part of the default policy set.
+
 ## Design analysis
 
 `msbench design` computes the sample sizes, power, gate thresholds and road load of the CALM-RIDE road studies (WP1.3, WP2.3, WP4.3). Every planning value is in [`src/msbench/design/planning.toml`](src/msbench/design/planning.toml), and no command hard-codes one. Every computation exists a second time in R ([`design-r/`](design-r/)), and `msbench design crosscheck` compares the two on the same files.
