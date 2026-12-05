@@ -11,7 +11,7 @@ The section below is the draft of the release notes.
 - R replication of every design computation and pre-registered analysis (`design-r/`, with an `renv` lockfile) and `msbench design crosscheck`, which compares the two implementations on the same files.
 - Optional dependency group `design` (statsmodels, matplotlib).
 - CI job that runs the design analysis in quick mode and the R crosscheck.
-- `msbench.figstyle`: print style for figures (vector PDF, embedded fonts, Okabe–Ito colours, text of at least 9 pt).
+- `msbench.figstyle`: print style for figures (vector PDF, embedded fonts, Okabeâ€“Ito colours, text of at least 9 pt).
 
 ### Known differences from the proposal
 - The G1 powers of the proposal (0.70, 0.37, 0.85) do not reproduce under the default decision rules of the build plan. `results/design/reproduction.csv` gives the values and the README gives the cause.
