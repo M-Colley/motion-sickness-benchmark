@@ -41,7 +41,7 @@ def build_route(candidate: dict, cfg: RouteConfig, graph=None, offline=None) -> 
     frame["misc_leaky"], frame["misc_conflict"] = predict_misc(prof.motion, cfg)
     to_ll = pyproj.Transformer.from_crs(cfg.osm["crs"], "EPSG:4326", always_xy=True)
     frame["lon"], frame["lat"] = to_ll.transform(frame["x"].to_numpy(), frame["y"].to_numpy())
-    row = report.summary_row(candidate, frame, len(prof.stops), prof.n_reversals, cfg)
+    row = report.summary_row(candidate, frame, len(prof.stops), prof.n_reversals, cfg, path)
     return RouteResult(candidate, frame, prof, row)
 
 

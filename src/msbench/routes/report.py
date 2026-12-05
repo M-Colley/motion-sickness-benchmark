@@ -63,7 +63,25 @@ PACKAGES = (
 )
 
 
-def summary_row(candidate: dict, frame: pd.DataFrame, n_stops: int, n_rev: int, cfg: RouteConfig):
+def road_stats(path, top: int = 5) -> dict:
+    """Length by road name and type, to check a route against its intended roads."""
+    length = np.diff(path.edge_s)
+    by_name: dict[str, float] = {}
+    for name, m in zip(path.edge_name, length, strict=True):
+        by_name[name] = by_name.get(name, 0.0) + m
+    named = sorted(((n, m) for n, m in by_name.items() if n), key=lambda x: -x[1])
+    hw = np.array(path.edge_highway)
+    return {
+        "km_motorway": float(length[np.isin(hw, ["motorway", "motorway_link"])].sum() / 1000.0),
+        "km_residential": float(length[hw == "residential"].sum() / 1000.0),
+        "km_unnamed": float(by_name.get("", 0.0) / 1000.0),
+        "main_roads": "; ".join(n for n, _ in named[:top]),
+    }
+
+
+def summary_row(
+    candidate: dict, frame: pd.DataFrame, n_stops: int, n_rev: int, cfg: RouteConfig, path=None
+):
     """One row of ``summary.csv``."""
     p = cfg.provocation
     fs = 1.0 / float(np.median(np.diff(frame["t_s"])))
@@ -93,6 +111,8 @@ def summary_row(candidate: dict, frame: pd.DataFrame, n_stops: int, n_rev: int, 
         misc_leaky_end=float(frame["misc_leaky"].iloc[-1]),
         misc_conflict_end=float(frame["misc_conflict"].iloc[-1]),
     )
+    if path is not None:
+        row.update(road_stats(path))
     return row
 
 
@@ -297,7 +317,7 @@ def run_info(cfg: RouteConfig, **extra) -> dict:
             packages[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
             packages[name] = None
-    status = _git("status", "--porcelain")
+    status = _git("status", "--porcelain", "--untracked-files=no")
     return {
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
         "git_commit": _git("rev-parse", "HEAD"),

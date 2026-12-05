@@ -1,9 +1,10 @@
 """Road network and route geometry from OpenStreetMap (osmnx, pyproj, shapely).
 
 The network comes from the Overpass API through ``osmnx`` (cached in ``cache_folder``), or
-from a local file (OSM XML or GraphML) for offline use. The graph is simplified so that
-nodes tagged with a ``highway`` value (traffic signals, stop signs) and changes of
-``highway`` or ``maxspeed`` stay as nodes. It is projected to a metric CRS (EPSG:27700).
+from a local file (OSM XML or GraphML) for offline use. The graph is not simplified, so
+every OSM node stays a node. Waypoints snap to a node within a few metres, and nodes tagged
+``traffic_signals``, ``stop`` or ``give_way`` are available as stops. The graph is
+projected to a metric CRS (EPSG:27700).
 Routes run through the waypoints in order with ``osmnx.routing.shortest_path`` on edge
 length. This module needs the ``routes`` extra.
 """
@@ -68,12 +69,6 @@ def configure(cfg: RouteConfig) -> None:
     ox.settings.log_console = False
 
 
-def _simplify(graph):
-    return ox.simplification.simplify_graph(
-        graph, node_attrs_include=["highway"], edge_attrs_differ=["highway", "maxspeed"]
-    )
-
-
 def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | None = None):
     """Drivable network around the waypoints, projected to the metric CRS.
 
@@ -87,7 +82,7 @@ def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | No
         if offline.suffix.lower() == ".graphml":
             graph = ox.load_graphml(offline)
         else:
-            graph = _simplify(ox.graph_from_xml(offline, simplify=False))
+            graph = ox.graph_from_xml(offline, simplify=False)
     else:
         to_m = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True)
         to_ll = pyproj.Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
@@ -97,7 +92,6 @@ def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | No
         lons, lats = to_ll.transform([x0, x1, x0, x1], [y0, y0, y1, y1])
         bbox = (min(lons), min(lats), max(lons), max(lats))
         graph = ox.graph_from_bbox(bbox, network_type=cfg.osm["network_type"], simplify=False)
-        graph = _simplify(graph)
     graph = ox.truncate.largest_component(graph, strongly=True)
     return ox.projection.project_graph(graph, to_crs=crs)
 
@@ -178,11 +172,12 @@ def route_nodes(graph, waypoints: list[dict], cfg: RouteConfig) -> list[int]:
 def path_from_nodes(graph, nodes: list[int]) -> PathData:
     """Join the edge geometries of a node sequence into one polyline with attributes."""
     coords: list[np.ndarray] = []
-    highway, maxspeed = [], []
+    highway, maxspeed, names = [], [], []
     for k, (u, v) in enumerate(itertools.pairwise(nodes)):
         xy, data = _edge_coords(graph, u, v)
         coords.append(xy if k == 0 else xy[1:])  # the first vertex is the previous end
         highway.append(_first(data.get("highway")) or "")
+        names.append(_first(data.get("name")) or "")
         maxspeed.append(parse_maxspeed(data.get("maxspeed")))
     xy = np.vstack(coords)
     cum = np.concatenate([[0.0], np.cumsum(np.hypot(*np.diff(xy, axis=0).T))])
@@ -192,6 +187,7 @@ def path_from_nodes(graph, nodes: list[int]) -> PathData:
         xy=xy,
         edge_s=edge_s,
         edge_highway=highway,
+        edge_name=names,
         edge_maxspeed_mps=np.asarray(maxspeed, dtype=float),
         node_s=cum[node_idx],
         node_tag=[_first(graph.nodes[n].get("highway")) for n in nodes],

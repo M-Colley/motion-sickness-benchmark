@@ -46,6 +46,7 @@ exempt_types = ["motorway", "motorway_link", "trunk", "trunk_link"]
 
 [stops]
 mode = "deterministic"         # "deterministic": every tagged node is a stop. "random": Bernoulli.
+                               # "none": no stops and no give-way slowing (sensitivity check)
 seed = 0                       # seed for mode = "random"
 stop_tags = ["stop", "traffic_signals"]
 yield_tags = ["give_way"]

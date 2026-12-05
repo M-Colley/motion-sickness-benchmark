@@ -125,8 +125,8 @@ def test_predicted_misc_is_finite_and_grows(result):
 
 
 def test_bearing_picks_the_carriageway(graph):
-    east = snap_waypoint(graph, _wp("e", 3300, bearing="90,30"), CFG)
-    west = snap_waypoint(graph, _wp("w", 3300, bearing="270,30"), CFG)
+    east = snap_waypoint(graph, _wp("e", 3350, bearing="90,30"), CFG)
+    west = snap_waypoint(graph, _wp("w", 3350, bearing="270,30"), CFG)
     assert graph.nodes[east]["x"] > graph.nodes[west]["x"]
 
 
@@ -181,3 +181,18 @@ def test_synthetic_drive_validates(tmp_path, result):
     argv = ["routes", "validate", "--route", "T1", "--drive", str(drive)]
     main([*argv, "--routes-dir", str(tmp_path / "routes")])
     assert (tmp_path / "routes" / "validation" / "T1.md").exists()
+
+
+def test_road_statistics_in_summary(result):
+    s = result.summary
+    assert "Slalom Lane" in s["main_roads"]
+    assert s["km_residential"] == pytest.approx(1.5, rel=0.01)
+    assert s["km_motorway"] == 0.0
+
+
+def test_stop_mode_none_removes_stops(graph, tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text('[stops]\nmode = "none"\n')
+    res = build_route(CANDIDATE, RouteConfig.load(f), graph=graph)
+    assert res.profile.stops == []
+    assert res.summary["duration_min"] < 8.0

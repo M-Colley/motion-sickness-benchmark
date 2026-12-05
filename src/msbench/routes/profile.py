@@ -45,6 +45,7 @@ class PathData:
     xy: np.ndarray
     edge_s: np.ndarray  # arc length at the start of each edge, plus the total length
     edge_highway: list[str]
+    edge_name: list[str]
     edge_maxspeed_mps: np.ndarray  # NaN where the edge has no usable maxspeed tag
     node_s: np.ndarray  # arc length of each route node
     node_tag: list[str | None]  # OSM highway tag of each route node
@@ -127,6 +128,8 @@ def limit_speed(v_cap: np.ndarray, ds: float, a_acc: float, a_brake: float) -> n
 def find_stops(path: PathData, cfg: RouteConfig, length: float) -> tuple[list, list]:
     """Stops ``(s_m, dwell_s)`` and give-way positions ``s_m`` along the path."""
     sc = cfg.stops
+    if sc["mode"] == "none":
+        return [], []
     rng = np.random.default_rng(sc["seed"])
     stops, yields = [], []
     for s, tag in zip(path.node_s, path.node_tag, strict=True):
