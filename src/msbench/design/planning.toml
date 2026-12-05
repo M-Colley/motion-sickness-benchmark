@@ -51,6 +51,8 @@ icc = [0.1, 0.3, 0.5]
 heldout_journeys = 40                    # WP2.3 control journeys
 journey_min = 30
 false_alarm_rates = [0.5, 1.0]           # per 30-min journey, for the Poisson intervals
+alpha_one_sided = 0.05                   # TODO(PI): level of each comparison with a baseline
+alarm_window_min = 10.0                  # TODO(PI): earliest alarm before onset that counts as a warning
 
 [wp13]
 n = 32

@@ -42,7 +42,6 @@ This equals the statsmodels `vc_formula` `{"pc": "0 + is_a + is_b"}` with one sh
 All REML fits use the `bobyqa` optimiser with `maxfun = 1e5`.
 The Kaplan-Meier median is the first event time with S(t) below 0.5, as in `SurvfuncRight.quantile`.
 Thresholds are rounded as `round(x * 100) / 100`, which is the numpy rounding.
-`H1_ALPHA` and `ALARM_WINDOW_MIN` are not part of `planning.json` and are set in the script as in `analysis/wp13.py`.
 
 ## Packages
 

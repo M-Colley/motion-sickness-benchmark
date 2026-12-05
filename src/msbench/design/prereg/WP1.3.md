@@ -71,7 +71,7 @@ Route (WP1.3, two routes).
   - `current_rating`: baseline (a), the current rating.
 - The model forecasts update a personal gain from the ratings of the running journey (least squares with a pseudo-observation of gain 1 of weight 4) and predict the rating 2 min ahead, anchored on the current rating.
 - Alarm: the score crosses the method's threshold upwards.
-- Warned onset: an alarm between `ALARM_WINDOW_MIN` and 2 min before the onset. `TODO(PI)`: set `ALARM_WINDOW_MIN` (default 10 min).
+- Warned onset: an alarm between `alarm_window_min` and 2 min before the onset. `TODO(PI)`: set `alarm_window_min` in `planning.toml` (default 10 min).
 - False alarm: every other alarm before the onset, or any alarm in a journey without onset. The rate is per 30 min of monitored time (until onset or journey end).
 
 ## 5. Analysis plan
@@ -89,7 +89,7 @@ Implemented in `msbench.design.analysis.wp13`, replicated in `design-r/`.
 None.
 
 ### Inference criteria
-H1 is supported if both McNemar tests reject at one-sided p < `H1_ALPHA` and the conflict forecast keeps at most one false alarm per 30 min on the test journeys. `TODO(PI)`: set `H1_ALPHA` (default 0.05) and state whether the two comparisons need a correction.
+H1 is supported if both McNemar tests reject at one-sided p < `alpha_one_sided` and the conflict forecast keeps at most one false alarm per 30 min on the test journeys. `TODO(PI)`: set `alpha_one_sided` in `planning.toml` (default 0.05) and state whether the two comparisons need a correction.
 
 Q9 keeps the conflict model if its mean absolute error is lower than that of the leaky dose. `TODO(PI)`: state whether "lower" needs a test or a minimum difference.
 

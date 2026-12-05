@@ -140,6 +140,8 @@ class H1(_Section):
     heldout_journeys: int
     journey_min: float
     false_alarm_rates: tuple[float, ...]
+    alpha_one_sided: float
+    alarm_window_min: float
 
     def __post_init__(self) -> None:
         _check_range("h1.p_onset", self.p_onset, 0.0, 1.0)

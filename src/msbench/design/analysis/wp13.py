@@ -13,7 +13,7 @@ The model forecasts update a personal gain from the ratings of the running
 journey and predict the rating ``warning_min`` ahead, anchored on the current
 rating (``msbench.protocols``). An alarm is raised when the score crosses a
 threshold upwards. A journey with an onset (first MISC of ``onset_misc`` or
-more) counts as warned if an alarm falls between ``alarm_window_min`` and
+more) counts as warned if an alarm falls between ``h1.alarm_window_min`` and
 ``warning_min`` before the onset. Every other alarm before the onset is a
 false alarm. Each method's threshold is chosen on the training journeys as
 the one with the highest share of warned onsets at no more than
@@ -21,7 +21,7 @@ the one with the highest share of warned onsets at no more than
 
 H1 holds if, on the test journeys, the conflict forecast warns of more onsets
 than both baselines (exact one-sided McNemar test on the onset journeys, level
-``H1_ALPHA``) and keeps the false-alarm limit. Decision point Q9 keeps the
+``h1.alpha_one_sided``) and keeps the false-alarm limit. Decision point Q9 keeps the
 conflict model only if its 2-min forecast error is lower than that of the
 leaky dose with a personal gain.
 """
@@ -43,8 +43,6 @@ from ...population import individual_oman_entrant
 from ...protocols import _forecast_session
 from ..planning import Planning
 
-H1_ALPHA = 0.05  # TODO(PI): level of the one-sided comparisons with the baselines
-ALARM_WINDOW_MIN = 10.0  # TODO(PI): earliest alarm that still counts as a warning
 GAIN_PRIOR_WEIGHT = 4.0
 METHODS = ("conflict", "leaky_dose", "elapsed_time", "current_rating")
 
@@ -120,7 +118,7 @@ def onsets(sessions, plan: Planning) -> pd.DataFrame:
 def evaluate(scores: pd.DataFrame, onset: pd.DataFrame, theta: float, plan: Planning) -> dict:
     """Warned onsets and false alarms of one method at threshold ``theta``."""
     warn_s = plan.h1.warning_min * 60.0
-    window_s = ALARM_WINDOW_MIN * 60.0
+    window_s = plan.h1.alarm_window_min * 60.0
     hits, false_alarms, minutes, per_journey = 0, 0, 0.0, []
     merged = scores.merge(onset, on=["participant", "session"])
     for (pid, sid), g in merged.groupby(["participant", "session"], sort=True):
@@ -200,7 +198,10 @@ def analyse(train_folder: Path, test_folder: Path, plan: Planning, n_spread: int
     for b in ("current_rating", "elapsed_time"):
         out[f"p_conflict_vs_{b}"] = mcnemar_one_sided(warned["conflict"], warned[b])
     out["h1"] = bool(
-        all(out[f"p_conflict_vs_{b}"] < H1_ALPHA for b in ("current_rating", "elapsed_time"))
+        all(
+            out[f"p_conflict_vs_{b}"] < plan.h1.alpha_one_sided
+            for b in ("current_rating", "elapsed_time")
+        )
         and out["conflict_fa_per_30min"] <= plan.h1.max_false_alarms_per_30min
     )
     test_scores = scores[scores.split == "test"]

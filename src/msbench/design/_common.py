@@ -86,7 +86,13 @@ def write_csv(frame: pd.DataFrame, path: Path, digits: int = 6) -> Path:
 # or without ``converged`` set. The R replication (lme4) found this for the
 # WP2.3 and WP4.3 variance components: L-BFGS reported convergence at a lower
 # REML log-likelihood, while Powell and Nelder-Mead reached the lme4 optimum.
-REML_METHODS = ("lbfgs", "powell", "nm")
+# Where the likelihood is flat, the default tolerances stop up to 2e-4 (relative)
+# away from the optimum, so Powell and Nelder-Mead run with tight tolerances.
+REML_METHODS = (
+    ("lbfgs", {}),
+    ("powell", {"xtol": 1e-10, "ftol": 1e-12}),
+    ("nm", {"xatol": 1e-10, "fatol": 1e-12, "maxiter": 20000}),
+)
 
 
 def fit_reml(model):
@@ -95,11 +101,11 @@ def fit_reml(model):
     Converged fits are preferred. If none converges, warn and use all fits.
     """
     fits = []
-    for method in REML_METHODS:
+    for method, options in REML_METHODS:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             try:
-                fits.append(model.fit(reml=True, method=[method]))
+                fits.append(model.fit(reml=True, method=[method], **options))
             except (ArithmeticError, ValueError):
                 continue
     if not fits:

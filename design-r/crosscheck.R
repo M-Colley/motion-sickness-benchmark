@@ -435,13 +435,11 @@ wp23_all <- function(plan, out) {
 
 # ---------------------------------------------------------------- WP1.3 / H1
 
-H1_ALPHA <- 0.05          # wp13.H1_ALPHA, not in planning.toml
-ALARM_WINDOW_MIN <- 10    # wp13.ALARM_WINDOW_MIN
 
 # wp13.evaluate for one method and split. `sc` holds that method's scores, `onset` that split's onsets.
 evaluate <- function(sc, onset, theta, plan) {
   warn_s <- plan$h1$warning_min * 60
-  window_s <- ALARM_WINDOW_MIN * 60
+  window_s <- plan$h1$alarm_window_min * 60
   merged <- merge(sc, onset[, c("participant", "session", "onset_t", "end_t")],
                   by = c("participant", "session"))
   merged <- merged[order(merged$participant, merged$session, merged$t), ]
@@ -511,7 +509,8 @@ wp13_all <- function(plan) {
   for (b in c("current_rating", "elapsed_time")) {
     out[[paste0("p_conflict_vs_", b)]] <- mcnemar_one_sided(warned$conflict, warned[[b]])
   }
-  out$h1 <- all(out$p_conflict_vs_current_rating < H1_ALPHA, out$p_conflict_vs_elapsed_time < H1_ALPHA) &&
+  out$h1 <- all(out$p_conflict_vs_current_rating < plan$h1$alpha_one_sided,
+                 out$p_conflict_vs_elapsed_time < plan$h1$alpha_one_sided) &&
     out$conflict_fa_per_30min <= plan$h1$max_false_alarms_per_30min
   test <- scores[scores$split == "test", ]
   for (m in c("conflict", "leaky_dose")) {

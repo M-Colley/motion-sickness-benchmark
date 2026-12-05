@@ -219,7 +219,7 @@ Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (ro
 - WP2.3: cue effect −0.117 in log rate (the 11 % reduction of the sled data) and a habituation trend of −0.03 per journey. Neither changes the G1 decision, which uses within-person contrasts.
 - G1 decision rules: the defaults of the build plan (B1.3), because the code of the proposal's G1 simulation is not available.
 - Load: the length of each study window in quarters is a placeholder (`TODO(PI)` in `planning.toml`). It changes only the peak load per week.
-- H1: one-sided level 0.05 for the comparisons with the baselines and an earliest valid alarm 10 min before onset (`TODO(PI)` in `analysis/wp13.py`).
+- H1: one-sided level 0.05 for the comparisons with the baselines and an earliest valid alarm 10 min before onset (`TODO(PI)` in `planning.toml`).
 
 ### Pre-registration drafts
 
