@@ -26,6 +26,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from ._common import fit_reml
 from .planning import Planning
 
 ARMS = ("always_on", "reactive", "forecast_driven")
@@ -292,11 +293,12 @@ def mixedlm_check(sim: dict[str, np.ndarray], n_check: int, margin: float) -> pd
         frame["arm"] = pd.Categorical(frame["arm"], categories=ARMS)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            fit = smf.mixedlm(
+            model = smf.mixedlm(
                 "misc ~ C(arm) + C(period) + C(sequence) + C(site)",
                 frame,
                 groups=frame["participant"],
-            ).fit(reml=True)
+            )
+        fit = fit_reml(model)
         name = "C(arm)[T.forecast_driven]"
         rows.append(
             {

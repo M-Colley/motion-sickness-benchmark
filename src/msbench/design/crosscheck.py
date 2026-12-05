@@ -101,7 +101,8 @@ def compare(out: Path) -> pd.DataFrame:
             b = pd.to_numeric(merged[f"{c}_r"], errors="coerce").to_numpy(float)
             ok = _agree(a, b, kind)
             worst = np.nanmax(np.abs(a - b)) if np.isfinite(a - b).any() else np.nan
-            bad = merged.loc[~ok, list(keys)].astype(str).agg("/".join, axis=1).head(5).tolist()
+            failing = merged.loc[~ok, list(keys)].astype(str)
+            bad = failing.apply("/".join, axis=1).head(5).tolist() if len(failing) else []
             rows.append(
                 {
                     "table": name,

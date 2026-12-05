@@ -29,6 +29,7 @@ from ...datasets.folder import FolderDataset
 from ...fitting import fit_gain
 from ...population import individual_oman_entrant
 from .. import g1
+from .._common import fit_reml
 from ..planning import Planning
 from ..simulate import population_model
 
@@ -90,13 +91,14 @@ def reml(table: pd.DataFrame) -> dict[str, float]:
     frame["is_b"] = (frame["condition"] == "visual").astype(float)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        fit = smf.mixedlm(
+        model = smf.mixedlm(
             "log_rate ~ C(condition) + C(period) + C(site)",
             frame,
             groups=frame["participant"],
             re_formula="1",
             vc_formula={"pc": "0 + is_a + is_b"},
-        ).fit(reml=True, method=["lbfgs", "bfgs"])
+        )
+    fit = fit_reml(model)
     return {
         "reml_var_pc": float(fit.vcomp[0]),
         "reml_var_person": float(fit.cov_re.iloc[0, 0]),

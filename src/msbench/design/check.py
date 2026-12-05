@@ -92,7 +92,7 @@ def check_wp43(plan: Planning, data: Path, out: Path, seed: int, quick: bool) ->
             f"{res['misc_diff_mean']:.4f} vs {res['lmm_misc_est']:.4f}",
         ),
     ]
-    write_csv(table, out / "crosscheck/data/wp43_journeys.csv")
+    write_csv(table, out / "crosscheck/data/wp43_journeys.csv", digits=12)
     _write_py(out, "wp43", res)
     return _write_md(out / "prereg_check/wp43.md", "wp43", res, checks)
 
@@ -121,9 +121,11 @@ def check_wp23(
             f"{np.sqrt(res['mom_var_day']):.3f}",
         ),
     ]
-    write_csv(table, out / "crosscheck/data/wp23_journeys.csv")
-    write_csv(pd.DataFrame(base["z"]), out / "crosscheck/data/wp23_bootstrap_z.csv")
-    write_csv(pd.DataFrame({"u": base["u"]}), out / "crosscheck/data/wp23_bootstrap_u.csv")
+    write_csv(table, out / "crosscheck/data/wp23_journeys.csv", digits=12)
+    write_csv(pd.DataFrame(base["z"]), out / "crosscheck/data/wp23_bootstrap_z.csv", digits=12)
+    write_csv(
+        pd.DataFrame({"u": base["u"]}), out / "crosscheck/data/wp23_bootstrap_u.csv", digits=12
+    )
     _write_py(out, "wp23", res)
     return _write_md(out / "prereg_check/wp23.md", "wp23", res, checks)
 
@@ -147,8 +149,8 @@ def check_wp13(plan: Planning, data: Path, out: Path, seed: int, quick: bool) ->
         ("onsets in the test set", res["test_onsets"] > 0, f"{res['test_onsets']}"),
         ("false-alarm rates within twice the limit on test data", fa_ok, ""),
     ]
-    write_csv(scores, out / "crosscheck/data/wp13_scores.csv")
-    write_csv(onsets, out / "crosscheck/data/wp13_onsets.csv")
+    write_csv(scores, out / "crosscheck/data/wp13_scores.csv", digits=12)
+    write_csv(onsets, out / "crosscheck/data/wp13_onsets.csv", digits=12)
     _write_py(out, "wp13", res)
     return _write_md(out / "prereg_check/wp13.md", "wp13", res, checks)
 

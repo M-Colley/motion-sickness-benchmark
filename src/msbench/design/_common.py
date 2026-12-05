@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import platform
 import subprocess
+import warnings
 from importlib import metadata
 from pathlib import Path
 from typing import Any
@@ -74,7 +75,36 @@ def write_run_info(out: Path, entries: dict[str, Any]) -> Path:
     return path
 
 
-def write_csv(frame: pd.DataFrame, path: Path) -> Path:
+def write_csv(frame: pd.DataFrame, path: Path, digits: int = 6) -> Path:
+    """Write a table. Exchange files for the R replication use ``digits=12``."""
     path.parent.mkdir(parents=True, exist_ok=True)
-    frame.to_csv(path, index=False, float_format="%.6g", lineterminator="\n")
+    frame.to_csv(path, index=False, float_format=f"%.{digits}g", lineterminator="\n")
     return path
+
+
+# statsmodels MixedLM can stop short of the REML optimum on small data, with
+# or without ``converged`` set. The R replication (lme4) found this for the
+# WP2.3 and WP4.3 variance components: L-BFGS reported convergence at a lower
+# REML log-likelihood, while Powell and Nelder-Mead reached the lme4 optimum.
+REML_METHODS = ("lbfgs", "powell", "nm")
+
+
+def fit_reml(model):
+    """REML fit of a statsmodels ``MixedLM`` with the highest log-likelihood over optimisers.
+
+    Converged fits are preferred. If none converges, warn and use all fits.
+    """
+    fits = []
+    for method in REML_METHODS:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            try:
+                fits.append(model.fit(reml=True, method=[method]))
+            except (ArithmeticError, ValueError):
+                continue
+    if not fits:
+        raise RuntimeError("MixedLM REML failed with every optimiser")
+    converged = [f for f in fits if f.converged]
+    if not converged:
+        warnings.warn("MixedLM REML did not converge", RuntimeWarning, stacklevel=2)
+    return max(converged or fits, key=lambda f: f.llf)

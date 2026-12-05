@@ -1,0 +1,50 @@
+# R replication of the design analysis
+
+`crosscheck.R` recomputes the quantities of `msbench design` in R from the data that Python exports.
+The two implementations exchange data, never seeds.
+The script reads only `<out>/crosscheck/data/*` and `<out>/g1_thresholds.csv`.
+It never reads the Python results.
+
+## Run
+
+1. Create the exchange data and the Python results with `msbench design all --out <out>` (add `--quick` for a short run).
+2. Install the R packages with `Rscript -e 'renv::restore(lockfile = "renv.lock", library = .libPaths()[1])'` in this folder.
+3. Run `msbench design crosscheck --out <out>`, or call `Rscript crosscheck.R <absolute path of out>` from this folder.
+
+`msbench design crosscheck` runs the script and compares its tables with the Python tables.
+The report is `<out>/crosscheck/crosscheck.md`.
+R writes one file per table to `<out>/crosscheck/r/`, with the file names, key columns and value columns of `TABLES` in `src/msbench/design/crosscheck.py`.
+
+## What is checked
+
+| table | quantity | R implementation |
+|---|---|---|
+| `h3_grid`, `h3_n_required` | power of the paired non-inferiority and superiority tests, required n | `pt(..., ncp)` and the normal approximation |
+| `h1_precision`, `h1_false_alarms` | interval half-widths and Poisson limits | normal and Wilson formulas, design effect, `qchisq` |
+| `load` | road load of the three studies | arithmetic on `planning.json` |
+| `h3_reps_stats`, `h3_reps_power` | paired t statistics and rejection shares on shared replicates | `t.test`-equivalent formulas |
+| `g1_reps` | method-of-moments and REML variance components | own implementation of `g1.moments`, `lme4::lmer` |
+| `wp43` | paired tests, mixed models, Cox model, Kaplan-Meier medians | `t.test`, `lme4`, `survival::coxph` and `survfit` |
+| `wp23` | moments, bootstrap upper bound, G1 decision, REML | own implementation of `g1.benefit_upper_bound`, `lme4` |
+| `wp13` | threshold choice, warned onsets, false alarms, McNemar test, forecast error | own implementation of `wp13.evaluate` |
+
+Quantities that need the simulation truth (`r_log_rate_truth`) are not replicated.
+
+## Tolerances
+
+Analytic values must agree within 5e-4 absolute.
+All other values must agree within 1e-4 relative, with an absolute floor of 1e-6.
+
+## Choices that matter
+
+The person-by-cue variance is fitted as `(1 | participant) + (0 + is_cue | pc_group)` with `pc_group = interaction(participant, condition)`.
+This equals the statsmodels `vc_formula` `{"pc": "0 + is_a + is_b"}` with one shared variance.
+All REML fits use the `bobyqa` optimiser with `maxfun = 1e5`.
+The Kaplan-Meier median is the first event time with S(t) below 0.5, as in `SurvfuncRight.quantile`.
+Thresholds are rounded as `round(x * 100) / 100`, which is the numpy rounding.
+`H1_ALPHA` and `ALARM_WINDOW_MIN` are not part of `planning.json` and are set in the script as in `analysis/wp13.py`.
+
+## Packages
+
+`DESCRIPTION` lists the direct dependencies and `renv.lock` records the versions used.
+The project is not activated with renv, so the script runs with any library that holds these packages.

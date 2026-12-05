@@ -46,6 +46,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from ._common import fit_reml
 from .planning import Planning
 
 CONTROL, CUE_A, CUE_B = 0, 1, 2
@@ -437,7 +438,7 @@ def reml_check(
                 re_formula="1",
                 vc_formula={"pc": "0 + is_a + is_b"},
             )
-            fit = model.fit(reml=True, method=["lbfgs", "bfgs"])
+        fit = fit_reml(model)
         rows.append(
             {
                 "rep": r,

@@ -27,6 +27,7 @@ import numpy as np
 import pandas as pd
 from scipy import stats
 
+from .._common import fit_reml
 from ..planning import Planning
 
 CONTROL, TREATED = "always_on", "forecast_driven"
@@ -89,11 +90,12 @@ def mixed_models(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     for outcome, null, side in (("misc", p.margin, "less"), ("crs", 0.0, "greater")):
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            fit = smf.mixedlm(
+            model = smf.mixedlm(
                 f"{outcome} ~ C(arm) + C(period) + C(sequence) + C(site)",
                 frame,
                 groups=frame["participant"],
-            ).fit(reml=True)
+            )
+        fit = fit_reml(model)
         name = f"C(arm)[T.{TREATED}]"
         est, se = float(fit.params[name]), float(fit.bse[name])
         z = (est - null) / se

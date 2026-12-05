@@ -61,7 +61,7 @@ def step_h3(plan: Planning, out: Path, args) -> None:
     rng = np.random.default_rng(args.seed + 1)
     sim = h3.simulate_outcomes(plan, s["h3_export"], rng, rho=max(p.rho_outcomes))
     frames = [h3.long_frame(sim, r).assign(rep=r) for r in range(s["h3_export"])]
-    write_csv(pd.concat(frames, ignore_index=True), out / "crosscheck/data/h3_reps.csv")
+    write_csv(pd.concat(frames, ignore_index=True), out / "crosscheck/data/h3_reps.csv", digits=12)
     tests = h3.paired_tests(sim, p.margin, p.alpha_one_sided)
     reps = np.arange(s["h3_export"])
     write_csv(
@@ -106,7 +106,7 @@ def step_g1(plan: Planning, out: Path, args) -> None:
     check["delta_mom"] = mom.delta
     write_csv(check, out / "g1_reml_check.csv")
     frames = [g1.long_frame(sim, r).assign(rep=r) for r in range(s["g1_reml"])]
-    write_csv(pd.concat(frames, ignore_index=True), out / "crosscheck/data/g1_reps.csv")
+    write_csv(pd.concat(frames, ignore_index=True), out / "crosscheck/data/g1_reps.csv", digits=12)
     write_csv(check, out / "crosscheck/python/g1_reps.csv")
     interim = [
         g1.achieved_power(sd, plan=plan, reps=s["g1_interim_reps"], seed=args.seed)
