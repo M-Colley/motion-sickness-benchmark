@@ -67,10 +67,11 @@ POLICY_NAMES = (
     "greybox_design",
     "greybox_probe",
 )
-# Available by name and left out of the default set. They need dbo-torch with
-# context variables (0.3.0 or newer), and results/closedloop holds no runs of
+# Available by name and left out of the default set. The context policies need
+# dbo-torch 0.3.0 or newer, "risk_bounded" is the WP3.2 chance-constrained
+# controller. results/closedloop holds no runs of
 # them, so the published tables keep matching the default command.
-OPTIONAL_POLICY_NAMES = ("dbo_context", "bo_context")
+OPTIONAL_POLICY_NAMES = ("dbo_context", "bo_context", "risk_bounded")
 
 
 def make_policy(name: str, prior_log_k1: tuple[float, float], tau1: float, tau2: float):
@@ -87,6 +88,8 @@ def make_policy(name: str, prior_log_k1: tuple[float, float], tau1: float, tau2:
     if name in ("bo_level", "dbo_level", "bo_increment", "dbo_increment"):
         kind, target = name.split("_")
         return P.DBOPolicy(stationary=kind == "bo", target=target, name=name)
+    if name == "risk_bounded":
+        return P.RiskBoundedPolicy(tau1=tau1, tau2=tau2, prior_log_k1=prior_log_k1, name=name)
     if name in OPTIONAL_POLICY_NAMES:
         # "bo_context" pins alpha = 1 and keeps the context.
         return P.DBOContextPolicy(stationary=name == "bo_context", name=name)
