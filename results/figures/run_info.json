@@ -5,7 +5,7 @@
       "mean_misc_difference": 0.5824529583333332
     },
     "command": "msbench figures vision",
-    "git_commit": "5b0e332063be22e8c8a52aef4222e4681075f3b2",
+    "git_commit": "fd894eec1b3a5681321a75b6a45c412ca6633550",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.2.0",
