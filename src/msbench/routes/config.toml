@@ -1,0 +1,91 @@
+# All parameters of the route library. Nothing below is hard-coded in the code.
+# Override with `msbench routes build --config my.toml` (a file that sets only some keys).
+
+[osm]
+crs = "EPSG:27700"             # metric CRS for geometry (British National Grid)
+bbox_pad_m = 1500.0            # margin around the waypoints for the network download
+cache_folder = ".cache/osmnx"
+network_type = "drive"
+snap_max_m = 150.0             # largest distance from a waypoint to the network
+bearing_tolerance_deg = 60.0   # default OSRM bearing tolerance when "bearing: 180,60" has no range
+reversal_angle_deg = 150.0     # heading change within reversal_span_m counted as a reversal
+reversal_span_m = 6.0
+
+[profile]
+step_m = 1.0                   # resampling interval along the path
+curvature_window_m = 15.0      # Savitzky-Golay window on the heading (odd number of samples)
+curvature_polyorder = 2
+fs_hz = 10.0                   # time base of the planned motion
+a_lat_max = 2.0                # m/s^2, lateral acceleration cap
+a_acc = 1.5                    # m/s^2, longitudinal acceleration limit
+a_brake = 2.5                  # m/s^2, longitudinal braking limit
+v_floor = 1.0                  # m/s, lowest cap from curvature (avoids infinite times)
+fallback_mph = 30.0            # road types not listed below
+
+[speed_limits_mph]             # defaults by OSM highway type where maxspeed is missing
+motorway = 70.0
+motorway_link = 50.0
+trunk = 50.0
+trunk_link = 40.0
+primary = 30.0
+primary_link = 30.0
+secondary = 30.0
+secondary_link = 30.0
+tertiary = 30.0
+tertiary_link = 30.0
+unclassified = 30.0
+residential = 20.0
+living_street = 10.0
+service = 10.0
+
+[site_default_mph]             # replaces the type default, except for the types in exempt_types
+ucl = 20.0                     # London boroughs: 20 mph where no maxspeed is tagged
+
+[site_default]
+exempt_types = ["motorway", "motorway_link", "trunk", "trunk_link"]
+
+[stops]
+mode = "deterministic"         # "deterministic": every tagged node is a stop. "random": Bernoulli.
+seed = 0                       # seed for mode = "random"
+stop_tags = ["stop", "traffic_signals"]
+yield_tags = ["give_way"]
+dwell_s = { stop = 3.0, traffic_signals = 10.0 }
+probability = { stop = 1.0, traffic_signals = 0.5 }   # used only in mode = "random"
+yield_speed_mps = 4.0          # speed cap at a give_way node
+min_spacing_m = 15.0           # stops closer than this are merged (two signal heads of one junction)
+
+[provocation]
+bandpass_hz = [0.05, 0.5]
+bandpass_order = 2             # applied forward and backward (sosfiltfilt)
+rms_window_s = 60.0
+theta = 0.7                    # m/s^2, provoking where the moving RMS is at least theta
+theta_sensitivity = [0.5, 1.0]
+merge_gap_s = 30.0             # calm gaps shorter than this are merged
+min_stretch_s = 60.0           # provoking stretches shorter than this are dropped
+trial_s = 120.0                # trial length of the closed-loop track (trial_amplitudes)
+min_partial_trial = 0.5        # last window kept when at least this fraction of trial_s remains
+
+[dose]
+# Leaky dose: Donohew and Griffin (2004) horizontal weighting, first-order leak (Kufver and
+# Forstberg 1999). The gain is not fitted to ratings. It is set so that a constant weighted
+# horizontal acceleration of 0.707 m/s^2 (a 1 m/s^2 amplitude) reaches the steady state of the
+# Irmak et al. (2022) median Oman model for a 1 m/s^2 amplitude, (1 + 70.8)^0.4 = 5.5 MISC:
+# gain = 5.5 / (720 s * 0.707 m/s^2).
+leaky_weighting = "Wlat"
+leaky_axes = "xy"
+leaky_tau_s = 720.0
+leaky_gain = 0.0108
+conflict_preset = "svc_kotian2025_am0_misc"   # MISC output, published group parameters
+
+[output]
+geojson_step_m = 5.0
+csv_sig_digits = 6             # significant digits of the per-route CSV (lat, lon: 6 decimals)
+plot_decimate = 2              # every n-th sample is drawn in the profile plot
+screen_csv = "routes/screen/route_summary.csv"   # OSRM screen, for the comparison table
+
+[validation]
+match_window_m = 300.0         # forward search window of the map matcher, plus speed * dt * 2
+match_start_m = 500.0          # window for the first fix
+offroute_m = 30.0              # fixes farther than this from the route count as off route
+compare_step_m = 5.0           # position bins for the comparison of ay
+synthetic = { acc_noise = 0.15, inband_noise = 0.10, gps_noise_m = 3.0, speed_noise = 0.3, fs_motion = 50.0, fs_gps = 1.0, accuracy_m = 5.0 }
