@@ -203,7 +203,7 @@ def validate_drive(
         route=route.id,
         participant=p,
         session=s,
-        drive=str(drive),
+        drive=Path(drive).name,
         vehicle=vehicle,
         r=float(pearsonr(rec[ok], pred[ok])[0]),
         rmse=float(np.sqrt(np.mean((rec[ok] - pred[ok]) ** 2))),

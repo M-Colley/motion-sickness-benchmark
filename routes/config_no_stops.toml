@@ -1,0 +1,3 @@
+# Sensitivity: no stops and no give-way slowing. Run: msbench routes build --config routes/config_no_stops.toml --out <folder>; summary.csv is kept as results/routes/summary_no_stops.csv
+[stops]
+mode = "none"
