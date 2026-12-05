@@ -338,3 +338,84 @@ class GreyBoxPolicy(Policy):
             "disruption": float(self._d_num / self._d_den),
             "ess": float(1.0 / np.sum(w**2)),
         }
+
+
+def _weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs: tuple[float, ...]):
+    order = np.argsort(values)
+    cum = np.cumsum(weights[order]) - 0.5 * weights[order]
+    return np.interp(qs, cum / cum[-1], values[order])
+
+
+@dataclass
+class RiskBoundedPolicy(GreyBoxPolicy):
+    """Chance-constrained cue (WP3.2 controller) on the particles of ``GreyBoxPolicy``.
+
+    For each intensity in ``intensities`` the latent state of every particle is
+    forecast over the preview horizon with the route preview in ``ctx``. The
+    exceedance probability is the particle-weighted share whose maximum
+    predicted MISC within the horizon exceeds ``s_crit``. The policy returns the
+    smallest intensity whose probability is at most ``epsilon``. If none
+    qualifies it returns 1.0 and sets ``pause_task``.
+
+    ``s_crit``, ``epsilon`` and the horizon (``preview_s`` divided by the trial
+    length, rounded up, at least one trial) default to ``[controller]`` in
+    ``msbench/design/planning.toml``. ``forecasts`` holds one record per trial.
+    """
+
+    s_crit: float | None = None
+    epsilon: float | None = None
+    preview_s: float | None = None
+    intensities: tuple[float, ...] = (0.0, 0.25, 0.5, 0.75, 1.0)
+    name: str = "risk_bounded"
+
+    def __post_init__(self) -> None:
+        from ..design.planning import load_planning
+
+        c = load_planning().controller
+        self.s_crit = c.s_crit_misc if self.s_crit is None else self.s_crit
+        self.epsilon = c.epsilon if self.epsilon is None else self.epsilon
+        self.preview_s = c.preview_s if self.preview_s is None else self.preview_s
+        self.pause_task = False
+        self.forecasts: list[dict] = []
+
+    def reset(self, n_trials: int, seed: int) -> None:
+        super().reset(n_trials, seed)
+        self.pause_task = False
+        self.forecasts = []
+
+    def forecast(self, ctx: Context) -> np.ndarray:
+        """Maximum predicted MISC within the horizon, shape (intensity, particle)."""
+        n_t = round(ctx.trial_s * self.fs)
+        n_h = max(int(np.ceil(self.preview_s / ctx.trial_s)), 1)
+        amps = np.asarray(ctx.preview[:n_h] or (ctx.amplitude,), dtype=float)
+        xs = np.asarray(self.intensities, dtype=float)
+        out = np.empty((xs.size, self.n_particles))
+        for i, x in enumerate(xs):
+            remaining = np.maximum(1.0 - self._eff * x, 0.0)
+            drive = np.repeat(remaining[:, None] * amps[None, :], n_t, axis=1)
+            u_s, u_f, _, _ = self._advance(drive, self._zi_slow, self._zi_fast)
+            misc = np.maximum(u_s + self._k1[:, None] * u_f, 0.0) ** self.p
+            out[i] = misc.max(axis=1)
+        return out
+
+    def suggest(self, ctx: Context) -> float:
+        peak = self.forecast(ctx)
+        w = self.weights
+        exceed = (peak > self.s_crit) @ w
+        ok = np.flatnonzero(exceed <= self.epsilon)
+        k = int(ok[0]) if ok.size else len(self.intensities) - 1
+        self.pause_task = ok.size == 0
+        x = float(self.intensities[k]) if ok.size else 1.0
+        q05, q95 = _weighted_quantiles(peak[k], w, (0.05, 0.95))
+        self.forecasts.append(
+            {
+                "trial": ctx.trial,
+                "x": x,
+                "exceed": exceed.tolist(),
+                "mean": float(peak[k] @ w),
+                "q05": float(q05),
+                "q95": float(q95),
+                "pause_task": self.pause_task,
+            }
+        )
+        return x
