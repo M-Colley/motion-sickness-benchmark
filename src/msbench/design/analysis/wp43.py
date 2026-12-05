@@ -1,0 +1,152 @@
+"""Pre-registered analysis of WP4.3 (H3).
+
+Co-primary outcomes, each tested one-sided at ``alpha_one_sided``:
+
+1. Journey-mean MISC, non-inferiority of the forecast-driven arm against the
+   always-on arm with margin ``margin``: one-sample t test of the paired
+   difference minus the margin, alternative "less".
+2. Comprehension-weighted reading speed, superiority of the forecast-driven
+   arm: paired t test, alternative "greater".
+
+H3 holds if both tests reject. Symptom-related stops count as outcomes: after
+a stop, the remaining rating times of the journey carry the stop rating.
+
+Sensitivity: linear mixed models with arm, period, sequence and site as fixed
+effects and a random intercept per participant (statsmodels ``MixedLM``,
+REML). Secondary: usable reading time as time to event, censored at the
+exposure end, in a Cox model stratified by participant (statsmodels
+``PHReg``) and Kaplan–Meier medians per arm (``SurvfuncRight``).
+"""
+
+from __future__ import annotations
+
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from scipy import stats
+
+from .._common import fit_reml
+from ..planning import Planning
+
+CONTROL, TREATED = "always_on", "forecast_driven"
+
+
+def journey_table(folder: Path, plan: Planning) -> pd.DataFrame:
+    """One row per journey: arm, period, sequence, site, journey-mean MISC and reading outcomes."""
+    sessions = pd.read_csv(folder / "sessions.csv")
+    ratings = pd.read_csv(folder / "ratings.csv")
+    task = pd.read_csv(folder / "task.csv")
+    exposure = pd.read_csv(folder / "exposure.csv")
+    step = plan.measures.rating_interval_s
+    planned = np.arange(step, exposure["stop"].max() + step / 2, step)
+    rows = []
+    for (pid, sid), g in ratings.groupby(["participant", "session"]):
+        values = g.sort_values("t")["value"].to_numpy(dtype=float)
+        full = np.full(planned.size, values[-1] if values.size else np.nan)
+        full[: min(values.size, planned.size)] = values[: planned.size]
+        stopped = bool(values.size and values[-1] >= plan.safety.stop_misc)
+        if not stopped:
+            full = full[: values.size]
+        rows.append(
+            {"participant": pid, "session": sid, "misc": float(np.mean(full)), "stopped": stopped}
+        )
+    table = pd.DataFrame(rows).merge(sessions, on=["participant", "session"])
+    table = table.merge(task, on=["participant", "session"], how="left")
+    return table.rename(columns={"condition": "arm"})
+
+
+def paired_tests(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
+    p = plan.wp43
+    wide = table.pivot(index="participant", columns="arm", values=["misc", "crs"]).dropna()
+    d_misc = (wide[("misc", TREATED)] - wide[("misc", CONTROL)]).to_numpy()
+    d_crs = (wide[("crs", TREATED)] - wide[("crs", CONTROL)]).to_numpy()
+    ni = stats.ttest_1samp(d_misc - p.margin, 0.0, alternative="less")
+    sup = stats.ttest_1samp(d_crs, 0.0, alternative="greater")
+    return {
+        "n_pairs": int(d_misc.size),
+        "misc_diff_mean": float(d_misc.mean()),
+        "misc_diff_sd": float(d_misc.std(ddof=1)),
+        "ni_t": float(ni.statistic),
+        "ni_p": float(ni.pvalue),
+        "ni_reject": bool(ni.pvalue < p.alpha_one_sided),
+        "crs_diff_mean": float(d_crs.mean()),
+        "crs_dz": float(d_crs.mean() / d_crs.std(ddof=1)),
+        "sup_t": float(sup.statistic),
+        "sup_p": float(sup.pvalue),
+        "sup_reject": bool(sup.pvalue < p.alpha_one_sided),
+        "h3": bool(ni.pvalue < p.alpha_one_sided and sup.pvalue < p.alpha_one_sided),
+    }
+
+
+def mixed_models(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
+    import statsmodels.formula.api as smf
+
+    p = plan.wp43
+    frame = table.copy()
+    frame["arm"] = pd.Categorical(frame["arm"], categories=list(p.arms))
+    out = {}
+    for outcome, null, side in (("misc", p.margin, "less"), ("crs", 0.0, "greater")):
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = smf.mixedlm(
+                f"{outcome} ~ C(arm) + C(period) + C(sequence) + C(site)",
+                frame,
+                groups=frame["participant"],
+            )
+        fit = fit_reml(model)
+        name = f"C(arm)[T.{TREATED}]"
+        est, se = float(fit.params[name]), float(fit.bse[name])
+        z = (est - null) / se
+        pval = float(stats.norm.cdf(z) if side == "less" else stats.norm.sf(z))
+        out.update(
+            {
+                f"lmm_{outcome}_est": est,
+                f"lmm_{outcome}_se": se,
+                f"lmm_{outcome}_p": pval,
+                f"lmm_{outcome}_reject": bool(pval < p.alpha_one_sided),
+                f"lmm_{outcome}_var_person": float(fit.cov_re.iloc[0, 0]),
+                f"lmm_{outcome}_var_resid": float(fit.scale),
+            }
+        )
+    return out
+
+
+def usable_time(table: pd.DataFrame) -> dict[str, float]:
+    from statsmodels.duration.hazard_regression import PHReg
+    from statsmodels.duration.survfunc import SurvfuncRight
+
+    frame = table.copy()
+    frame["treated"] = (frame["arm"] == TREATED).astype(float)
+    frame["reactive"] = (frame["arm"] == "reactive").astype(float)
+    fit = PHReg(
+        frame["usable_time_s"].to_numpy(),
+        frame[["treated", "reactive"]].to_numpy(),
+        status=frame["usable_event"].to_numpy(),
+        strata=frame["participant"].to_numpy(),
+        ties="breslow",
+    ).fit()
+    out = {
+        "cox_log_hr_treated": float(fit.params[0]),
+        "cox_se_treated": float(fit.bse[0]),
+        "cox_p_treated": float(fit.pvalues[0]),
+        "cox_log_hr_reactive": float(fit.params[1]),
+    }
+    for arm, g in frame.groupby("arm"):
+        sf = SurvfuncRight(g["usable_time_s"].to_numpy(), g["usable_event"].to_numpy())
+        median = sf.quantile(0.5)
+        out[f"km_median_s_{arm}"] = float(median) if np.isfinite(median) else float("nan")
+    return out
+
+
+def analyse(folder: Path, plan: Planning) -> dict[str, float]:
+    table = journey_table(folder, plan)
+    return {
+        "n_participants": int(table["participant"].nunique()),
+        "n_journeys": len(table),
+        "n_stopped": int(table["stopped"].sum()),
+        **paired_tests(table, plan),
+        **mixed_models(table, plan),
+        **usable_time(table),
+    }

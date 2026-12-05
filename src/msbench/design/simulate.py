@@ -1,0 +1,420 @@
+"""Simulated datasets of the three road studies in the plug-in folder format.
+
+``msbench design simulate-data --study {wp13,wp23,wp43}`` writes a folder that
+loads with ``msbench.datasets.folder.FolderDataset`` and follows the data
+contract of the kit: ``dataset.toml``, ``ratings.csv``, ``exposure.csv``,
+``sessions.csv``, ``motion/``, ``task/`` (event logs) and ``task.csv`` (reading
+outcomes per journey). ``truth.csv`` holds the simulated parameters, so that
+``prereg-check`` can compare estimates with the truth.
+
+Simulation model (our assumptions, used to exercise the analyses before data
+exist):
+
+* Motion comes from ``msmodels.synth.urban_drive`` at 10 Hz, with calm and
+  provoking stretches that differ in turn spacing and lateral acceleration. A
+  route profile of the route library (columns ``t_s``, ``v_mps``,
+  ``kappa_1pm``) can replace it through ``planar_drive``.
+* Sickness follows the Oman two-path dynamics with the population time
+  constants of the individual fits and a gain drawn from their log-normal
+  distribution. A cue of intensity ``x`` multiplies the drive by
+  ``1 - efficacy * x``. Ratings come every ``rating_interval_s`` with Gaussian
+  noise (SD 0.5), rounded to integers, and the exposure stops at
+  ``stop_misc``.
+* WP2.3 draws the log build-up rate of each journey from the data-generating
+  model of ``msbench.design.g1`` and scales the gain to it.
+* WP4.3 uses the cue always on, reactive from the first rating of 4, and, as a
+  stand-in for the controller, on only while a provoking stretch lies within
+  the preview horizon.
+* Reading: words per minute fall with sickness and with cue intensity, and the
+  probability of a correct answer falls with sickness.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, replace
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from msmodels import Motion, concatenate
+from msmodels.accumulators import OmanPower
+from msmodels.synth import planar_drive, urban_drive
+
+from ..population import individual_oman_entrant
+from ..schema import Ratings, Session
+from . import g1
+from .h3 import ARMS, williams_sequences
+from .planning import Planning
+from .reading import summarise_task
+
+STUDIES = ("wp13", "wp23", "wp43")
+FS_MOTION = 10.0
+JOURNEY_S = 1800.0
+SEGMENT_S = 300.0
+RATING_NOISE = 0.5
+PAGE_WORDS = 150
+QUICK_N = {"wp13": 8, "wp23": 8, "wp43": 12}
+CALM = {"turn_every": 70.0, "lateral": 1.2, "stop_every": 120.0, "v_cruise": 13.0}
+PROVOKING = {"turn_every": 14.0, "lateral": 3.0, "stop_every": 35.0, "v_cruise": 10.0}
+
+
+@dataclass(frozen=True)
+class PopulationModel:
+    log_k1: tuple[float, float]
+    tau1: float
+    tau2: float
+    p: float = 0.4
+
+
+def population_model() -> PopulationModel:
+    fits = g1.usable_fit_table()
+    log_k1 = np.log(fits.k1.to_numpy())
+    return PopulationModel(
+        (float(log_k1.mean()), float(log_k1.std(ddof=1))),
+        float(fits.tau1.median()),
+        float(fits.tau2.median()),
+        float(fits.p.iloc[0]),
+    )
+
+
+@dataclass(frozen=True)
+class Route:
+    name: str
+    motion: Motion
+    provoking: np.ndarray
+    """Provoking indicator per second."""
+
+
+def _segment(kind: str, seed: int, duration: float) -> Motion:
+    return urban_drive(FS_MOTION, duration, seed=seed, **(PROVOKING if kind == "p" else CALM))
+
+
+def synthetic_route(name: str, pattern: str, seed: int) -> Route:
+    """Route of segments of ``SEGMENT_S`` seconds; ``pattern`` is a string of c and p."""
+    seg_s = JOURNEY_S / len(pattern)
+    parts = [_segment(k, seed + 31 * i, seg_s) for i, k in enumerate(pattern)]
+    flags = np.repeat([k == "p" for k in pattern], round(seg_s))
+    return Route(name, concatenate(parts), flags)
+
+
+def route_from_profile(name: str, csv: Path, theta: float = 0.7) -> Route:
+    """Route from a profile of the route library, looped or cut to the journey length."""
+    prof = pd.read_csv(csv)
+    t = np.arange(0.0, JOURNEY_S, 1.0 / FS_MOTION)
+    tt = np.mod(t, prof["t_s"].iloc[-1])
+    v = np.interp(tt, prof["t_s"], prof["v_mps"])
+    kappa = np.interp(tt, prof["t_s"], prof["kappa_1pm"])
+    prov = prof["provoking"].astype(float) if "provoking" in prof else prof["rms_h"] >= theta
+    flags = np.interp(np.arange(JOURNEY_S), prof["t_s"], prov.to_numpy(dtype=float)) > 0.5
+    return Route(name, planar_drive(FS_MOTION, v, kappa), flags)
+
+
+def study_routes(study: str, seed: int, profiles: dict[str, Path] | None = None) -> list[Route]:
+    if profiles:
+        return [route_from_profile(n, p) for n, p in profiles.items()]
+    if study == "wp13":  # two routes that change road type within the journey
+        return [
+            synthetic_route("sim_mixed_a", "cccppp", seed),
+            synthetic_route("sim_mixed_b", "pppccc", seed + 1),
+        ]
+    if study == "wp23":  # one provoking route
+        return [synthetic_route("sim_provoking", "pppppp", seed)]
+    return [synthetic_route("sim_alternating", "cpcpcp", seed)]
+
+
+def amplitude_drive(motion: Motion) -> np.ndarray:
+    """Drive of the individual Oman entrant (acceleration envelope) at 1 Hz."""
+    entrant = individual_oman_entrant()
+    stub = Session(
+        dataset="sim",
+        participant="x",
+        session="x",
+        ratings=Ratings(t=np.array([0.0]), value=np.array([0.0]), scale="misc"),
+        motion_on=((0.0, motion.duration),),
+        duration=motion.duration,
+        motion=motion,
+    )
+    return entrant.source.signal(stub, 1.0)[: round(JOURNEY_S)]
+
+
+def run_journey(
+    drive: np.ndarray,
+    k1: float,
+    pop: PopulationModel,
+    efficacy: float,
+    policy,
+    plan: Planning,
+    rng: np.random.Generator,
+) -> dict:
+    """Minute-by-minute journey: cue choice, sickness, rating, stop rule."""
+    acc = OmanPower(k1=k1, k2=1.0, tau1=pop.tau1, tau2=pop.tau2, p=pop.p)
+    step = round(plan.measures.rating_interval_s)
+    state, ratings, times = None, [], []
+    misc_s, x_s = np.zeros(drive.size), np.zeros(drive.size)
+    stop_t, stopped = float(drive.size), False
+    for k in range(drive.size // step):
+        x = float(policy(k * step, ratings))
+        sl = slice(k * step, (k + 1) * step)
+        out, state = acc.run(drive[sl] * (1.0 - efficacy * x), 1.0, state)
+        misc_s[sl], x_s[sl] = out, x
+        rating = float(np.clip(np.rint(out[-1] + rng.normal(0.0, RATING_NOISE)), 0, 10))
+        ratings.append(rating)
+        times.append(float((k + 1) * step))
+        if rating >= plan.safety.stop_misc:
+            stop_t, stopped = float((k + 1) * step), True
+            break
+    n = round(stop_t)
+    return {
+        "t": np.array(times),
+        "value": np.array(ratings),
+        "stop": stop_t,
+        "stopped": stopped,
+        "misc_s": misc_s[:n],
+        "x_s": x_s[:n],
+    }
+
+
+def reading_events(
+    misc_s: np.ndarray, x_s: np.ndarray, base_wpm: float, rng: np.random.Generator
+) -> pd.DataFrame:
+    """Pages of ``PAGE_WORDS`` words with one four-option question each."""
+    rows, t, page = [], 0.0, 0
+    end = float(misc_s.size)
+    while True:
+        k = min(int(t), misc_s.size - 1)
+        wpm = max(base_wpm * (1.0 - 0.05 * misc_s[k]) * (1.0 - 0.08 * x_s[k]), 30.0)
+        dur = PAGE_WORDS / wpm * 60.0 * rng.lognormal(0.0, 0.1)
+        if t + dur + 5.0 > end:
+            break
+        page += 1
+        pid = f"p{page:03d}"
+        rows.append((t, "page_shown", pid, "", "", np.nan, np.nan))
+        rows.append((t + dur, "page_done", pid, "", "", np.nan, PAGE_WORDS))
+        p_ok = float(np.clip(0.92 - 0.06 * misc_s[min(int(t + dur), misc_s.size - 1)], 0.1, 0.95))
+        ok = bool(rng.random() < p_ok)
+        choice = "abcd"[0 if ok else int(rng.integers(1, 4))]
+        rows.append((t + dur + 4.0, "answer", pid, f"q{page:03d}", choice, float(ok), np.nan))
+        t += dur + 5.0
+    return pd.DataFrame(
+        rows, columns=["t", "event", "page_id", "q_id", "choice", "correct", "words"]
+    )
+
+
+def _always(x: float):
+    return lambda t, ratings: x
+
+
+def _reactive(threshold: float):
+    def policy(t, ratings):
+        return 1.0 if any(r >= threshold for r in ratings) else 0.0
+
+    return policy
+
+
+def _preview(provoking: np.ndarray, horizon: float):
+    def policy(t, ratings):
+        lo, hi = int(t), min(int(t + 60 + horizon), provoking.size)
+        return 1.0 if provoking[lo:hi].any() else 0.0
+
+    return policy
+
+
+def _journey_plan(study: str, plan: Planning, n: int, rng: np.random.Generator) -> list[dict]:
+    """Participant, session, period, condition, cue, site and simulation inputs per journey."""
+    rows = []
+    if study == "wp13":
+        for i in range(n):
+            order = (0, 1) if i % 2 == 0 else (1, 0)
+            for j, r in enumerate(order):
+                rows.append(
+                    {"i": i, "period": j + 1, "condition": "no_cue", "cue": "none", "route": r}
+                )
+    elif study == "wp23":
+        design = replace(g1.base_design(plan), n=n, sd_pc=0.2, delta=0.06)
+        sim = g1.simulate(design, 1, rng)
+        names = ("control", "vibrotactile", "visual")
+        for i in range(n):
+            for j in range(design.journeys):
+                y = sim["y"][0, i, j]
+                if np.isnan(y):
+                    continue
+                c = int(sim["cond"][0, i, j])
+                rows.append(
+                    {
+                        "i": i,
+                        "period": j + 1,
+                        "condition": names[c],
+                        "cue": names[c] if c else "none",
+                        "route": 0,
+                        "log_rate": float(y),
+                    }
+                )
+    else:
+        seqs = williams_sequences(3)
+        for i in range(n):
+            seq = seqs[i % len(seqs)]
+            for j, a in enumerate(seq):
+                rows.append(
+                    {
+                        "i": i,
+                        "period": j + 1,
+                        "sequence": i % len(seqs) + 1,
+                        "condition": ARMS[a],
+                        "cue": "visual_dots",
+                        "route": 0,
+                    }
+                )
+    for r in rows:
+        if study == "wp13":
+            r["site"] = "UCL"
+        else:
+            r["site"] = "UCL" if r["i"] < n // 2 else "Glasgow"
+    return rows
+
+
+def simulate_study(
+    study: str,
+    plan: Planning,
+    out: Path,
+    seed: int,
+    quick: bool = False,
+    profiles: dict[str, Path] | None = None,
+) -> Path:
+    """Write the simulated dataset of one study and return its folder."""
+    if study not in STUDIES:
+        raise ValueError(f"study must be one of {STUDIES}")
+    rng = np.random.default_rng(seed)
+    n = (
+        QUICK_N[study]
+        if quick
+        else {"wp13": plan.wp13.n, "wp23": plan.wp23.n}.get(study, plan.wp43.n)
+    )
+    pop = population_model()
+    routes = study_routes(study, seed, profiles)
+    drives = [amplitude_drive(r.motion) for r in routes]
+    people = {
+        i: {
+            "k1": float(np.exp(rng.normal(*pop.log_k1))),
+            "efficacy": float(np.clip(rng.normal(0.3, 0.1), 0.0, 0.8)),
+            "base_wpm": float(rng.normal(220.0, 35.0)),
+        }
+        for i in range(n)
+    }
+    out.mkdir(parents=True, exist_ok=True)
+    for sub in ("motion", "task", "cue"):
+        (out / sub).mkdir(exist_ok=True)
+    ratings, exposure, sessions, tasks, truth = [], [], [], [], []
+    sd_day = plan.wp23.sd_day_log_rate
+    for row in _journey_plan(study, plan, n, rng):
+        i, person = row["i"], people[row["i"]]
+        pid, sid = f"P{i + 1:03d}", f"S{row['period']}"
+        route = routes[row["route"]]
+        k1 = person["k1"]
+        if study == "wp23":
+            k1 = float(np.exp(pop.log_k1[0] + row["log_rate"] / pop.p))
+        else:
+            k1 *= float(np.exp(rng.normal(0.0, sd_day) / pop.p))
+        if study == "wp43":
+            policy = {
+                "always_on": _always(1.0),
+                "reactive": _reactive(plan.h1.onset_misc),
+                "forecast_driven": _preview(route.provoking, plan.controller.preview_s),
+            }[row["condition"]]
+            eff = person["efficacy"]
+        else:
+            policy, eff = _always(0.0), 0.0
+        res = run_journey(drives[row["route"]], k1, pop, eff, policy, plan, rng)
+        ratings += [
+            {"participant": pid, "session": sid, "t": t, "value": v}
+            for t, v in zip(res["t"], res["value"], strict=True)
+        ]
+        exposure.append({"participant": pid, "session": sid, "start": 0.0, "stop": res["stop"]})
+        sessions.append(
+            {
+                "participant": pid,
+                "session": sid,
+                "condition": row["condition"],
+                "cue": row["cue"],
+                "route": route.name,
+                "site": row["site"],
+                "date": f"2028-01-{row['period']:02d}",
+                "vehicle": "sim",
+                "notes": "simulated",
+                "period": row["period"],
+                "sequence": row.get("sequence", 0),
+            }
+        )
+        events = reading_events(res["misc_s"], res["x_s"], person["base_wpm"], rng)
+        events.to_csv(out / "task" / f"{pid}__{sid}.csv", index=False, float_format="%.3f")
+        x_on = res["x_s"]
+        cue_t = np.arange(x_on.size, dtype=float)
+        change = np.r_[True, np.diff(x_on) != 0]
+        pd.DataFrame(
+            {
+                "t": cue_t[change],
+                "intensity": x_on[change],
+                "on": (x_on[change] > 0).astype(int),
+                "params_json": json.dumps({"kind": row["cue"]}),
+            }
+        ).to_csv(out / "cue" / f"{pid}__{sid}.csv", index=False)
+        tasks.append(
+            {
+                "participant": pid,
+                "session": sid,
+                **summarise_task(
+                    events,
+                    0.0,
+                    res["stop"],
+                    res["stopped"],
+                    plan.measures.comprehension_threshold,
+                ),
+            }
+        )
+        truth.append(
+            {
+                "participant": pid,
+                "session": sid,
+                "k1": k1,
+                "log_rate": row.get("log_rate", np.nan),
+                "efficacy": eff,
+                "base_wpm": person["base_wpm"],
+                "stopped": int(res["stopped"]),
+            }
+        )
+        m = route.motion
+        n_m = round(res["stop"] * FS_MOTION)
+        pd.DataFrame(
+            {
+                "t": np.round(m.t[:n_m], 2),
+                "ax": np.round(m.acc[:n_m, 0], 4),
+                "ay": np.round(m.acc[:n_m, 1], 4),
+                "wz": np.round(m.gyro[:n_m, 2], 5),
+            }
+        ).to_csv(out / "motion" / f"{pid}__{sid}.csv", index=False)
+    for name, table in (
+        ("ratings", ratings),
+        ("exposure", exposure),
+        ("sessions", sessions),
+        ("task", tasks),
+        ("truth", truth),
+    ):
+        pd.DataFrame(table).to_csv(out / f"{name}.csv", index=False, float_format="%.6g")
+    (out / "dataset.toml").write_text(
+        "\n".join(
+            [
+                f'id = "sim_{study}"',
+                f'title = "Simulated {study.upper()} dataset (CALM-RIDE design analysis)"',
+                'citation = "Simulated by msbench design simulate-data"',
+                'url = "https://github.com/M-Colley/motion-sickness-benchmark"',
+                'licence = "CC BY 4.0"',
+                'rating_scale = "misc"',
+                'setting = "simulated passenger car journeys with a reading task"',
+                f'notes = "seed {seed}; quick {quick}"',
+                f"stop_rating = {plan.safety.stop_misc:g}",
+                f"sim_step = {plan.measures.rating_interval_s:g}",
+                "",
+            ]
+        )
+    )
+    return out
