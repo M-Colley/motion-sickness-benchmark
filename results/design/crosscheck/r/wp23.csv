@@ -1,0 +1,15 @@
+"quantity","value"
+"n_participants",40
+"n_journeys",263
+"share_without_symptoms",0
+"mom_var_pc",0.0357592707570994
+"mom_var_day",0.143130446779406
+"mom_delta",-0.00612911643990076
+"t_pass",0.0327953
+"g1_pass",1
+"benefit_hat",0.103652398040665
+"benefit_upper_bound",0.134349874807599
+"no_worthwhile_benefit",0
+"reml_var_pc",0.0370451546747364
+"reml_var_person",0.0279039108098202
+"reml_var_day",0.135069137883372

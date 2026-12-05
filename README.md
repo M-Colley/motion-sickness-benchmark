@@ -189,7 +189,38 @@ Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (ro
 
 `results/design/reproduction.csv` compares every value of the plan (Section 4.2) with the result. `expected.toml` holds the plan's values and is read only for this comparison.
 
-<!-- reproduction table: filled from results/design/reproduction.csv -->
+| Quantity | Plan | Tolerance | Result | Reproduced |
+|---|---|---|---|---|
+| H3 non-inferiority power, t test | 0.790 | ±0.01 | 0.789 | yes |
+| same, normal approximation | 0.800 | ±0.01 | 0.800 | yes |
+| same at SD 1.29, t test | 0.570 | ±0.01 | 0.572 | yes |
+| same at SD 1.29, normal | 0.580 | ±0.01 | 0.583 | yes |
+| reading-speed superiority power | 0.990 | ±0.01 | 0.987 | yes |
+| joint H3 power, independent outcomes | 0.780 | ±0.02 | 0.778 | yes |
+| n for power 0.80, margin 0.4 | 75 | ±1 | 75 | yes |
+| n for power 0.80, margin 0.3 | 151 | ±1 | 151 | yes |
+| n for power 0.80, margin 0.2 | 467 | ±1 | 467 | yes |
+| non-inferiority power at cost 0.20 | 0.390 | ±0.01 | 0.387 | yes |
+| H1 half-width, 52 onsets, p 0.5 | 0.140 | ±0.01 | 0.136 | yes |
+| same, p 0.7 | 0.120 | ±0.01 | 0.125 | yes |
+| H1 half-width, 20 onsets, p 0.5 | 0.220 | ±0.01 | 0.219 | yes |
+| same, p 0.7 | 0.200 | ±0.01 | 0.201 | yes |
+| G1 pass power, SD_day 0.44, SD_pc 0.4 | 0.700 | ±0.05 | 0.998 | **no** |
+| G1 no-benefit power, SD_day 0.44, SD_pc 0 | 0.370 | ±0.05 | 0.819 | **no** |
+| G1 pass power, SD_day 0.3 | 0.850 | ±0.05 | 1 | **no** |
+| G1 no-benefit power, SD_day 0.3 | 0.850 | ±0.05 | 0.995 | **no** |
+| road journeys | 560 | ±0 | 560 | yes |
+| participants | 144 | ±0 | 144 | yes |
+| sessions | 672 | ±0 | 672 | yes |
+| participants with over-recruitment | 173 | ±0.5 | 172.800 | yes |
+| driver days, public roads | 336 | ±0 | 336 | yes |
+| technician days, public roads | 336 | ±0 | 336 | yes |
+| driver days with track | 361 | ±0 | 361 | yes |
+| track days | 25 | ±0 | 25 | yes |
+
+The peak load is 2.5 to 3.8 driving days per site per week (`load_peaks.csv`, 13 and 11 working weeks per quarter). It depends on the assumed length of the study windows.
+
+**The G1 powers do not reproduce.** The plan's default decision rules (B1.3) give a pass power near 1 at SD_pc 0.4, because the method-of-moments estimate of the person-by-cue variance is precise at n = 40 with three replicates. The pass power is 0.60 at SD_pc 0.2 and 0.95 at SD_pc 0.3 (SD_day 0.44), so 0.70 lies near SD_pc 0.21. The "no worthwhile benefit" power at SD_pc 0 is 0.82 to 0.90, against 0.37 in the proposal. No single rescaling of SD_pc explains both values. The proposal's numbers came from a simulation whose code is not in either repository. Its definition of SD_pc or of the benefit bound probably differs from the defaults. `g1_power.csv` gives the full grid.
 
 ### Macros for the proposal
 
