@@ -171,6 +171,60 @@ What would make it usable: a context input (state estimate and upcoming provocat
 
 The learner assumes population time constants and a linear cue response, while the passengers have their own. Its rating model and its 400 parameter samples are simple. A better estimator will do better, and the numbers above are a baseline for it.
 
+## Design analysis
+
+`msbench design` computes the sample sizes, power, gate thresholds and road load of the CALM-RIDE road studies (WP1.3, WP2.3, WP4.3). Every planning value is in [`src/msbench/design/planning.toml`](src/msbench/design/planning.toml), and no command hard-codes one. Every computation exists a second time in R ([`design-r/`](design-r/)), and `msbench design crosscheck` compares the two on the same files.
+
+```bash
+pip install -e ".[design]"
+msbench design all --out results/design                 # full run
+msbench design all --quick --out results/design-quick   # CI size, under 5 min
+msbench design crosscheck --out results/design          # R replication, needs Rscript
+msbench design simulate-data --study wp43 --seed 1 --out data/sim/wp43
+```
+
+Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (road load), `macros`, `simulate-data`, `prereg-check`, `crosscheck`, `all`. Each step writes its tables and a `run_info.json` with versions, seed, git commit and parameters to `results/design/`.
+
+### Values of the proposal
+
+`results/design/reproduction.csv` compares every value of the plan (Section 4.2) with the result. `expected.toml` holds the plan's values and is read only for this comparison.
+
+<!-- reproduction table: filled from results/design/reproduction.csv -->
+
+### Macros for the proposal
+
+`results/design/numbers.tex` defines one macro per number. After `\input{numbers}` the macros replace the hard-coded numbers below. The files are those named in the build plan (Section 10). The macros not in this table are extras for sensitivity statements.
+
+| Macro | Quantity | Proposal file |
+|---|---|---|
+| `\powerNI` | H3 non-inferiority power (paired t test) | `section2.2-approach.tex`, `section16-research_human_participation.tex` |
+| `\powerNIhighSD` | same at the high SD of the paired difference | `section2.2-approach.tex` |
+| `\powerSup` | reading-speed superiority power | `section2.2-approach.tex` |
+| `\powerJoint` | joint H3 power, independent outcomes | `section2.2-approach.tex`, `section16-research_human_participation.tex` |
+| `\nPlanned` | WP4.3 sample size | `section2.2-approach.tex`, `section16-research_human_participation.tex` |
+| `\marginNI` | non-inferiority margin (MISC points) | `section2.2-approach.tex` |
+| `\costSim` | comfort cost of the controller in the cross-model simulation | `section2.2-approach.tex` |
+| `\sdPaired`, `\sdPairedHigh` | SD of the paired MISC difference and its upper value | `section2.2-approach.tex` |
+| `\gonePowerPass`, `\gonePowerNull`, `\gonePowerLowSD` | G1 pass power, "no worthwhile benefit" power, pass power at day-to-day SD 0.3 | `section2.2-approach.tex` |
+| `\hOnePrecision`, `\hOneEvents` | H1 half-width and expected onsets, pooled cue-free journeys | `section2.2-approach.tex` |
+| `\loadJourneys`, `\loadParticipants`, `\loadSessions`, `\loadParticipantsOver` | road journeys, participants, sessions, participants with over-recruitment | `section8-resources.tex`, `section16-research_human_participation.tex` |
+| `\loadDriverDays`, `\loadTrackDays` | driver days on public roads, track days | `section8-resources.tex` |
+
+### Assumptions beyond the proposal
+
+`planning.toml` marks each with a comment.
+
+- WP2.3: 5 % of journeys missing at random.
+- WP2.3: the between-person SD of the log build-up rate is the SD of `p log(k1)` over the individual Oman fits of `msbench population`.
+- WP2.3: cue effect −0.117 in log rate (the 11 % reduction of the sled data) and a habituation trend of −0.03 per journey. Neither changes the G1 decision, which uses within-person contrasts.
+- G1 decision rules: the defaults of the build plan (B1.3), because the code of the proposal's G1 simulation is not available.
+- Load: the length of each study window in quarters is a placeholder (`TODO(PI)` in `planning.toml`). It changes only the peak load per week.
+- H1: one-sided level 0.05 for the comparisons with the baselines and an earliest valid alarm 10 min before onset (`TODO(PI)` in `analysis/wp13.py`).
+
+### Pre-registration drafts
+
+[`src/msbench/design/prereg/`](src/msbench/design/prereg/) holds drafts for WP1.3, WP2.3 and WP4.3 with the headings of the OSF Preregistration template. `msbench design prereg-check` runs each pre-registered analysis on a simulated dataset in the plug-in folder format and writes `prereg_check/<study>.md`. Open choices are marked `TODO(PI)`.
+
 ## Limits
 
 - Exposure in three datasets ended at a stop rating, so the duration of the motion carries information about the outcome. Scores are comparable between entrants and optimistic in absolute terms. A flexible regressor can exploit this much more than an accumulator. In a first run, AutoGluon saw the input at the time of each rating and predicted the rating at an early stop (always the stop rating) on `reuten_cues` with an RMSE of 0.48, against 3.7 to 3.9 for every other entrant. Its features now end before the rating. After an early stop, the shorter exposure still tells it that the stop rating was reached.

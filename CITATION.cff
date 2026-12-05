@@ -7,5 +7,5 @@ authors:
     given-names: Mark
 license: MIT
 repository-code: "https://github.com/M-Colley/motion-sickness-benchmark"
-version: 0.1.0
-date-released: "2026-11-28"
+version: 0.2.0
+date-released: "2026-12-05"  # set to the release date when publishing
