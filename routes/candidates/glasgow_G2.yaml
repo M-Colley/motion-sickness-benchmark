@@ -1,0 +1,15 @@
+id: G2
+site: Glasgow
+name: "Kingston Bridge, Ibrox and Clyde Tunnel"
+purpose: "mostly provoking city loop with a short M8 stretch; WP2.3 candidate"
+mode: shortest
+router: OSRM car profile (router.project-osrm.org), OpenStreetMap data, ODbL
+waypoints:
+  - {name: "University Avenue, Gilmorehill", lat: 55.87230, lon: -4.28850}
+  - {name: "Charing Cross", lat: 55.86500, lon: -4.26950}
+  - {name: "M8 Kingston Bridge", lat: 55.85560, lon: -4.27180, bearing: "180,60"}
+  - {name: "Clyde Tunnel, Govan", lat: 55.86330, lon: -4.31560}
+  - {name: "Clyde Tunnel, Whiteinch", lat: 55.87000, lon: -4.31900}
+  - {name: "University Avenue, Gilmorehill", lat: 55.87230, lon: -4.28850}
+status: candidate
+notes: TODO(PI) drive once without participants; check traffic, legality, safe stopping places and parking

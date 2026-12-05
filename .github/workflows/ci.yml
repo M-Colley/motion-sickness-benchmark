@@ -76,6 +76,23 @@ jobs:
       - name: Test
         run: pytest -q tests/test_core.py -k "autogluon or automl"
 
+  routes:
+    # The route library needs the routes extra (osmnx, geopandas, shapely, pyproj). No network.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
+          pip install -e ".[dev,routes]"
+      - name: Test
+        run: pytest -q tests/test_routes_core.py tests/test_routes_build.py
+
   data:
     # Downloads the open datasets from their repositories and checks the plug-ins.
     runs-on: ubuntu-latest

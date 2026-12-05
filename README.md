@@ -171,6 +171,69 @@ What would make it usable: a context input (state estimate and upcoming provocat
 
 The learner assumes population time constants and a linear cue response, while the passengers have their own. Its rating model and its 400 parameter samples are simple. A better estimator will do better, and the numbers above are a baseline for it.
 
+## Route library
+
+The route library plans real routes on OpenStreetMap data and computes the horizontal acceleration, the provoking stretches and the predicted sickness that a passenger meets on each of them. The closed-loop track and the passenger kit use these profiles as route preview. The code is in `src/msbench/routes/`, and the parameters are in one file, `src/msbench/routes/config.toml`.
+
+```bash
+pip install -e ".[routes]"          # osmnx, geopandas, shapely, pyproj, matplotlib, pyyaml
+msbench routes build                # routes/candidates/*.yaml -> results/routes/ (needs the network; cached in .cache/osmnx)
+msbench routes build --offline-graph path/to/area.osm   # OSM XML or GraphML instead of the download
+msbench routes synthetic --route L1 --out drives/L1     # synthetic drive in the kit folder format
+msbench routes validate --route L1 --drive drives/L1    # compare a recorded drive with the plan
+```
+
+The core install does not import these packages, and `msbench routes` stops with an install hint when one is missing. The functions that use a built route need only the core install.
+
+```python
+from msbench.routes import load_route, preview, time_to_next_provoking, trial_amplitudes
+
+route = load_route("results/routes/ucl/L1.csv")
+preview(route, t_now=300.0, horizon_s=40.0)  # DataFrame[t, ax, ay], t in seconds ahead
+time_to_next_provoking(route, t_now=300.0)  # seconds, 0 inside a stretch, inf if none follows
+trial_amplitudes(route, trial_s=120.0)  # RMS of the band-passed acceleration per trial, m/s^2
+```
+
+**Method.** For each candidate (`routes/candidates/<site>_<id>.yaml`) we download the drivable network with osmnx and route through the waypoints with `osmnx.routing.shortest_path` on edge length. A waypoint with an OSRM `bearing` snaps to the carriageway that runs in that direction. We join the edge geometries in EPSG:27700 and resample them every 1 m with shapely. The curvature is the derivative of the heading, smoothed by a Savitzky-Golay filter over 15 m (`scipy.signal.savgol_filter`). The speed is the lowest of the speed limit (the `maxspeed` tag, otherwise a default by road type, 20 mph at UCL), the lateral cap `sqrt(2.0 / |kappa|)` m/s, and zero at nodes tagged `stop` or `traffic_signals`. Nodes tagged `give_way` cap the speed at 4 m/s. A forward and a backward pass keep the acceleration below 1.5 m/s² and the braking below 2.5 m/s². A stop lasts 3 s at a stop sign and 10 s at a signal. We integrate to time, resample to 10 Hz and build the motion with `msmodels.synth.planar_drive`. Traffic is not modelled.
+
+The horizontal acceleration is band-passed at 0.05 to 0.5 Hz (`scipy.signal.butter`, `sosfiltfilt`). The provocation is its centred 60 s moving RMS. A sample is provoking where the RMS is at least θ = 0.7 m/s². We merge calm gaps shorter than 30 s and drop provoking stretches shorter than 60 s. The predicted MISC comes from two msmodels models with fixed population parameters. The first is a leaky dose (time constant 720 s) of the horizontally weighted acceleration. Its gain is set so that it matches the steady state of the Irmak et al. (2022) median Oman model at 1 m/s² and is not fitted to ratings. The second is `svc_kotian2025_am0_misc`, the conflict model with published group parameters. Treat both as relative indicators.
+
+**Outputs** in `results/routes/`: `<site>/<id>.csv` (10 Hz, columns `s_m, t_s, lat, lon, v_mps, kappa_1pm, ax, ay, rms_h, provoking, misc_leaky, misc_conflict`), `<site>/<id>.geojson` (route and provoking stretches), `<site>/<id>.pdf` (map and profile), `summary.csv`, `comparison_osrm_screen.csv`, `summary_no_stops.csv`, `validation/<id>.md` and `.pdf`, `run_info.json` (versions, git commit, parameters, OSM snapshot times) and `LICENSE-ODbL.txt`. The per-route CSV files have 1 to 4 MB each at 10 Hz, so we kept the full resolution.
+
+**Result.** The table gives the six candidates with every tagged stop and signal modelled (the default). Shares are the fraction of time provoking at θ = 0.7, 0.5 and 1.0 m/s².
+
+| route | km | min | stops | share 0.7 | share 0.5 | share 1.0 | stretches | alternations | mean RMS (m/s²) | MISC leaky | MISC conflict |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| G1 | 6.8 | 17 | 26 | 0.99 | 1.00 | 0.14 | 1 | 1 | 0.93 | 6.1 | 2.9 |
+| G2 | 14.2 | 31 | 39 | 0.93 | 1.00 | 0.30 | 3 | 5 | 0.98 | 7.4 | 3.5 |
+| G3 | 14.7 | 37 | 55 | 0.84 | 0.95 | 0.24 | 6 | 11 | 0.86 | 7.2 | 3.3 |
+| L1 | 9.7 | 30 | 45 | 0.73 | 0.95 | 0.10 | 3 | 4 | 0.81 | 5.5 | 3.0 |
+| L2 | 15.0 | 48 | 78 | 0.70 | 0.92 | 0.08 | 7 | 12 | 0.78 | 5.8 | 3.1 |
+| L3 | 16.2 | 72 | 165 | 0.95 | 1.00 | 0.17 | 5 | 8 | 0.90 | 7.0 | 3.4 |
+
+Stops drive the result. With a stop at every tagged node, most of every route is provoking at θ = 0.7, so the routes do not alternate between calm and provoking stretches as the screen suggested. The next table compares the OSRM screen (a planned drive without stops and signals) with this build without stops (`routes/config_no_stops.toml`) and with stops. The OSRM screen minimises travel time and this build minimises length, which probably explains the shorter G1.
+
+| route | km screen | km here | min model screen | min OSRM | min here, no stops | min here | share 0.7 screen | share 0.7 no stops | share 0.7 here |
+|---|---|---|---|---|---|---|---|---|---|
+| G1 | 10.1 | 6.8 | 22 | 24 | 10 | 17 | 0.41 | 0.88 | 0.99 |
+| G2 | 14.3 | 14.2 | 26 | 27 | 21 | 31 | 0.92 | 0.89 | 0.93 |
+| G3 | 15.2 | 14.7 | 28 | 30 | 22 | 37 | 0.70 | 0.71 | 0.84 |
+| L1 | 11.2 | 9.7 | 27 | 30 | 19 | 30 | 0.61 | 0.50 | 0.73 |
+| L2 | 15.3 | 15.0 | 36 | 39 | 29 | 48 | 0.38 | 0.22 | 0.70 |
+| L3 | 16.9 | 16.2 | 37 | 42 | 32 | 72 | 0.55 | 0.48 | 0.95 |
+
+We did not tune any parameter to match the screen. The durations with stops exceed the OSRM durations for L3 (72 against 42 min), because the model stops at all 165 tagged nodes. OSM tags pedestrian crossings and the signal heads of one junction as separate nodes, so the stop count is an upper bound. The stop rule (`[stops]` in `config.toml`) needs a decision before the routes are chosen, as does θ, because the shares range from 0.92 to 1.00 at 0.5 m/s² and from 0.08 to 0.30 at 1.0 m/s².
+
+**Known issues of the candidates.** All three need the validation drive.
+
+- G1: the screen reported an unnamed stretch of 2.3 km near Anniesland that may be an out-and-back. The shortest route used here has no unnamed stretch and one reversal (heading change of at least 150° within 6 m). The route differs from the screen, so the question stays open for the fastest route.
+- G2: the build routes 1.35 km on motorway (M8) and 2.2 km on edges without a name. The M8 is therefore not limited to the span across Kingston Bridge. The 2.2 km without a name are probably the tunnel approaches and slip roads, which we did not check.
+- G3: the route has 3 reversals and 1.47 km on residential streets. We did not confirm that the residential streets are the two streets before Queen Margaret Drive.
+
+**Validation.** `msbench routes validate` matches the recorded GPS to the route (nearest route point inside a forward window, monotone, with the GPS heading used to separate the two directions of a road that the route uses twice). It anchors the matched position to the integrated GPS speed, bins the band-passed recorded and planned `ay` by route position (5 m) and reports the Pearson correlation and the RMSE. No real drive exists yet. On synthetic drives (planned profile plus white noise of 0.15 m/s², in-band noise of 0.10 m/s² RMS, GPS noise of 3 m) the correlation is 0.94 to 0.97 and the RMSE 0.11 to 0.15 m/s² for the six routes (`results/routes/validation/`). This tests the pipeline, not the plan. The synthetic drive follows the plan by construction. With GPS errors that are correlated over 20 s instead of white, the correlation falls to 0.87 to 0.93, so real drives may give lower values.
+
+**Licences.** Route geometry and everything computed from it derive from OpenStreetMap and are available under the ODbL 1.0 with the attribution "© OpenStreetMap contributors" (`results/routes/LICENSE-ODbL.txt`). The code is MIT. The test network in `tests/data/mini.osm` is synthetic and carries no ODbL.
+
 ## Limits
 
 - Exposure in three datasets ended at a stop rating, so the duration of the motion carries information about the outcome. Scores are comparable between entrants and optimistic in absolute terms. A flexible regressor can exploit this much more than an accumulator. In a first run, AutoGluon saw the input at the time of each rating and predicted the rating at an early stop (always the stop rating) on `reuten_cues` with an RMSE of 0.48, against 3.7 to 3.9 for every other entrant. Its features now end before the rating. After an early stop, the shorter exposure still tells it that the stop rating was reached.

@@ -18,3 +18,4 @@ results/prediction/scores.csv
 results/prediction/forecast_scores.csv
 results/prediction/fits.csv
 results/population/cue_effects.csv
+.cache/

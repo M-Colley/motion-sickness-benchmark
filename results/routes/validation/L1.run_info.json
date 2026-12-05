@@ -1,0 +1,147 @@
+{
+  "created_utc": "2026-12-05T17:31:23+00:00",
+  "git_commit": "7319de833f25783469b57f0dfa79b598ddfa6de0",
+  "git_dirty": false,
+  "python": "3.12.16",
+  "platform": "Windows",
+  "packages": {
+    "motion-sickness-benchmark": "0.1.0",
+    "motion-sickness-models": "0.1.0",
+    "osmnx": "2.2.0",
+    "geopandas": "1.2.1",
+    "shapely": "2.2.0",
+    "pyproj": "3.8.0",
+    "scipy": "1.18.1",
+    "numpy": "2.5.5",
+    "pandas": "3.1.2",
+    "matplotlib": "3.11.2",
+    "pyyaml": "6.0.4"
+  },
+  "config": {
+    "osm": {
+      "crs": "EPSG:27700",
+      "bbox_pad_m": 1500.0,
+      "cache_folder": ".cache/osmnx",
+      "network_type": "drive",
+      "snap_max_m": 150.0,
+      "bearing_tolerance_deg": 60.0,
+      "reversal_angle_deg": 150.0,
+      "reversal_span_m": 6.0
+    },
+    "profile": {
+      "step_m": 1.0,
+      "curvature_window_m": 15.0,
+      "curvature_polyorder": 2,
+      "fs_hz": 10.0,
+      "a_lat_max": 2.0,
+      "a_acc": 1.5,
+      "a_brake": 2.5,
+      "v_floor": 1.0,
+      "fallback_mph": 30.0
+    },
+    "speed_limits_mph": {
+      "motorway": 70.0,
+      "motorway_link": 50.0,
+      "trunk": 50.0,
+      "trunk_link": 40.0,
+      "primary": 30.0,
+      "primary_link": 30.0,
+      "secondary": 30.0,
+      "secondary_link": 30.0,
+      "tertiary": 30.0,
+      "tertiary_link": 30.0,
+      "unclassified": 30.0,
+      "residential": 20.0,
+      "living_street": 10.0,
+      "service": 10.0
+    },
+    "site_default_mph": {
+      "ucl": 20.0
+    },
+    "site_default": {
+      "exempt_types": [
+        "motorway",
+        "motorway_link",
+        "trunk",
+        "trunk_link"
+      ]
+    },
+    "stops": {
+      "mode": "deterministic",
+      "seed": 0,
+      "stop_tags": [
+        "stop",
+        "traffic_signals"
+      ],
+      "yield_tags": [
+        "give_way"
+      ],
+      "dwell_s": {
+        "stop": 3.0,
+        "traffic_signals": 10.0
+      },
+      "probability": {
+        "stop": 1.0,
+        "traffic_signals": 0.5
+      },
+      "yield_speed_mps": 4.0,
+      "min_spacing_m": 15.0
+    },
+    "provocation": {
+      "bandpass_hz": [
+        0.05,
+        0.5
+      ],
+      "bandpass_order": 2,
+      "rms_window_s": 60.0,
+      "theta": 0.7,
+      "theta_sensitivity": [
+        0.5,
+        1.0
+      ],
+      "merge_gap_s": 30.0,
+      "min_stretch_s": 60.0,
+      "trial_s": 120.0,
+      "min_partial_trial": 0.5
+    },
+    "dose": {
+      "leaky_weighting": "Wlat",
+      "leaky_axes": "xy",
+      "leaky_tau_s": 720.0,
+      "leaky_gain": 0.0108,
+      "conflict_preset": "svc_kotian2025_am0_misc"
+    },
+    "output": {
+      "geojson_step_m": 5.0,
+      "csv_sig_digits": 6,
+      "plot_decimate": 2,
+      "screen_csv": "routes/screen/route_summary.csv"
+    },
+    "validation": {
+      "match_window_m": 50.0,
+      "match_start_m": 500.0,
+      "match_tolerance_m": 0.5,
+      "match_heading_tol_deg": 90.0,
+      "match_min_speed_mps": 2.0,
+      "fuse_window_s": 30.0,
+      "match_heading_span": 5,
+      "offroute_m": 30.0,
+      "compare_step_m": 5.0,
+      "synthetic": {
+        "acc_noise": 0.15,
+        "inband_noise": 0.1,
+        "gps_noise_m": 3.0,
+        "gps_noise_corr_s": 0.0,
+        "heading_noise_deg": 3.0,
+        "speed_noise": 0.3,
+        "fs_motion": 50.0,
+        "fs_gps": 1.0,
+        "accuracy_m": 5.0
+      }
+    }
+  },
+  "route": "L1",
+  "drive": "C:/Users/markc/AppData/Local/Temp/claude/s/911075880247/scratchpad/drives/L1",
+  "r": 0.9512731743400266,
+  "rmse": 0.1278668622562855
+}

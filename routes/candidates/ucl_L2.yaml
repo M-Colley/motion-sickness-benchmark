@@ -1,0 +1,15 @@
+id: L2
+site: UCL
+name: "Hampstead and Highgate hills"
+purpose: "provoking core (WP2.3) with urban approach (WP1.3)"
+mode: shortest
+router: OSRM car profile (router.project-osrm.org), OpenStreetMap data, ODbL
+waypoints:
+  - {name: "UCL, Gower Street", lat: 51.52470, lon: -0.13380}
+  - {name: "Haverstock Hill", lat: 51.54900, lon: -0.16260}
+  - {name: "Spaniards Road", lat: 51.56680, lon: -0.17430}
+  - {name: "Hampstead Lane, east of Kenwood", lat: 51.57240, lon: -0.15800}
+  - {name: "Highgate Road, Kentish Town", lat: 51.55410, lon: -0.14420}
+  - {name: "UCL, Gower Street", lat: 51.52470, lon: -0.13380}
+status: candidate
+notes: TODO(PI) drive once without participants; check traffic, legality, safe stopping places and parking
