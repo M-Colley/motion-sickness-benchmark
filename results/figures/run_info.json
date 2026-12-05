@@ -1,0 +1,53 @@
+{
+  "vision_journey": {
+    "annotations": {
+      "cue_saved_pct": 58.33333333333333,
+      "mean_misc_difference": 0.5824529583333332
+    },
+    "command": "msbench figures vision",
+    "git_commit": "5b0e332063be22e8c8a52aef4222e4681075f3b2",
+    "packages": {
+      "matplotlib": "3.11.2",
+      "motion-sickness-benchmark": "0.2.0",
+      "motion-sickness-models": "0.1.0",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scipy": "1.18.1",
+      "statsmodels": "0.15.0"
+    },
+    "parameters": {
+      "calm_amplitude": 0.5,
+      "controller_prior_log_k1": [
+        3.2773269037154833,
+        0.5674844970542707
+      ],
+      "epsilon": 0.05,
+      "fits_csv": "results\\population\\individual_oman_fits.csv",
+      "horizon_trials": 1,
+      "intensities": [
+        0.0,
+        0.25,
+        0.5,
+        0.75,
+        1.0
+      ],
+      "n_particles": 400,
+      "n_trials": 24,
+      "n_usable_fits": 13,
+      "passenger": {
+        "efficacy": 0.3,
+        "k1": 27.0636,
+        "p": 0.4,
+        "tau1": 68.0419,
+        "tau2": 647.933
+      },
+      "preview_s": 40.0,
+      "provoking_amplitude": 4.0,
+      "s_crit": 6.0,
+      "trial_s": 120.0
+    },
+    "platform": "Windows",
+    "python": "3.12.16",
+    "seed": 0
+  }
+}
