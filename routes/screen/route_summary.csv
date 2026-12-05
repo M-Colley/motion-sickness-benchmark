@@ -1,0 +1,7 @@
+id,site,name,purpose,length_km,osrm_min,model_min,share_prov,share_prov_th05,share_prov_th10,n_prov_stretches,alternations,rms_median,rms_p95,uturn_flags,main_roads
+G1,Glasgow,Great Western Road and Crow Road,alternating calm and provoking; WP4.3 and WP1.3,10.09,23.7,21.8,0.41,0.54,0.1,3,4,0.65,1.16,1,"Crow Road, Great Western Road, Dumbarton Road, Byres Road, University Avenue"
+G2,Glasgow,"Kingston Bridge, Ibrox and Clyde Tunnel",mostly provoking city loop with a short M8 stretch; WP2.3 candidate,14.35,26.8,25.5,0.92,0.98,0.69,4,6,1.11,1.75,1,"Govan Road, A739, Woodlands Road, Dumbarton Road, Beith Street, Pacific Drive"
+G3,Glasgow,"Anniesland, Bearsden and Maryhill Road",alternating; north-west loop; WP4.3 and WP1.3,15.15,30.2,27.9,0.7,0.84,0.45,5,8,0.94,1.42,1,"Maryhill Road, Great Western Road, Bearsden Road, Switchback Road, Drymen Road, Queen Margaret Drive"
+L1,UCL,Regent's Park circles,alternating calm and provoking; WP4.3 and WP1.3,11.19,30.4,27.3,0.61,0.73,0.16,6,10,0.74,1.43,2,"Outer Circle, Marylebone Road, Euston Road, Inner Circle, Chester Road, Park Crescent"
+L2,UCL,Hampstead and Highgate hills,provoking core (WP2.3) with urban approach (WP1.3),15.26,39.0,36.1,0.38,0.62,0.06,7,12,0.64,1.15,0,"Hampstead Lane, Spaniards Road, Highgate West Hill, Kentish Town Road, Highgate Road, Camden Street"
+L3,UCL,"Westway, Shepherd's Bush and Bayswater",alternating fast and slow; WP4.3 and WP1.3,16.92,42.0,36.9,0.55,0.65,0.11,8,14,0.7,1.29,0,"Westway, Marylebone Road, Wood Lane, Bayswater Road, Notting Hill Gate, Holland Park Avenue"
