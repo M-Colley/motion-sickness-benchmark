@@ -131,6 +131,8 @@ def step_load(plan: Planning, out: Path, args) -> None:
 
     write_csv(load.load_table(plan), out / "load.csv")
     write_csv(load.peak_table(plan), out / "load_peaks.csv")
+    write_csv(load.site_peaks(plan), out / "load_sites.csv")
+    write_csv(load.site_quarter_table(plan), out / "load_quarters.csv")
     write_csv(load.load_table(plan), out / "crosscheck/python/load.csv")
     write_run_info(out, {"load": run_info("design load", {}, None)})
 
@@ -141,6 +143,15 @@ def collect_values(plan: Planning, out: Path) -> dict[str, float]:
     values = {f"h3.{k}": v for k, v in h3.key_values(plan).items()}
     values |= {f"h1.{k}": v for k, v in h1.key_values(plan).items()}
     values |= {f"load.{k}": v for k, v in load.totals(plan).items()}
+    values |= {
+        f"load.{r.quantity}": r.value
+        for r in load.load_table(plan).itertuples()
+        if r.quantity.startswith("peak_")
+    }
+    values |= {
+        "plan.schedule.months": 3 * plan.schedule.quarters,
+        "plan.schedule.quarters": plan.schedule.quarters,
+    }
     power_path = out / "g1_power.csv"
     if power_path.exists():
         values |= {f"g1.{k}": v for k, v in g1.key_values(pd.read_csv(power_path), plan).items()}
