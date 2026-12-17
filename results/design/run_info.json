@@ -70,7 +70,7 @@
   },
   "load": {
     "command": "design load",
-    "git_commit": "2dd19c1abb7ede9ebab6b2d073b49bfc556b6f5b-dirty",
+    "git_commit": "c99ba50eb62de33bbe3a10e6d78426c47a7d622f",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.2.0",
