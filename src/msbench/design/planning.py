@@ -28,6 +28,12 @@ def _pair(name: str, value: list[float]) -> tuple[float, float]:
     return float(value[0]), float(value[1])
 
 
+def _int_pair(name: str, value: list[int]) -> tuple[int, int]:
+    if len(value) != 2 or not all(isinstance(v, int) and not isinstance(v, bool) for v in value):
+        raise ValueError(f"{name} must be a pair of integers [first, last]")
+    return int(value[0]), int(value[1])
+
+
 class _Section:
     """Builds a dataclass from a TOML table, coercing numbers and rejecting unknown keys."""
 
@@ -59,6 +65,12 @@ class _Section:
                 value = tuple(str(v) for v in value)
             elif hint == dict[str, int]:
                 value = {str(k): int(v) for k, v in value.items()}
+            elif hint == dict[str, tuple[int, int]]:
+                value = {
+                    str(k): _int_pair(f"{cls.__name__}.{name}.{k}", v) for k, v in value.items()
+                }
+            elif hint == dict[str, tuple[str, ...]]:
+                value = {str(k): tuple(str(x) for x in v) for k, v in value.items()}
             kwargs[name] = value
         return cls(**kwargs)
 
@@ -166,15 +178,49 @@ class Load(_Section):
     track_days_g2: int
     track_days_reserve: int
     weeks_per_quarter: tuple[float, ...]
-    window_quarters: dict[str, int]
-    sites: dict[str, int]
 
     def __post_init__(self) -> None:
         _check_range("load.over_recruitment", self.over_recruitment, 0.0, 1.0)
-        if set(self.window_quarters) != {"wp13", "wp23", "wp43"} or set(self.sites) != set(
-            self.window_quarters
-        ):
-            raise ValueError("load.window_quarters and load.sites need wp13, wp23 and wp43")
+
+
+STUDIES = ("wp13", "wp23", "wp43")
+
+
+@dataclass(frozen=True)
+class Schedule(_Section):
+    quarters: int
+    windows: dict[str, tuple[int, int]]
+    sites: dict[str, tuple[str, ...]]
+    milestones: dict[str, int]
+    model_decision_quarter: int
+
+    def __post_init__(self) -> None:
+        _check_range("schedule.quarters", self.quarters, 1, None)
+        for name in ("windows", "sites"):
+            if set(getattr(self, name)) != set(STUDIES):
+                raise ValueError(f"schedule.{name} needs exactly wp13, wp23 and wp43")
+        for study, (first, last) in self.windows.items():
+            if not 1 <= first <= last <= self.quarters:
+                raise ValueError(
+                    f"schedule.windows.{study} = [{first}, {last}] must satisfy "
+                    f"1 <= first <= last <= {self.quarters}"
+                )
+        for study, sites in self.sites.items():
+            if not sites:
+                raise ValueError(f"schedule.sites.{study} must name at least one site")
+        for name, quarter in {
+            **self.milestones,
+            "model_decision_quarter": self.model_decision_quarter,
+        }.items():
+            if not 1 <= quarter <= self.quarters:
+                raise ValueError(f"schedule.{name} = {quarter} lies outside 1..{self.quarters}")
+
+    def window_quarters(self, study: str) -> int:
+        first, last = self.windows[study]
+        return last - first + 1
+
+    def n_sites(self, study: str) -> int:
+        return len(self.sites[study])
 
 
 @dataclass(frozen=True)
@@ -206,6 +252,7 @@ class Planning:
     h1: H1
     wp13: WP13
     load: Load
+    schedule: Schedule
     controller: Controller
     measures: Measures
     safety: Safety
@@ -222,6 +269,7 @@ _SECTIONS = {
     "h1": H1,
     "wp13": WP13,
     "load": Load,
+    "schedule": Schedule,
     "controller": Controller,
     "measures": Measures,
     "safety": Safety,

@@ -1,4 +1,5 @@
 # Planning values of the CALM-RIDE road studies (plan of 5 December 2026, Section 4.1).
+# Schedule: proposal revision of 17 December 2026 (30 months, 10 quarters).
 # Every msbench design command reads its numbers from this file. Values marked
 # "assumption" are our picks and are documented in the README.
 
@@ -67,9 +68,17 @@ track_days_per_pilot = 2
 track_days_g2 = 5
 track_days_reserve = 10
 weeks_per_quarter = [13, 11]
-# assumption, TODO(PI): length of each study window in quarters (Gantt chart of the proposal)
-window_quarters = { wp13 = 1, wp23 = 2, wp43 = 2 }
-sites = { wp13 = 1, wp23 = 2, wp43 = 2 }
+
+[schedule]
+# Gantt chart of the proposal, revision of 17 December 2026: 30 months in 10 quarters.
+quarters = 10
+# First and last quarter of data collection on the road.
+windows = { wp13 = [3, 5], wp23 = [3, 5], wp43 = [8, 9] }
+# Sites that run each study.
+sites = { wp13 = ["ucl"], wp23 = ["ucl", "glasgow"], wp43 = ["ucl", "glasgow"] }
+# Quarter of each milestone and gate.
+milestones = { M1 = 2, M2 = 6, G1 = 6, M3 = 7, G2 = 7 }
+model_decision_quarter = 6
 
 [controller]
 s_crit_misc = 6
