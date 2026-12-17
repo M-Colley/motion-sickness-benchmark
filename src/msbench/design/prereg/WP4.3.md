@@ -81,12 +81,12 @@ Cue control arm: `always_on`, `reactive`, `forecast_driven`.
 - MISC (0 to 10), rated by voice every 60 s after a tone.
 - Reading task events (page shown, page done, answers to embedded questions).
 - Vehicle motion from an inertial measurement unit and route position.
-- Secondary: gaze-off-task time, NASA-TLX, annoyance, willingness to use.
+- Secondary: rated distraction (the subjective measure of disruption), gaze-off-task time, NASA-TLX, annoyance, willingness to use.
 
 ### Indices
 - Journey-mean MISC: mean over all planned rating times. After a symptom-related stop, the remaining planned rating times carry the stop rating.
 - Comprehension-weighted reading speed: words per minute on completed pages times the share of embedded questions answered correctly.
-- Usable reading time: time from exposure start until the accuracy of the last five answers falls below 0.70, or until symptoms stop the exposure. It is censored at the exposure end. `TODO(PI)`: confirm the five-answer window.
+- Productive travel time (for reading; columns `usable_time_s` and `usable_event`): time from exposure start until the accuracy of the last five answers falls below 0.70, or until symptoms stop the exposure. It is censored at the exposure end. `TODO(PI)`: confirm the five-answer window.
 
 ## 5. Analysis plan
 
@@ -98,7 +98,7 @@ Primary (implemented in `msbench.design.analysis.wp43`, replicated in `design-r/
 
 Sensitivity: a linear mixed model per outcome with arm, period, sequence and site as fixed effects and a random intercept per participant, fitted by restricted maximum likelihood (REML). The arm coefficient is tested against the same null values with a Wald test.
 
-Secondary: usable reading time in a Cox model stratified by participant, with indicators for the forecast-driven and the reactive arm. Kaplan–Meier medians per arm.
+Secondary: productive travel time in a Cox model stratified by participant, with indicators for the forecast-driven and the reactive arm. Kaplan–Meier medians per arm.
 
 ### Transformations
 None for the primary outcomes. `TODO(PI)`: state whether reading speed is log transformed if its paired differences are strongly skewed.

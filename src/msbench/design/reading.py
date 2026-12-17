@@ -8,9 +8,10 @@ Event log columns (``task/<participant>__<session>.csv`` of the kit):
   them.
 * Accuracy: share of answered questions that were correct.
 * Comprehension-weighted reading speed: words per minute times accuracy.
-* Usable reading time: the time from exposure start until the accuracy of the
-  last ``window`` answers falls below ``threshold``, or until symptoms stop the
-  exposure. Without either event the time is censored at the exposure end.
+* Usable reading time (the proposal's productive travel time for reading): the time
+  from exposure start until the accuracy of the last ``window`` answers falls below
+  ``threshold``, or until symptoms stop the exposure. Without either event the time is
+  censored at the exposure end.
 """
 
 from __future__ import annotations

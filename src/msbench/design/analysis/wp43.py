@@ -13,7 +13,8 @@ a stop, the remaining rating times of the journey carry the stop rating.
 
 Sensitivity: linear mixed models with arm, period, sequence and site as fixed
 effects and a random intercept per participant (statsmodels ``MixedLM``,
-REML). Secondary: usable reading time as time to event, censored at the
+REML). Secondary: usable reading time (the proposal's productive
+travel time for reading) as time to event, censored at the
 exposure end, in a Cox model stratified by participant (statsmodels
 ``PHReg``) and Kaplan–Meier medians per arm (``SurvfuncRight``).
 """

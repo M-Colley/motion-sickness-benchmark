@@ -12,7 +12,7 @@ Forecasting the onset of motion sickness in car passengers from vehicle motion a
 ### Hypotheses
 H1. A forecast from the sensory-conflict model warns of the first Misery Scale (MISC) rating of 4 or more at least 2 min ahead, with at most one false alarm per 30 min, more often than (a) the current rating and (b) elapsed time with a personal susceptibility.
 
-Decision point Q9. We keep the conflict model only if its 2-min forecast error is lower than that of a leaky dose of the same motion with a personal susceptibility.
+Decision point Q6. We keep the conflict model only if its 2-min forecast error is lower than that of a leaky dose of the same motion with a personal susceptibility.
 
 ## 2. Design plan
 
@@ -83,7 +83,7 @@ Implemented in `msbench.design.analysis.wp13`, replicated in `design-r/`.
 2. Threshold per method: on the training journeys, the threshold with the highest share of warned onsets at no more than one false alarm per 30 min. Candidate thresholds are the observed scores rounded to 0.01. Among equal hit rates the highest threshold wins.
 3. Apply each method with its frozen threshold to the test journeys.
 4. Compare the conflict forecast with each baseline on the test journeys with an onset: exact one-sided McNemar test of "conflict warns more often" (binomial test on the discordant journeys).
-5. Q9: mean absolute error of the 2-min-ahead forecast on the test journeys, conflict against leaky dose.
+5. Q6: mean absolute error of the 2-min-ahead forecast on the test journeys, conflict against leaky dose.
 
 ### Transformations
 None.
@@ -91,7 +91,7 @@ None.
 ### Inference criteria
 H1 is supported if both McNemar tests reject at one-sided p < `alpha_one_sided` and the conflict forecast keeps at most one false alarm per 30 min on the test journeys. `TODO(PI)`: set `alpha_one_sided` in `planning.toml` (default 0.05) and state whether the two comparisons need a correction.
 
-Q9 keeps the conflict model if its mean absolute error is lower than that of the leaky dose. `TODO(PI)`: state whether "lower" needs a test or a minimum difference.
+Q6 keeps the conflict model if its mean absolute error is lower than that of the leaky dose. `TODO(PI)`: state whether "lower" needs a test or a minimum difference.
 
 ### Data exclusion
 Journeys with a technical failure that prevents rating collection for more than 10 % of planned rating times are excluded. `TODO(PI)`: confirm this rule.
