@@ -72,7 +72,8 @@ weeks_per_quarter = [13, 11]
 [schedule]
 # Gantt chart of the proposal, revision of 17 December 2026: 30 months in 10 quarters.
 quarters = 10
-# First and last quarter of data collection on the road.
+# First and last quarter of data collection on the road (Approach and Resources sections).
+# The bars of the Gantt chart also cover the analysis that follows.
 windows = { wp13 = [3, 5], wp23 = [3, 5], wp43 = [8, 9] }
 # Sites that run each study.
 sites = { wp13 = ["ucl"], wp23 = ["ucl", "glasgow"], wp43 = ["ucl", "glasgow"] }

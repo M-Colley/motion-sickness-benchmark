@@ -127,7 +127,7 @@ def site_peaks(plan: Planning) -> pd.DataFrame:
     """Peak driving days per week for each site, with the quarters where it occurs."""
     table = site_quarter_table(plan)
     rows = []
-    for (site, weeks), g in table.groupby(["site", "weeks_per_quarter"], sort=True):
+    for (site, weeks), g in table.groupby(["site", "weeks_per_quarter"], sort=False):
         peak = g.days_per_week.max()
         at = g.loc[g.days_per_week >= peak - 1e-9, "quarter"].tolist()
         rows.append(
