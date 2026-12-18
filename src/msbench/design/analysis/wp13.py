@@ -21,7 +21,7 @@ the one with the highest share of warned onsets at no more than
 
 H1 holds if, on the test journeys, the conflict forecast warns of more onsets
 than both baselines (exact one-sided McNemar test on the onset journeys, level
-``h1.alpha_one_sided``) and keeps the false-alarm limit. Decision point Q9 keeps the
+``h1.alpha_one_sided``) and keeps the false-alarm limit. Decision point Q6 keeps the
 conflict model only if its 2-min forecast error is lower than that of the
 leaky dose with a personal gain.
 """

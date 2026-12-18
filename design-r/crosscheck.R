@@ -168,7 +168,7 @@ h1_false_alarms <- function(plan) {
 
 # ---------------------------------------------------------------- load
 
-# load.totals and load.peak_table, as one table of quantities.
+# load.totals, load.peak_table and load.site_peaks, as one table of quantities.
 load_table <- function(plan) {
   ld <- plan$load
   journeys <- c(wp13 = plan$wp13$n * plan$wp13$journeys,
@@ -184,11 +184,34 @@ load_table <- function(plan) {
     driver_days_road = driving_days, technician_days_road = driving_days,
     track_days = track_days, driver_days_total = driving_days + track_days,
     session_hours = sessions * ld$session_h)
+  sc <- plan$schedule
+  per_site <- sapply(names(journeys), function(study) {
+    journeys[[study]] * (1 + ld$over_recruitment) / ld$sessions_per_day / length(sc$sites[[study]])
+  })
+  window_quarters <- sapply(names(journeys), function(study) {
+    diff(as.numeric(sc$windows[[study]])) + 1
+  })
   for (study in names(journeys)) {
-    per_site <- journeys[[study]] * (1 + ld$over_recruitment) / ld$sessions_per_day / ld$sites[[study]]
     for (weeks in ld$weeks_per_quarter) {
       values[[sprintf("peak_%s_%dwk", study, as.integer(weeks))]] <-
-        per_site / (ld$window_quarters[[study]] * weeks)
+        per_site[[study]] / (window_quarters[[study]] * weeks)
+    }
+  }
+  # Site peaks: the rates of all studies that run at a site in one quarter add up.
+  all_sites <- sort(unique(unlist(sc$sites)))
+  for (site in all_sites) {
+    for (weeks in ld$weeks_per_quarter) {
+      rate <- sapply(seq_len(sc$quarters), function(q) {
+        sum(sapply(names(journeys), function(study) {
+          win <- as.numeric(sc$windows[[study]])
+          if (site %in% sc$sites[[study]] && q >= win[1] && q <= win[2]) {
+            per_site[[study]] / (window_quarters[[study]] * weeks)
+          } else {
+            0
+          }
+        }))
+      })
+      values[[sprintf("peak_site_%s_%dwk", site, as.integer(weeks))]] <- max(rate)
     }
   }
   quantities(values)

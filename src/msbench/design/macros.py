@@ -32,6 +32,14 @@ REQUIRED = (
     "loadParticipantsOver",
     "loadDriverDays",
     "loadTrackDays",
+    "projectMonths",
+    "projectQuarters",
+    "loadPeakUcl",
+    "loadPeakUclTight",
+    "loadPeakGlasgow",
+    "loadPeakGlasgowTight",
+    "loadPeakTrial",
+    "loadPeakTrialTight",
 )
 
 
@@ -78,6 +86,32 @@ def build_macros(values: dict[str, float]) -> dict[str, tuple[str, str]]:
         "loadDriverDays": (str(round(v["load.driver_days_road"])), "driver days, public roads"),
         "loadDriverDaysTotal": (str(round(v["load.driver_days_total"])), "driver days with track"),
         "loadTrackDays": (str(int(v["load.track_days"])), "track days"),
+        "projectMonths": (str(int(v["plan.schedule.months"])), "project duration, months"),
+        "projectQuarters": (str(int(v["plan.schedule.quarters"])), "project duration, quarters"),
+        "loadPeakUcl": (
+            _fmt(v["load.peak_site_ucl_13wk"], 1),
+            "driving days per week at UCL, quarters of 13 weeks (WP1.3 and WP2.3 overlap)",
+        ),
+        "loadPeakUclTight": (
+            _fmt(v["load.peak_site_ucl_11wk"], 1),
+            "same, quarters of 11 working weeks",
+        ),
+        "loadPeakGlasgow": (
+            _fmt(v["load.peak_site_glasgow_13wk"], 1),
+            "driving days per week at Glasgow (peak in WP4.3), quarters of 13 weeks",
+        ),
+        "loadPeakGlasgowTight": (
+            _fmt(v["load.peak_site_glasgow_11wk"], 1),
+            "same, quarters of 11 working weeks",
+        ),
+        "loadPeakTrial": (
+            _fmt(v["load.peak_wp43_13wk"], 1),
+            "driving days per site and week in WP4.3, quarters of 13 weeks",
+        ),
+        "loadPeakTrialTight": (
+            _fmt(v["load.peak_wp43_11wk"], 1),
+            "same, quarters of 11 working weeks",
+        ),
     }
 
 

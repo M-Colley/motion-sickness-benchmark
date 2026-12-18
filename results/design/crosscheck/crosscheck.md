@@ -14,7 +14,7 @@ Analytic values: absolute difference at most 0.0005. Other values: relative diff
 | h1_precision | half_width_wilson | 10 | 0 | 3.7e-07 |  |
 | h1_false_alarms | rate_lo | 4 | 0 | 4.65e-07 |  |
 | h1_false_alarms | rate_hi | 4 | 0 | 3.83e-06 |  |
-| load | value | 15 | 0 | 4.55e-06 |  |
+| load | value | 19 | 0 | 4.55e-06 |  |
 | h3_reps_stats | t_ni | 500 | 0 | 4.99e-06 |  |
 | h3_reps_stats | t_sup | 500 | 0 | 5e-06 |  |
 | h3_reps_power | value | 3 | 0 | 0 |  |

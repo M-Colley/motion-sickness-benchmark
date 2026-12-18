@@ -217,8 +217,12 @@ Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (ro
 | technician days, public roads | 336 | ±0 | 336 | yes |
 | driver days with track | 361 | ±0 | 361 | yes |
 | track days | 25 | ±0 | 25 | yes |
+| peak driving days per week at UCL (Q3 to Q5), quarters of 13 weeks | 3.100 | ±0.05 | 3.138 | yes |
+| same, 11 working weeks | 3.700 | ±0.05 | 3.709 | yes |
+| peak driving days per site and week in WP4.3 (Q8 to Q9), quarters of 13 weeks | 2.500 | ±0.05 | 2.492 | yes |
+| same, 11 working weeks | 2.900 | ±0.05 | 2.945 | yes |
 
-The peak load is 2.5 to 3.8 driving days per site per week (`load_peaks.csv`, 13 and 11 working weeks per quarter). It depends on the assumed length of the study windows.
+The road load follows the windows of data collection in the proposal (revision of 17 December 2026): WP1.3 at UCL and WP2.3 at both sites in Q3 to Q5, WP4.3 at both sites in Q8 to Q9. The peak is 3.1 driving days per week at UCL for quarters of 13 working weeks and 3.7 for quarters of 11. It occurs in Q3 to Q5, where WP1.3 and WP2.3 overlap at UCL. Glasgow carries WP2.3 alone in Q3 to Q5 (2.2 and 2.5 driving days per week), so its peak is in Q8 to Q9, where WP4.3 needs 2.5 and 2.9 at each site. `load_sites.csv` lists the peak per site and `load_quarters.csv` the load per site and quarter. `load_peaks.csv` lists the rate per study.
 
 **The G1 powers do not reproduce.** The plan's default decision rules (B1.3) give a pass power near 1 at SD_pc 0.4, because the method-of-moments estimate of the person-by-cue variance is precise at n = 40 with three replicates. The pass power is 0.60 at SD_pc 0.2 and 0.95 at SD_pc 0.3 (SD_day 0.44), so 0.70 lies near SD_pc 0.21. The "no worthwhile benefit" power at SD_pc 0 is 0.82 to 0.90, against 0.37 in the proposal. No single rescaling of SD_pc explains both values. The proposal's numbers came from a simulation whose code is not in either repository. Its definition of SD_pc or of the benefit bound probably differs from the defaults. `g1_power.csv` gives the full grid.
 
@@ -240,6 +244,10 @@ The peak load is 2.5 to 3.8 driving days per site per week (`load_peaks.csv`, 13
 | `\hOnePrecision`, `\hOneEvents` | H1 half-width and expected onsets, pooled cue-free journeys | `section2.2-approach.tex` |
 | `\loadJourneys`, `\loadParticipants`, `\loadSessions`, `\loadParticipantsOver` | road journeys, participants, sessions, participants with over-recruitment | `section8-resources.tex`, `section16-research_human_participation.tex` |
 | `\loadDriverDays`, `\loadTrackDays` | driver days on public roads, track days | `section8-resources.tex` |
+| `\projectMonths`, `\projectQuarters` | project duration in months and quarters | `section8-resources.tex` |
+| `\loadPeakUcl`, `\loadPeakUclTight` | driving days per week at UCL in Q3 to Q5, quarters of 13 and of 11 working weeks | `section8-resources.tex` |
+| `\loadPeakGlasgow`, `\loadPeakGlasgowTight` | peak at Glasgow (Q8 to Q9, WP4.3) | `section8-resources.tex` |
+| `\loadPeakTrial`, `\loadPeakTrialTight` | driving days per site and week in WP4.3 (Q8 to Q9) | `section8-resources.tex` |
 
 ### Assumptions beyond the proposal
 
@@ -249,7 +257,7 @@ The peak load is 2.5 to 3.8 driving days per site per week (`load_peaks.csv`, 13
 - WP2.3: the between-person SD of the log build-up rate is the SD of `p log(k1)` over the individual Oman fits of `msbench population`.
 - WP2.3: cue effect −0.117 in log rate (the 11 % reduction of the sled data) and a habituation trend of −0.03 per journey. Neither changes the G1 decision, which uses within-person contrasts.
 - G1 decision rules: the defaults of the build plan (B1.3), because the code of the proposal's G1 simulation is not available.
-- Load: the length of each study window in quarters is a placeholder (`TODO(PI)` in `planning.toml`). It changes only the peak load per week.
+- Load: the windows of data collection come from the proposal (`[schedule]` in `planning.toml`, revision of 17 December 2026). Each study spreads its driving days evenly over its sites and over the weeks of its window.
 - H1: one-sided level 0.05 for the comparisons with the baselines and an earliest valid alarm 10 min before onset (`TODO(PI)` in `planning.toml`).
 
 ### Pre-registration drafts

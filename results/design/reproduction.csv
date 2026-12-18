@@ -25,3 +25,7 @@ load.driver_days_road,336,0,336,0,True
 load.technician_days_road,336,0,336,0,True
 load.driver_days_total,361,0,361,0,True
 load.track_days,25,0,25,0,True
+load.peak_site_ucl_13wk,3.1,0.05,3.13846,0.0384615,True
+load.peak_site_ucl_11wk,3.7,0.05,3.70909,0.00909091,True
+load.peak_wp43_13wk,2.5,0.05,2.49231,-0.00769231,True
+load.peak_wp43_11wk,2.9,0.05,2.94545,0.0454545,True

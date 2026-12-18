@@ -1,6 +1,7 @@
-# Values to reproduce (plan of 5 December 2026, Section 4.2). The design commands never
-# read these to compute anything; `msbench design macros` only compares its results with
-# them and writes the comparison to results/design/reproduction.csv.
+# Values to reproduce (plan of 5 December 2026, Section 4.2). The road load peaks come
+# from the proposal revision of 17 December 2026. The design commands never read these to
+# compute anything; `msbench design macros` only compares its results with them and writes
+# the comparison to results/design/reproduction.csv.
 
 [values]
 "h3.power_ni_t" = [0.79, 0.01]
@@ -29,3 +30,7 @@
 "load.technician_days_road" = [336, 0]
 "load.driver_days_total" = [361, 0]
 "load.track_days" = [25, 0]
+"load.peak_site_ucl_13wk" = [3.1, 0.05]
+"load.peak_site_ucl_11wk" = [3.7, 0.05]
+"load.peak_wp43_13wk" = [2.5, 0.05]
+"load.peak_wp43_11wk" = [2.9, 0.05]

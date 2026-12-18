@@ -101,6 +101,85 @@ def test_load_values_reproduce(plan):
     assert t["track_days"] == 25 and t["driver_days_total"] == 361
 
 
+def test_schedule_validation(plan, tmp_path):
+    text = PLANNING_FILE.read_text()
+    bad = tmp_path / "bad.toml"
+    cases = {
+        "windows = { wp13 = [3, 5]": ("windows = { wp13 = [3, 11]", "schedule.windows.wp13"),
+        "wp23 = [3, 5], wp43": ("wp23 = [5, 3], wp43", "schedule.windows.wp23"),
+        "windows = { wp13 = [3, 5], wp23 = [3, 5], wp43 = [8, 9] }": (
+            "windows = { wp13 = [3, 5], wp23 = [3, 5] }",
+            "exactly wp13",
+        ),
+        'wp13 = ["ucl"]': ("wp13 = []", "at least one site"),
+        "G2 = 7": ("G2 = 11", "schedule.G2"),
+        "model_decision_quarter = 6": ("model_decision_quarter = 0", "model_decision_quarter"),
+    }
+    for old, (new, match) in cases.items():
+        assert old in text
+        bad.write_text(text.replace(old, new))
+        with pytest.raises(ValueError, match=match):
+            load_planning(bad)
+    sc = plan.schedule
+    assert sc.window_quarters("wp43") == 2 and sc.window_quarters("wp13") == 3
+    assert sc.n_sites("wp13") == 1 and sc.n_sites("wp23") == 2
+
+
+def test_load_totals_unchanged(plan):
+    t = load.totals(plan)
+    assert (t["journeys"], t["participants"], t["sessions"]) == (560, 144, 672)
+    assert t["driver_days_road"] == 336 and t["track_days"] == 25
+    assert t["driver_days_total"] == 361
+
+
+def test_site_peaks(plan):
+    peaks = load.site_peaks(plan).set_index(["site", "weeks_per_quarter"])
+    expected = {
+        ("ucl", 13): 3.138,
+        ("ucl", 11): 3.709,
+        ("glasgow", 13): 2.492,
+        ("glasgow", 11): 2.945,
+    }
+    for key, value in expected.items():
+        assert peaks.loc[key, "peak_days_per_week"] == pytest.approx(value, abs=5e-4)
+    assert (peaks.loc["ucl"].quarters == "Q3 to Q5").all()
+    assert (peaks.loc["glasgow"].quarters == "Q8 to Q9").all()
+    quarters = load.site_quarter_table(plan)
+    wp23_only = quarters[(quarters.site == "glasgow") & (quarters.quarter == 4)]
+    assert wp23_only.set_index("weeks_per_quarter").days_per_week.to_dict() == pytest.approx(
+        {13: 2.154, 11: 2.545}, abs=5e-4
+    )
+    per_study = (
+        load.peak_table(plan).set_index(["study", "weeks_per_quarter"]).days_per_site_per_week
+    )
+    for key, value in {
+        ("wp43", 13): 2.492,
+        ("wp43", 11): 2.945,
+        ("wp13", 13): 0.985,
+        ("wp13", 11): 1.164,
+        ("wp23", 13): 2.154,
+        ("wp23", 11): 2.545,
+    }.items():
+        assert per_study[key] == pytest.approx(value, abs=5e-4)
+    for weeks in (13, 11):
+        assert peaks.loc[("ucl", weeks), "peak_days_per_week"] == pytest.approx(
+            per_study[("wp13", weeks)] + per_study[("wp23", weeks)]
+        )
+    table = load.load_table(plan).set_index("quantity").value
+    assert table["peak_site_ucl_13wk"] == pytest.approx(3.138, abs=5e-4)
+
+
+def test_site_quarter_table_zero_outside_windows(plan):
+    t = load.site_quarter_table(plan)
+    assert len(t) == 2 * 2 * plan.schedule.quarters
+    idle = t[~t.quarter.between(3, 5) & ~t.quarter.between(8, 9)]
+    assert (idle.days_per_week == 0).all() and (idle.studies == "").all()
+    ucl = t[(t.site == "ucl") & (t.weeks_per_quarter == 13) & (t.quarter == 4)].iloc[0]
+    assert ucl.studies == "wp13+wp23"
+    glasgow = t[(t.site == "glasgow") & (t.weeks_per_quarter == 13) & (t.quarter == 8)].iloc[0]
+    assert glasgow.studies == "wp43"
+
+
 def test_expected_benefit_matches_monte_carlo():
     rng = np.random.default_rng(0)
     for delta, sd_pc in ((0.0, 0.2), (0.1, 0.3), (-0.1, 0.1)):
@@ -142,6 +221,12 @@ def test_numbers_tex_macro_names(plan, tmp_path):
     values = {f"h3.{k}": v for k, v in h3.key_values(plan).items()}
     values |= {f"h1.{k}": v for k, v in h1.key_values(plan).items()}
     values |= {f"load.{k}": v for k, v in load.totals(plan).items()}
+    values |= {
+        f"load.{r.quantity}": r.value
+        for r in load.load_table(plan).itertuples()
+        if r.quantity.startswith("peak_")
+    }
+    values |= {"plan.schedule.months": 30, "plan.schedule.quarters": 10}
     values |= {f"g1.{k}": 0.5 for k in ("pass_power", "no_benefit_power", "pass_power_low_sd",
                                          "no_benefit_power_low_sd")}  # fmt: skip
     p = plan.wp43
