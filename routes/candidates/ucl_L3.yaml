@@ -1,0 +1,17 @@
+id: L3
+site: UCL
+name: "Westway, Shepherd's Bush and Bayswater"
+purpose: "alternating fast and slow; WP4.3 and WP1.3"
+mode: shortest
+router: OSRM car profile (router.project-osrm.org), OpenStreetMap data, ODbL
+waypoints:
+  - {name: "UCL, Gower Street", lat: 51.52470, lon: -0.13380}
+  - {name: "Marylebone Road, Baker Street", lat: 51.52260, lon: -0.15600}
+  - {name: "Shepherd's Bush Green", lat: 51.50450, lon: -0.21950}
+  - {name: "Holland Park Avenue", lat: 51.50720, lon: -0.20450}
+  - {name: "Bayswater Road", lat: 51.51050, lon: -0.18000}
+  - {name: "Marble Arch", lat: 51.51310, lon: -0.15900}
+  - {name: "Marylebone Road, Gloucester Place", lat: 51.52180, lon: -0.16050}
+  - {name: "UCL, Gower Street", lat: 51.52470, lon: -0.13380}
+status: candidate
+notes: TODO(PI) drive once without participants; check traffic, legality, safe stopping places and parking

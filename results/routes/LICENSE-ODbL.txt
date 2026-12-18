@@ -1,0 +1,12 @@
+Route data in this folder are derived from OpenStreetMap.
+
+(c) OpenStreetMap contributors. The data are available under the Open Database Licence
+(ODbL) 1.0: https://opendatacommons.org/licenses/odbl/1-0/ and https://www.openstreetmap.org/copyright
+
+Files covered: route geometries (GeoJSON, the lat and lon columns of the CSV files, the
+PDF maps) and quantities computed from them (speed, curvature, acceleration, provocation).
+Anyone who uses or redistributes these files must credit "(c) OpenStreetMap contributors"
+and must share a derived database under the ODbL.
+
+The code of msbench that produced them is MIT licensed. The ODbL applies to the data, not
+to the code.

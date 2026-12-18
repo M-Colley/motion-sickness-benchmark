@@ -1,0 +1,18 @@
+id: L1
+site: UCL
+name: "Regent's Park circles"
+purpose: "alternating calm and provoking; WP4.3 and WP1.3"
+mode: shortest
+router: OSRM car profile (router.project-osrm.org), OpenStreetMap data, ODbL
+waypoints:
+  - {name: "UCL, Gower Street", lat: 51.52470, lon: -0.13380}
+  - {name: "Park Square East", lat: 51.52450, lon: -0.14520}
+  - {name: "Park Road, Hanover Gate", lat: 51.52890, lon: -0.16710}
+  - {name: "Outer Circle, London Zoo", lat: 51.53560, lon: -0.15450}
+  - {name: "Outer Circle, Cumberland Terrace", lat: 51.53120, lon: -0.14580}
+  - {name: "Chester Road", lat: 51.52760, lon: -0.14820}
+  - {name: "Inner Circle, west", lat: 51.52660, lon: -0.15560}
+  - {name: "York Bridge", lat: 51.52390, lon: -0.15310}
+  - {name: "UCL, Gower Street", lat: 51.52470, lon: -0.13380}
+status: candidate
+notes: TODO(PI) drive once without participants; check traffic, legality, safe stopping places and parking

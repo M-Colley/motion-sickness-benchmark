@@ -1,0 +1,14 @@
+id: G1
+site: Glasgow
+name: "Great Western Road and Crow Road"
+purpose: "alternating calm and provoking; WP4.3 and WP1.3"
+mode: shortest
+router: OSRM car profile (router.project-osrm.org), OpenStreetMap data, ODbL
+waypoints:
+  - {name: "University Avenue, Gilmorehill", lat: 55.87230, lon: -4.28850}
+  - {name: "Crow Road, Jordanhill", lat: 55.88280, lon: -4.32230}
+  - {name: "Crow Road, Broomhill", lat: 55.87560, lon: -4.31950}
+  - {name: "Dumbarton Road, Partick", lat: 55.87080, lon: -4.30200}
+  - {name: "University Avenue, Gilmorehill", lat: 55.87230, lon: -4.28850}
+status: candidate
+notes: TODO(PI) drive once without participants; check traffic, legality, safe stopping places and parking

@@ -1,0 +1,14 @@
+id: G3
+site: Glasgow
+name: "Anniesland, Bearsden and Maryhill Road"
+purpose: "alternating; north-west loop; WP4.3 and WP1.3"
+mode: shortest
+router: OSRM car profile (router.project-osrm.org), OpenStreetMap data, ODbL
+waypoints:
+  - {name: "University Avenue, Gilmorehill", lat: 55.87230, lon: -4.28850}
+  - {name: "Great Western Road, Kelvindale", lat: 55.88620, lon: -4.31350, bearing: "300,45"}
+  - {name: "Bearsden Cross", lat: 55.91780, lon: -4.33290}
+  - {name: "Queen Margaret Drive", lat: 55.88300, lon: -4.28650}
+  - {name: "University Avenue, Gilmorehill", lat: 55.87230, lon: -4.28850}
+status: candidate
+notes: TODO(PI) drive once without participants; check traffic, legality, safe stopping places and parking
