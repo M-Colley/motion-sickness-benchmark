@@ -1,0 +1,16 @@
+quantity,value
+n_participants,40
+n_journeys,263
+share_without_symptoms,0
+mom_var_pc,0.0357593
+mom_var_day,0.14313
+mom_delta,-0.00612912
+t_pass,0.0327953
+g1_pass,1
+benefit_hat,0.103652
+benefit_upper_bound,0.13435
+no_worthwhile_benefit,0
+reml_var_pc,0.0370452
+reml_var_person,0.0279039
+reml_var_day,0.135069
+r_log_rate_truth,0.987046

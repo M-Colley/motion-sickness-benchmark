@@ -1,0 +1,5 @@
+set,journeys,rate_per_journey,count,rate_lo,rate_hi,limit
+pooled,104,0.5,52,0.373424,0.655683,1
+pooled,104,1,104,0.817072,1.21167,1
+held_out,40,0.5,20,0.305413,0.772209,1
+held_out,40,1,40,0.714415,1.36172,1

@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "motion-sickness-benchmark"
-version = "0.1.0"
+version = "0.2.0"
 description = "Open benchmark of motion sickness models on plug-in datasets, with a closed-loop track for mitigation optimisers."
 readme = "README.md"
 license = "MIT"
@@ -32,7 +32,9 @@ plot = ["matplotlib>=3.9"]
 closedloop = ["torch>=2.4", "botorch>=0.13", "dbo-torch"]
 # AutoML baseline (tier "automl"). AutoGluon supports Python 3.10 to 3.13.
 automl = ["autogluon.tabular[lightgbm,catboost,xgboost]>=1.6"]
-dev = ["pytest>=8", "ruff>=0.17", "matplotlib>=3.9"]
+# Design analysis of the CALM-RIDE road studies (msbench design).
+design = ["statsmodels>=0.14.4", "matplotlib>=3.9"]
+dev = ["pytest>=8", "ruff>=0.17", "matplotlib>=3.9", "statsmodels>=0.14.4"]
 
 [project.scripts]
 msbench = "msbench.cli:main"

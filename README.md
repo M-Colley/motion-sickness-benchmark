@@ -171,6 +171,107 @@ What would make it usable: a context input (state estimate and upcoming provocat
 
 The learner assumes population time constants and a linear cue response, while the passengers have their own. Its rating model and its 400 parameter samples are simple. A better estimator will do better, and the numbers above are a baseline for it.
 
+### Vision figure
+
+![Vision figure](results/figures/vision_journey.png)
+
+We simulated one passenger over 24 trials of 2 min. The controller switches the cue on when the forecast probability of MISC above 6 exceeds 0.05. Against an always-on cue, it saves 58 % of the cue at a mean MISC 0.58 higher. These numbers come from one passenger and are not the proposal's 29 to 83 % result.
+
+`msbench figures vision` redraws it in under 10 s. The plotted data are in [vision_journey.csv](results/figures/vision_journey.csv), the settings in [run_info.json](results/figures/run_info.json). The controller is `risk_bounded` in `closedloop/policies.py`. It is not part of the default policy set.
+
+## Design analysis
+
+`msbench design` computes the sample sizes, power, gate thresholds and road load of the CALM-RIDE road studies (WP1.3, WP2.3, WP4.3). Every planning value is in [`src/msbench/design/planning.toml`](src/msbench/design/planning.toml), and no command hard-codes one. Every computation exists a second time in R ([`design-r/`](design-r/)), and `msbench design crosscheck` compares the two on the same files.
+
+```bash
+pip install -e ".[design]"
+msbench design all --out results/design                 # full run
+msbench design all --quick --out results/design-quick   # CI size, under 5 min
+msbench design crosscheck --out results/design          # R replication, needs Rscript
+msbench design simulate-data --study wp43 --seed 1 --out data/sim/wp43
+```
+
+Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (road load), `macros`, `simulate-data`, `prereg-check`, `crosscheck`, `all`. Each step writes its tables and a `run_info.json` with versions, seed, git commit and parameters to `results/design/`.
+
+### Values of the proposal
+
+`results/design/reproduction.csv` compares every value of the plan (Section 4.2) with the result. `expected.toml` holds the plan's values and is read only for this comparison.
+
+| Quantity | Plan | Tolerance | Result | Reproduced |
+|---|---|---|---|---|
+| H3 non-inferiority power, t test | 0.790 | ±0.01 | 0.789 | yes |
+| same, normal approximation | 0.800 | ±0.01 | 0.800 | yes |
+| same at SD 1.29, t test | 0.570 | ±0.01 | 0.572 | yes |
+| same at SD 1.29, normal | 0.580 | ±0.01 | 0.583 | yes |
+| reading-speed superiority power | 0.990 | ±0.01 | 0.987 | yes |
+| joint H3 power, independent outcomes | 0.780 | ±0.02 | 0.778 | yes |
+| n for power 0.80, margin 0.4 | 75 | ±1 | 75 | yes |
+| n for power 0.80, margin 0.3 | 151 | ±1 | 151 | yes |
+| n for power 0.80, margin 0.2 | 467 | ±1 | 467 | yes |
+| non-inferiority power at cost 0.20 | 0.390 | ±0.01 | 0.387 | yes |
+| H1 half-width, 52 onsets, p 0.5 | 0.140 | ±0.01 | 0.136 | yes |
+| same, p 0.7 | 0.120 | ±0.01 | 0.125 | yes |
+| H1 half-width, 20 onsets, p 0.5 | 0.220 | ±0.01 | 0.219 | yes |
+| same, p 0.7 | 0.200 | ±0.01 | 0.201 | yes |
+| G1 pass power, SD_day 0.44, SD_pc 0.4 | 0.700 | ±0.05 | 0.998 | **no** |
+| G1 no-benefit power, SD_day 0.44, SD_pc 0 | 0.370 | ±0.05 | 0.819 | **no** |
+| G1 pass power, SD_day 0.3 | 0.850 | ±0.05 | 1 | **no** |
+| G1 no-benefit power, SD_day 0.3 | 0.850 | ±0.05 | 0.995 | **no** |
+| road journeys | 560 | ±0 | 560 | yes |
+| participants | 144 | ±0 | 144 | yes |
+| sessions | 672 | ±0 | 672 | yes |
+| participants with over-recruitment | 173 | ±0.5 | 172.800 | yes |
+| driver days, public roads | 336 | ±0 | 336 | yes |
+| technician days, public roads | 336 | ±0 | 336 | yes |
+| driver days with track | 361 | ±0 | 361 | yes |
+| track days | 25 | ±0 | 25 | yes |
+| peak driving days per week at UCL (Q3 to Q5), quarters of 13 weeks | 3.100 | ±0.05 | 3.138 | yes |
+| same, 11 working weeks | 3.700 | ±0.05 | 3.709 | yes |
+| peak driving days per site and week in WP4.3 (Q8 to Q9), quarters of 13 weeks | 2.500 | ±0.05 | 2.492 | yes |
+| same, 11 working weeks | 2.900 | ±0.05 | 2.945 | yes |
+
+The road load follows the windows of data collection in the proposal (revision of 17 December 2026): WP1.3 at UCL and WP2.3 at both sites in Q3 to Q5, WP4.3 at both sites in Q8 to Q9. The peak is 3.1 driving days per week at UCL for quarters of 13 working weeks and 3.7 for quarters of 11. It occurs in Q3 to Q5, where WP1.3 and WP2.3 overlap at UCL. Glasgow carries WP2.3 alone in Q3 to Q5 (2.2 and 2.5 driving days per week), so its peak is in Q8 to Q9, where WP4.3 needs 2.5 and 2.9 at each site. `load_sites.csv` lists the peak per site and `load_quarters.csv` the load per site and quarter. `load_peaks.csv` lists the rate per study.
+
+**The G1 powers do not reproduce.** The plan's default decision rules (B1.3) give a pass power near 1 at SD_pc 0.4, because the method-of-moments estimate of the person-by-cue variance is precise at n = 40 with three replicates. The pass power is 0.60 at SD_pc 0.2 and 0.95 at SD_pc 0.3 (SD_day 0.44), so 0.70 lies near SD_pc 0.21. The "no worthwhile benefit" power at SD_pc 0 is 0.82 to 0.90, against 0.37 in the proposal. No single rescaling of SD_pc explains both values. The proposal's numbers came from a simulation whose code is not in either repository. Its definition of SD_pc or of the benefit bound probably differs from the defaults. `g1_power.csv` gives the full grid.
+
+### Macros for the proposal
+
+`results/design/numbers.tex` defines one macro per number. After `\input{numbers}` the macros replace the hard-coded numbers below. The files are those named in the build plan (Section 10). The macros not in this table are extras for sensitivity statements.
+
+| Macro | Quantity | Proposal file |
+|---|---|---|
+| `\powerNI` | H3 non-inferiority power (paired t test) | `section2.2-approach.tex`, `section16-research_human_participation.tex` |
+| `\powerNIhighSD` | same at the high SD of the paired difference | `section2.2-approach.tex` |
+| `\powerSup` | reading-speed superiority power | `section2.2-approach.tex` |
+| `\powerJoint` | joint H3 power, independent outcomes | `section2.2-approach.tex`, `section16-research_human_participation.tex` |
+| `\nPlanned` | WP4.3 sample size | `section2.2-approach.tex`, `section16-research_human_participation.tex` |
+| `\marginNI` | non-inferiority margin (MISC points) | `section2.2-approach.tex` |
+| `\costSim` | comfort cost of the controller in the cross-model simulation | `section2.2-approach.tex` |
+| `\sdPaired`, `\sdPairedHigh` | SD of the paired MISC difference and its upper value | `section2.2-approach.tex` |
+| `\gonePowerPass`, `\gonePowerNull`, `\gonePowerLowSD` | G1 pass power, "no worthwhile benefit" power, pass power at day-to-day SD 0.3 | `section2.2-approach.tex` |
+| `\hOnePrecision`, `\hOneEvents` | H1 half-width and expected onsets, pooled cue-free journeys | `section2.2-approach.tex` |
+| `\loadJourneys`, `\loadParticipants`, `\loadSessions`, `\loadParticipantsOver` | road journeys, participants, sessions, participants with over-recruitment | `section8-resources.tex`, `section16-research_human_participation.tex` |
+| `\loadDriverDays`, `\loadTrackDays` | driver days on public roads, track days | `section8-resources.tex` |
+| `\projectMonths`, `\projectQuarters` | project duration in months and quarters | `section8-resources.tex` |
+| `\loadPeakUcl`, `\loadPeakUclTight` | driving days per week at UCL in Q3 to Q5, quarters of 13 and of 11 working weeks | `section8-resources.tex` |
+| `\loadPeakGlasgow`, `\loadPeakGlasgowTight` | peak at Glasgow (Q8 to Q9, WP4.3) | `section8-resources.tex` |
+| `\loadPeakTrial`, `\loadPeakTrialTight` | driving days per site and week in WP4.3 (Q8 to Q9) | `section8-resources.tex` |
+
+### Assumptions beyond the proposal
+
+`planning.toml` marks each with a comment.
+
+- WP2.3: 5 % of journeys missing at random.
+- WP2.3: the between-person SD of the log build-up rate is the SD of `p log(k1)` over the individual Oman fits of `msbench population`.
+- WP2.3: cue effect −0.117 in log rate (the 11 % reduction of the sled data) and a habituation trend of −0.03 per journey. Neither changes the G1 decision, which uses within-person contrasts.
+- G1 decision rules: the defaults of the build plan (B1.3), because the code of the proposal's G1 simulation is not available.
+- Load: the windows of data collection come from the proposal (`[schedule]` in `planning.toml`, revision of 17 December 2026). Each study spreads its driving days evenly over its sites and over the weeks of its window.
+- H1: one-sided level 0.05 for the comparisons with the baselines and an earliest valid alarm 10 min before onset (`TODO(PI)` in `planning.toml`).
+
+### Pre-registration drafts
+
+[`src/msbench/design/prereg/`](src/msbench/design/prereg/) holds drafts for WP1.3, WP2.3 and WP4.3 with the headings of the OSF Preregistration template. `msbench design prereg-check` runs each pre-registered analysis on a simulated dataset in the plug-in folder format and writes `prereg_check/<study>.md`. Open choices are marked `TODO(PI)`.
+
 ## Limits
 
 - Exposure in three datasets ended at a stop rating, so the duration of the motion carries information about the outcome. Scores are comparable between entrants and optimistic in absolute terms. A flexible regressor can exploit this much more than an accumulator. In a first run, AutoGluon saw the input at the time of each rating and predicted the rating at an early stop (always the stop rating) on `reuten_cues` with an RMSE of 0.48, against 3.7 to 3.9 for every other entrant. Its features now end before the rating. After an early stop, the shorter exposure still tells it that the stop rating was reached.
