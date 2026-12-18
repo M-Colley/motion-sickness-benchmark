@@ -95,6 +95,12 @@ def _report(args: argparse.Namespace) -> None:
 
 
 def _figures(args: argparse.Namespace) -> None:
+    if args.which == "vision":
+        from .figures.vision_journey import run
+
+        for path in run(Path(args.out), args.seed):
+            print(path)
+        return
     from .plots import make_figures
 
     for path in make_figures(Path(args.results)):
@@ -141,7 +147,12 @@ def main(argv: list[str] | None = None) -> None:
     report.add_argument("--results", default="results/prediction")
     report.set_defaults(func=_report)
     figures = sub.add_parser("figures", help="draw figures from the result tables")
-    figures.add_argument("--results", default="results")
+    figures.add_argument(
+        "which", nargs="?", choices=("all", "vision"), default="all", help="default: all tables"
+    )
+    figures.add_argument("--results", default="results", help="result tables (all)")
+    figures.add_argument("--out", default="results/figures", help="output folder (vision)")
+    figures.add_argument("--seed", type=int, default=0, help="seed of the simulation (vision)")
     figures.set_defaults(func=_figures)
     from .design.cli import add_parser as add_design_parser
 
