@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-from msbench.closedloop.environment import CueEnv, Journey, Passenger
-from msbench.closedloop.policies import FixedPolicy, GreyBoxPolicy, RandomPolicy
+from msbench.closedloop.environment import Context, CueEnv, Journey, Passenger
+from msbench.closedloop.policies import FixedPolicy, GreyBoxPolicy, RandomPolicy, RiskBoundedPolicy
 
 PASSENGER = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.3)
 JOURNEY = Journey(amplitude=np.full(12, 1.5))
@@ -104,7 +104,7 @@ def test_context_policies_stay_out_of_the_default_set():
     """The default set is the one behind results/closedloop."""
     from msbench.closedloop.experiment import OPTIONAL_POLICY_NAMES, POLICY_NAMES
 
-    assert OPTIONAL_POLICY_NAMES == ("dbo_context", "bo_context")
+    assert OPTIONAL_POLICY_NAMES == ("dbo_context", "bo_context", "risk_bounded")
     assert not set(OPTIONAL_POLICY_NAMES) & set(POLICY_NAMES)
 
 
@@ -221,3 +221,53 @@ def test_usable_fits_drop_values_at_a_search_bound():
     kept = usable_fits(pd.DataFrame(rows))
     assert len(kept) == 1
     assert kept.iloc[0].to_dict() == pytest.approx(mid)
+
+
+def _ctx(amps, trial_s=120.0):
+    return Context(0, len(amps), amps[0], 0.0, trial_s, tuple(amps))
+
+
+def _risk_bounded(seed=0):
+    policy = RiskBoundedPolicy(n_particles=200)
+    policy.reset(12, seed)
+    return policy
+
+
+def test_risk_bounded_reads_planning_values():
+    policy = RiskBoundedPolicy()
+    assert (policy.s_crit, policy.epsilon, policy.preview_s) == (6, 0.05, 40)
+
+
+def test_risk_bounded_off_without_provocation():
+    policy = _risk_bounded()
+    assert policy.suggest(_ctx([0.0] * 3)) == 0.0
+    assert not policy.pause_task
+
+
+def test_risk_bounded_full_and_pause_under_strong_provocation():
+    policy = _risk_bounded()
+    assert policy.suggest(_ctx([100.0] * 3)) == 1.0
+    assert policy.pause_task
+
+
+def test_risk_bounded_exceedance_falls_with_intensity():
+    policy = _risk_bounded()
+    # Particles with a negative efficacy (the prior allows it) get worse with the cue,
+    # so monotonicity holds for the efficacious part of the prior only.
+    policy._eff = np.abs(policy._eff)
+    for amp in (0.5, 20.0, 40.0):
+        policy.suggest(_ctx([amp] * 2))
+    for f in policy.forecasts:
+        assert np.all(np.diff(f["exceed"]) <= 1e-12)
+        assert f["q05"] <= f["mean"] <= f["q95"]
+
+
+def test_risk_bounded_is_deterministic_and_registered():
+    from msbench.closedloop.experiment import make_policy
+
+    runs = []
+    for _ in range(2):
+        policy = make_policy("risk_bounded", (3.3, 0.8), 55.0, 650.0)
+        _, results = run(policy, seed=5)
+        runs.append([r.x for r in results])
+    assert runs[0] == runs[1]

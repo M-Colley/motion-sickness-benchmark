@@ -1,0 +1,7 @@
+study,journeys,sessions,driving_days,sites,driving_days_per_site,window_quarters,first_quarter,last_quarter,weeks_per_quarter,days_per_site_per_week
+wp13,64,76.8,38.4,1,38.4,3,3,5,13,0.984615
+wp13,64,76.8,38.4,1,38.4,3,3,5,11,1.16364
+wp23,280,336,168,2,84,3,3,5,13,2.15385
+wp23,280,336,168,2,84,3,3,5,11,2.54545
+wp43,216,259.2,129.6,2,64.8,2,8,9,13,2.49231
+wp43,216,259.2,129.6,2,64.8,2,8,9,11,2.94545

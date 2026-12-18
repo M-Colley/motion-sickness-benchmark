@@ -1,0 +1,8 @@
+Package: msbenchdesignr
+Type: Project
+Title: R replication of the msbench design analysis
+Version: 0.1.0
+Imports:
+    jsonlite,
+    lme4,
+    survival
