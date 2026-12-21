@@ -36,12 +36,25 @@ CONTROL, TREATED = "always_on", "forecast_driven"
 
 def journey_table(folder: Path, plan: Planning) -> pd.DataFrame:
     """One row per journey: arm, period, sequence, site, journey-mean MISC and reading outcomes."""
-    sessions = pd.read_csv(folder / "sessions.csv")
-    ratings = pd.read_csv(folder / "ratings.csv")
-    task = pd.read_csv(folder / "task.csv")
-    exposure = pd.read_csv(folder / "exposure.csv")
+    return build_table(
+        pd.read_csv(folder / "sessions.csv"),
+        pd.read_csv(folder / "ratings.csv"),
+        pd.read_csv(folder / "task.csv"),
+        float(pd.read_csv(folder / "exposure.csv")["stop"].max()),
+        plan,
+    )
+
+
+def build_table(
+    sessions: pd.DataFrame,
+    ratings: pd.DataFrame,
+    task: pd.DataFrame,
+    journey_s: float,
+    plan: Planning,
+) -> pd.DataFrame:
+    """Journey table from the tables of a study folder. ``journey_s`` is the planned length."""
     step = plan.measures.rating_interval_s
-    planned = np.arange(step, exposure["stop"].max() + step / 2, step)
+    planned = np.arange(step, journey_s + step / 2, step)
     rows = []
     for (pid, sid), g in ratings.groupby(["participant", "session"]):
         values = g.sort_values("t")["value"].to_numpy(dtype=float)

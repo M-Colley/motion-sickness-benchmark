@@ -16,7 +16,7 @@ pytest.importorskip("statsmodels")
 from msbench.design import g1, h1, h3, load
 from msbench.design.macros import MACRO_NAME, REQUIRED, macro_names, write_numbers_tex
 from msbench.design.planning import PLANNING_FILE, load_planning
-from msbench.design.reading import summarise_task
+from msbench.design.reading import chance_of_early_end, summarise_task
 
 
 @pytest.fixture(scope="module")
@@ -264,6 +264,15 @@ def test_summarise_task():
     assert out["usable_event"] == 1 and out["usable_time_s"] == pytest.approx(48.0)
 
 
+def test_chance_of_early_end_matches_monte_carlo():
+    correct = np.random.default_rng(0).random((40_000, 39)) < 0.92
+    runs = np.lib.stride_tricks.sliding_window_view(correct, 5, axis=1).sum(-1)
+    simulated = (runs / 5 < 0.70).any(axis=1).mean()
+    assert chance_of_early_end(0.92, 39) == pytest.approx(simulated, abs=0.01)
+    assert chance_of_early_end(1.0, 39) == pytest.approx(0.0)
+    assert chance_of_early_end(0.5, 4) == pytest.approx(0.0)
+
+
 def test_simulated_folder_loads(plan, tmp_path):
     from msbench.datasets.folder import FolderDataset
     from msbench.design.simulate import simulate_study
@@ -273,3 +282,48 @@ def test_simulated_folder_loads(plan, tmp_path):
     assert len(sessions) == 36
     assert all(s.motion is not None and s.ratings.n >= 1 for s in sessions)
     assert set(pd.read_csv(folder / "task.csv").columns) >= {"crs", "usable_time_s"}
+
+
+def test_every_simulated_journey_uses_the_motion_of_its_own_route(plan):
+    """The rating model once took the drive of the first route for every later study."""
+    from msbench.design.simulate import amplitude_drive, study_routes
+
+    calm_first, provoking_first = study_routes("wp13", 1)
+    a, b = amplitude_drive(calm_first.motion), amplitude_drive(provoking_first.motion)
+    half = a.size // 2
+    assert a[:half].mean() < 0.7 * a[half:].mean()
+    assert b[half:].mean() < 0.7 * b[:half].mean()
+
+
+def test_simulated_trial_can_add_a_no_cue_arm(plan):
+    from msbench.design.replicate import ARMS
+    from msbench.design.simulate import simulate_journeys
+
+    journeys = list(simulate_journeys("wp43", plan, 3, quick=True, arms=ARMS))
+    assert len(journeys) == 12 * len(ARMS)
+    for j in journeys:
+        cue = j.result["x_s"]
+        assert (cue == 0.0).all() if j.row["condition"] == "no_cue" else cue.max() <= 1.0
+    routes = {(j.participant, j.route.name) for j in journeys}
+    assert len(routes) == 12
+
+
+def test_replicated_studies_report_every_contrast(plan):
+    from msbench.design import replicate
+
+    trial = replicate.trial_replicate(5, plan, quick=True)
+    for a, b in replicate.CONTRASTS:
+        for y in replicate.OUTCOMES:
+            expected = trial[f"{a}_{y}"] - trial[f"{b}_{y}"]
+            assert trial[f"{a}_vs_{b}_{y}_diff"] == pytest.approx(expected, abs=1e-9)
+    assert trial["always_on_misc"] < trial["no_cue_misc"]
+    assert trial["always_on_wpm"] < trial["no_cue_wpm"]
+    assert 0.0 < trial["no_cue_onset"] <= 1.0
+    assert 0.0 < trial["no_cue_symptom_free_min"] < 30.0
+
+    forecast = replicate.forecast_replicate(5, plan, quick=True)
+    errors = [forecast[f"current_rating_mae_{h:g}min"] for h in (2, 5, 10)]
+    assert errors == sorted(errors)
+
+    summary = replicate.summarise(pd.DataFrame([trial, {**trial, "seed": 6}]), "trial")
+    assert summary.set_index("quantity").loc["h3", "reps"] == 2

@@ -1,8 +1,9 @@
-"""``msbench design {h3,g1,h1,load,macros,simulate-data,prereg-check,crosscheck,all}``."""
+"""``msbench design {h3,g1,h1,load,macros,simulate-data,prereg-check,crosscheck,replicate,all}``."""
 
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 import time
 import tomllib
@@ -14,7 +15,8 @@ import pandas as pd
 from ._common import run_info, write_csv, write_run_info
 from .planning import Planning, load_planning
 
-STEPS = ("h3", "g1", "h1", "load", "macros", "simulate-data", "prereg-check", "crosscheck", "all")
+STEPS = ("h3", "g1", "h1", "load", "macros", "simulate-data", "prereg-check", "crosscheck",
+         "replicate", "all")  # fmt: skip
 REPO = Path(__file__).resolve().parents[3]
 
 # Replicates per mode. The quick mode keeps `msbench design all --quick` under 5 minutes in CI.
@@ -36,6 +38,9 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--seed", type=int, default=1)
     p.add_argument("--planning", default=None, help="planning.toml to use instead of the default")
     p.add_argument("--rscript", default=None, help="Rscript executable for crosscheck")
+    p.add_argument("--reps", type=int, default=200, help="simulated studies per cell (replicate)")
+    p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="for replicate")
+    p.add_argument("--routes", default="results/routes", help="planned routes (replicate)")
     p.set_defaults(func=main)
 
 
@@ -223,6 +228,21 @@ def step_crosscheck(out: Path, args) -> bool:
     return ok
 
 
+def step_replicate(plan: Planning, out: Path, args) -> None:
+    from .replicate import run
+
+    summary, frames = run(
+        plan, args.reps, args.seed, args.workers, Path(args.routes), quick=args.quick
+    )
+    write_csv(summary, out / "replicates_summary.csv")
+    for name, frame in frames.items():
+        write_csv(frame, out / f"replicates_{name}.csv")
+    params = {"reps": args.reps, "quick": args.quick, "studies": list(frames)}
+    write_run_info(out, {"replicate": run_info("design replicate", params, args.seed)})
+    decisions = summary[summary.quantity.str.contains("reject|^h1$|^h3$")]
+    print(decisions.round(3).to_string(index=False))
+
+
 def main(args: argparse.Namespace) -> None:
     plan = load_planning(Path(args.planning) if args.planning else None)
     if args.step == "simulate-data":
@@ -246,6 +266,8 @@ def main(args: argparse.Namespace) -> None:
         ok &= step_prereg(plan, out, args)
     if args.step == "crosscheck":
         ok &= step_crosscheck(out, args)
+    if args.step == "replicate":  # 200 studies per cell take about 30 min on two cores
+        step_replicate(plan, out, args)
     print(f"design {args.step}: {time.time() - t0:.0f} s, outputs in {out}")
     if not ok:
         sys.exit(1)

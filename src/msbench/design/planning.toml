@@ -11,7 +11,10 @@ sd_paired_misc = 1.0                     # SD of the paired journey-mean MISC di
 sd_paired_misc_range = [0.84, 1.29]
 margin = 0.4                             # non-inferiority margin in MISC points
 margin_range = [0.2, 0.4]
-comfort_cost = 0.07                      # controller minus always-on, cross-model simulation (PR #8)
+# Controller minus always-on in the cross-model simulation (PR #8), for the controller that minimises
+# sickness plus disruption on alternating routes. The WP3.2 risk rule costs more: see the risk_rule
+# arm in results/crossmodel_arms_*.
+comfort_cost = 0.07
 comfort_cost_range = [0.05, 0.20]
 dz_reading = 0.5                         # standardised paired effect on comprehension-weighted reading speed
 alpha_one_sided = 0.025                  # per co-primary outcome

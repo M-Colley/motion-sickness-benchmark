@@ -28,6 +28,7 @@ leaky dose with a personal gain.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import msmodels as ms
@@ -65,13 +66,19 @@ def entrants() -> dict[str, Entrant]:
     }
 
 
-def score_table(train, test, plan: Planning, n_spread: int = 7) -> pd.DataFrame:
+def fit_forecasters(train, n_spread: int = 7, n_starts: int = 3) -> dict:
+    """Group fit of every model forecaster on the training journeys."""
+    everything = np.ones(sum(s.ratings.n for s in train), bool)
+    return {
+        method: (e, fit_group(Design(e, train), everything, n_starts=n_starts, n_spread=n_spread))
+        for method, e in entrants().items()
+    }
+
+
+def score_table(train, test, plan: Planning, fits: dict, horizon: float) -> pd.DataFrame:
     """Scores at every rating time of every journey, for training and test journeys."""
-    horizon = plan.h1.warning_min * 60.0
     rows = []
-    for method, entrant in entrants().items():
-        fit = fit_group(Design(entrant, train), np.ones(sum(s.ratings.n for s in train), bool),
-                        n_spread=n_spread)  # fmt: skip
+    for method, (entrant, fit) in fits.items():
         for split, sessions in (("train", train), ("test", test)):
             design = Design(entrant, sessions)
             pred = design.predict(fit)
@@ -115,47 +122,78 @@ def onsets(sessions, plan: Planning) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def evaluate(scores: pd.DataFrame, onset: pd.DataFrame, theta: float, plan: Planning) -> dict:
+@dataclass(frozen=True)
+class Monitored:
+    """Scores of one method on one journey up to the onset or the end of the journey."""
+
+    participant: str
+    session: str
+    t: np.ndarray
+    score: np.ndarray
+    onset: float
+    """Time of the first rating at the onset level, NaN without an onset."""
+    stop: float
+
+
+def monitored(scores: pd.DataFrame, onset: pd.DataFrame) -> list[Monitored]:
+    """Scores of one method, split by journey and cut at the onset."""
+    out = []
+    merged = scores.merge(onset, on=["participant", "session"]).sort_values("t", kind="stable")
+    for (pid, sid), g in merged.groupby(["participant", "session"], sort=True):
+        t_on, end = float(g["onset_t"].iloc[0]), float(g["end_t"].iloc[0])
+        stop = t_on if np.isfinite(t_on) else end
+        keep = (g["t"] < stop).to_numpy()
+        t, score = g["t"].to_numpy()[keep], g["score"].to_numpy()[keep]
+        out.append(Monitored(pid, sid, t, score, t_on, stop))
+    return out
+
+
+def evaluate(journeys: list[Monitored], n_onsets: int, theta: float, plan: Planning) -> dict:
     """Warned onsets and false alarms of one method at threshold ``theta``."""
     warn_s = plan.h1.warning_min * 60.0
     window_s = plan.h1.alarm_window_min * 60.0
     hits, false_alarms, minutes, per_journey = 0, 0, 0.0, []
-    merged = scores.merge(onset, on=["participant", "session"])
-    for (pid, sid), g in merged.groupby(["participant", "session"], sort=True):
-        g = g.sort_values("t")
-        t_on = g["onset_t"].iloc[0]
-        stop = t_on if np.isfinite(t_on) else g["end_t"].iloc[0]
-        before = g[g["t"] < stop]
-        above = (before["score"] >= theta).to_numpy()
-        crossing = above & ~np.r_[False, above[:-1]]
-        times = before["t"].to_numpy()[crossing]
-        warned = bool(
-            np.isfinite(t_on) and np.any((times >= t_on - window_s) & (times <= t_on - warn_s))
-        )
-        fa = int(np.sum(times < t_on - window_s)) if np.isfinite(t_on) else int(times.size)
+    for j in journeys:
+        above = j.score >= theta
+        times = j.t[above & ~np.concatenate([[False], above[:-1]])]
+        has_onset = bool(np.isfinite(j.onset))
+        if has_onset:
+            warned = bool(np.any((times >= j.onset - window_s) & (times <= j.onset - warn_s)))
+            false_alarms += int(np.sum(times < j.onset - window_s))
+        else:
+            warned = False
+            false_alarms += int(times.size)
         hits += warned
-        false_alarms += fa
-        minutes += stop / 60.0
+        minutes += j.stop / 60.0
         per_journey.append(
-            {"participant": pid, "session": sid, "onset": np.isfinite(t_on), "warned": warned}
+            {
+                "participant": j.participant,
+                "session": j.session,
+                "onset": has_onset,
+                "warned": warned,
+            }
         )
-    n_onsets = int(onset["onset_t"].notna().sum())
     return {
         "onsets": n_onsets,
         "warned": hits,
         "hit_rate": hits / n_onsets if n_onsets else np.nan,
         "false_alarms": false_alarms,
         "fa_per_30min": false_alarms / (minutes / 30.0) if minutes > 0 else np.nan,
-        "journeys": pd.DataFrame(per_journey),
+        "journeys": per_journey,
     }
 
 
-def choose_threshold(scores: pd.DataFrame, onset: pd.DataFrame, plan: Planning) -> float:
-    """Highest share of warned onsets with at most the allowed false alarms per 30 min."""
+def choose_threshold(
+    journeys: list[Monitored], levels: np.ndarray, n_onsets: int, plan: Planning
+) -> float:
+    """Highest share of warned onsets with at most the allowed false alarms per 30 min.
+
+    ``levels`` holds the candidate thresholds.
+    """
     best, best_theta = -1.0, np.inf
     # Ascending thresholds: among equal hit rates the highest threshold wins.
-    for theta in np.unique(np.round(scores["score"].to_numpy(), 2)):
-        res = evaluate(scores, onset, theta, plan)
+    for theta in np.unique(np.round(levels, 2)):
+        res = evaluate(journeys, n_onsets, theta, plan)
         if res["fa_per_30min"] <= plan.h1.max_false_alarms_per_30min and res["hit_rate"] >= best:
             best, best_theta = res["hit_rate"], float(theta)
     return best_theta
@@ -174,17 +212,22 @@ def analyse(train_folder: Path, test_folder: Path, plan: Planning, n_spread: int
     test = [
         s for s in FolderDataset(test_folder).sessions if s.condition.get("condition") == "control"
     ]
-    scores = score_table(train, test, plan, n_spread=n_spread)
+    return analyse_sessions(train, test, plan, fit_forecasters(train, n_spread=n_spread))
+
+
+def analyse_sessions(train, test, plan: Planning, fits: dict):
+    """H1 decision, scores and onsets from the training and the held-out journeys."""
+    scores = score_table(train, test, plan, fits, plan.h1.warning_min * 60.0)
     on = {"train": onsets(train, plan), "test": onsets(test, plan)}
     out: dict[str, float] = {"n_train": len(train), "n_test": len(test)}
     warned = {}
+    n_onsets = {split: int(table["onset_t"].notna().sum()) for split, table in on.items()}
     for m in METHODS:
-        theta = choose_threshold(
-            scores[(scores.method == m) & (scores.split == "train")], on["train"], plan
-        )
-        res = evaluate(
-            scores[(scores.method == m) & (scores.split == "test")], on["test"], theta, plan
-        )
+        mine = scores[scores.method == m]
+        split = {k: monitored(mine[mine.split == k], on[k]) for k in on}
+        levels = mine.loc[mine.split == "train", "score"].to_numpy()
+        theta = choose_threshold(split["train"], levels, n_onsets["train"], plan)
+        res = evaluate(split["test"], n_onsets["test"], theta, plan)
         out.update(
             {
                 f"{m}_theta": theta,
@@ -192,9 +235,9 @@ def analyse(train_folder: Path, test_folder: Path, plan: Planning, n_spread: int
                 f"{m}_fa_per_30min": res["fa_per_30min"],
             }
         )
-        j = res["journeys"]
+        j = pd.DataFrame(res["journeys"])
         warned[m] = j[j.onset].set_index(["participant", "session"])["warned"]
-    out["test_onsets"] = int(on["test"]["onset_t"].notna().sum())
+    out["test_onsets"] = n_onsets["test"]
     for b in ("current_rating", "elapsed_time"):
         out[f"p_conflict_vs_{b}"] = mcnemar_one_sided(warned["conflict"], warned[b])
     out["h1"] = bool(
