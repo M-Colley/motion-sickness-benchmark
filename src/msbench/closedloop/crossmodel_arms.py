@@ -1,4 +1,4 @@
-"""Simulated arms of a crossover trial: one cue, five ways of using it.
+"""Simulated arms of a crossover trial: one cue, nine ways of using it.
 
 The virtual passengers, journeys and calibration are those of
 ``msbench.closedloop.crossmodel``. Every arm uses cue family A:
@@ -8,13 +8,24 @@ The virtual passengers, journeys and calibration are those of
 ``tuned``       the cue always on at the population-optimal constant intensity.
 ``reactive``    full intensity from the first rating of 4 on.
 ``controller``  forecast-driven intensity: the population prior, updated within
-                the journey from the ratings, planned over the route preview.
+                the journey from the ratings, planned over the route preview. It
+                minimises predicted sickness plus ``--d-prior`` times the squared
+                intensity.
+``no_preview``  as controller, with the provocation of the last trial in place of
+                the route preview.
+``on_off``      as controller, with the cue either off or at full intensity.
+``matched``     the cue always on at the constant intensity that has the same
+                disruption cost as the controller had on the same journey. The
+                difference between both arms is the value of the timing.
+``risk_rule``   the rule of WP3.2: the lowest intensity that keeps the forecast
+                probability of MISC above ``s_crit`` at or below ``epsilon`` over
+                the rest of the journey (``[controller]`` in ``planning.toml``).
 
 Per arm the output gives the journey-mean sickness level (rating points at the
 end of each two-minute trial, the stopping level after a stop), the mean cue
-intensity (dose), the disruption cost ``d * x**2`` (rating-equivalent units)
-and the share of journeys that reached the stopping level, plus paired
-differences of the controller against every other arm.
+intensity (dose), the disruption cost ``d * x**2`` (rating-equivalent units),
+the share of journeys that reached the stopping level, the share of the benefit
+of the always-on cue that the arm keeps, and paired differences between arms.
 
 Run ``python -m msbench.closedloop.crossmodel_arms --help``.
 """
@@ -31,9 +42,13 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ..population import individual_oman_fits
+from ..design.planning import load_planning
+from ..population import usable_fit_table
 from .crossmodel import (
+    AMPLITUDE,
+    GRID,
     MU_E,
+    ROUTES,
     STOP,
     Belief,
     Constant,
@@ -43,10 +58,21 @@ from .crossmodel import (
     sample_day,
     sample_truth,
 )
-from .experiment import usable_fits
 
-ARMS = ("none", "full", "tuned", "reactive", "controller")
+ARMS = ("none", "full", "tuned", "reactive", "controller", "no_preview", "on_off", "matched",
+        "risk_rule")  # fmt: skip
 MEASURES = ("misc", "dose", "disruption", "stopped")
+PAIRS = (
+    ("controller", "none"),
+    ("controller", "full"),
+    ("controller", "tuned"),
+    ("controller", "reactive"),
+    ("controller", "matched"),
+    ("controller", "no_preview"),
+    ("on_off", "full"),
+    ("risk_rule", "none"),
+    ("risk_rule", "full"),
+)
 
 
 class Reactive:
@@ -60,6 +86,45 @@ class Reactive:
 
     def observe(self, f, x, amp, rating, dis_rating):
         self.on = self.on or rating >= self.threshold
+
+
+class NoPreview(Controller):
+    """Controller that expects the provocation of the last trial for the rest of the journey."""
+
+    last = float(np.mean(AMPLITUDE))
+
+    def suggest(self, k, preview):
+        return super().suggest(k, np.full(len(preview), self.last))
+
+    def observe(self, f, x, amp, rating, dis_rating):
+        self.last = amp
+        super().observe(f, x, amp, rating, dis_rating)
+
+
+class RiskRule(Controller):
+    """Lowest intensity that bounds the forecast risk of strong symptoms (WP3.2).
+
+    A candidate intensity is held for the rest of the journey. Its risk is the share
+    of the belief whose predicted MISC exceeds ``s_crit`` at the end of any coming
+    trial. If no intensity keeps the risk at or below ``epsilon``, the cue runs at full
+    intensity. The proposal then also pauses the task, which this arm does not model.
+    """
+
+    def __init__(self, belief: Belief, family: int, eff: float, s_crit: float, epsilon: float):
+        super().__init__(belief, family, eff)
+        self.s_crit, self.epsilon = s_crit, epsilon
+
+    def suggest(self, k, preview):
+        b = self.b
+        factor = np.maximum(1.0 - self.eff * GRID, 0.0)[:, None]
+        zs, zf, k1 = b.zs[None], b.zf[None], np.exp(b.logk1)[None]
+        above = np.zeros((GRID.size, b.n), dtype=bool)
+        for amp in preview:
+            drive = np.broadcast_to(factor * amp, above.shape)
+            misc, zs, zf = b._trial(drive, zs, zf, k1)
+            above |= misc > self.s_crit
+        safe = np.flatnonzero(above @ b.w <= self.epsilon)
+        return self.f, float(GRID[safe[0]]) if safe.size else 1.0
 
 
 def run_detail(truth, day, policy) -> dict:
@@ -88,24 +153,37 @@ def run_detail(truth, day, policy) -> dict:
 
 
 def simulate_arms(args) -> list[dict]:
-    seed, gen, sigma_pc, sigma_day, fit, prior, tau1, tau2, x_pop, r, n_trials, n_part, d_w = args
+    (seed, gen, sigma_pc, sigma_day, fit, prior, tau1, tau2, x_pop, r, n_trials, n_part, d_w,
+     route, s_crit, epsilon) = args  # fmt: skip
     rng = np.random.default_rng(seed)
     truth = sample_truth(gen, fit, sigma_pc, rng)
-    days = [sample_day(rng, n_trials, sigma_day) for _ in range(2)]
+    days = [sample_day(rng, n_trials, sigma_day, route) for _ in range(2)]
+    eff = r * MU_E[0]
     rows = []
     for j, day in enumerate(days):
-        brng = np.random.default_rng(seed + 7 + j)
-        belief = Belief(brng, n_part, prior, tau1, tau2, scale_e=r, d_prior=d_w)
+
+        def belief(seed=seed + 7 + j):
+            return Belief(
+                np.random.default_rng(seed), n_part, prior, tau1, tau2, scale_e=r, d_prior=d_w
+            )
+
+        switch = belief()
+        switch.now = switch.later = np.array([0.0, 1.0])
         policies = {
             "none": Constant(0, 0.0),
             "full": Constant(0, 1.0),
             "tuned": Constant(0, x_pop),
             "reactive": Reactive(),
-            "controller": Controller(belief, 0, r * MU_E[0]),
+            "controller": Controller(belief(), 0, eff),
+            "no_preview": NoPreview(belief(), 0, eff),
+            "on_off": Controller(switch, 0, eff),
+            "risk_rule": RiskRule(belief(), 0, eff, s_crit, epsilon),
         }
-        for arm, policy in policies.items():
-            row = {"seed": seed, "generator": gen, "sigma_pc": sigma_pc, "sigma_day": sigma_day}
-            rows.append({**row, "journey": j, "arm": arm, **run_detail(truth, day, policy)})
+        found = {arm: run_detail(truth, day, policy) for arm, policy in policies.items()}
+        x_same = float(np.sqrt(found["controller"]["disruption"] / truth.disruption))
+        found["matched"] = run_detail(truth, day, Constant(0, x_same))
+        head = {"seed": seed, "generator": gen, "sigma_pc": sigma_pc, "sigma_day": sigma_day}
+        rows += [{**head, "journey": j, "arm": arm, **found[arm]} for arm in ARMS]
     return rows
 
 
@@ -120,14 +198,19 @@ def summarise(frame: pd.DataFrame) -> pd.DataFrame:
         for arm in ARMS:
             for m in MEASURES:
                 out[f"{arm}_{m}"] = float(g[(m, arm)].mean())
-        for arm in ("full", "tuned", "reactive"):
+        benefit = out["none_misc"] - out["full_misc"]
+        for arm in ARMS[2:]:
+            out[f"{arm}_benefit_kept"] = (out["none_misc"] - out[f"{arm}_misc"]) / benefit
+            out[f"{arm}_cue_saved"] = 1.0 - out[f"{arm}_dose"] / out["full_dose"]
+        for a, b in PAIRS:
             for m in ("misc", "dose", "disruption"):
-                d = (g[(m, "controller")] - g[(m, arm)]).to_numpy()
+                d = (g[(m, a)] - g[(m, b)]).to_numpy()
                 se = d.std(ddof=1) / np.sqrt(d.size)
-                out[f"ctrl_minus_{arm}_{m}"] = float(d.mean())
-                out[f"ctrl_minus_{arm}_{m}_lo"] = float(d.mean() - 1.96 * se)
-                out[f"ctrl_minus_{arm}_{m}_hi"] = float(d.mean() + 1.96 * se)
-                out[f"ctrl_minus_{arm}_{m}_sd"] = float(d.std(ddof=1))
+                name = f"{a}_minus_{b}_{m}"
+                out[name] = float(d.mean())
+                out[f"{name}_lo"] = float(d.mean() - 1.96 * se)
+                out[f"{name}_hi"] = float(d.mean() + 1.96 * se)
+                out[f"{name}_sd"] = float(d.std(ddof=1))
         rows.append(out)
     return pd.DataFrame(rows)
 
@@ -144,6 +227,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--workers", type=int, default=max((os.cpu_count() or 2) - 2, 1))
     ap.add_argument("--out", type=Path, default=Path("results/crossmodel_arms"))
     ap.add_argument("--seed", type=int, default=1)
+    ap.add_argument("--route", choices=ROUTES, default="default")
     ap.add_argument(
         "--d-prior",
         type=float,
@@ -153,13 +237,14 @@ def main(argv: list[str] | None = None) -> None:
     a = ap.parse_args(argv)
 
     t0 = time.time()
-    fits = usable_fits(individual_oman_fits())
+    fits = usable_fit_table()
     log_k1 = np.log(fits.k1.to_numpy())
     prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
     tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    rule = load_planning().controller
     rng = np.random.default_rng(a.seed)
     cells = [(g, spc, sd) for g in a.generators for spc in a.sigma_pc for sd in a.sigma_day]
-    cal_args = [(*c, fits, prior, tau1, tau2, a.trials) for c in cells]
+    cal_args = [(*c, fits, prior, tau1, tau2, a.trials, a.route) for c in cells]
     with ProcessPoolExecutor(max_workers=a.workers) as pool:
         calib = list(pool.map(calibrate_cell, cal_args))
         jobs = []
@@ -167,23 +252,9 @@ def main(argv: list[str] | None = None) -> None:
             for i in range(a.n):
                 fit = fits.iloc[int(rng.integers(len(fits)))]
                 seed = a.seed * 1_000_000 + ci * 10_000 + i
-                jobs.append(
-                    (
-                        seed,
-                        g,
-                        spc,
-                        sd,
-                        fit,
-                        prior,
-                        tau1,
-                        tau2,
-                        x_pop,
-                        r,
-                        a.trials,
-                        a.particles,
-                        a.d_prior,
-                    )
-                )
+                jobs.append((seed, g, spc, sd, fit, prior, tau1, tau2, x_pop, r, a.trials,
+                             a.particles, a.d_prior, a.route, rule.s_crit_misc,
+                             rule.epsilon))  # fmt: skip
         rows = [row for chunk in pool.map(simulate_arms, jobs, chunksize=4) for row in chunk]
     frame = pd.DataFrame(rows)
     a.out.mkdir(parents=True, exist_ok=True)
@@ -200,10 +271,11 @@ def main(argv: list[str] | None = None) -> None:
     info = {
         "args": {k: (v.as_posix() if isinstance(v, Path) else v) for k, v in vars(a).items()},
         "cells": cell_info,
+        "risk_rule": {"s_crit": rule.s_crit_misc, "epsilon": rule.epsilon},
         **run_environment(),
         "minutes": round((time.time() - t0) / 60.0, 1),
     }
-    (a.out / "run_info.json").write_text(json.dumps(info, indent=2))
+    (a.out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n")
     print(summary.round(3).T.to_string())
 
 
