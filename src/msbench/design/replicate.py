@@ -14,8 +14,8 @@ the pre-registered analysis.
     travel time as pre-registered (``productive_min``, until the accuracy of the last five
     answers falls below the threshold or symptoms stop the reading), and the time before the
     first rating at the onset level of H1 (``symptom_free_min``). Both times are in minutes
-    and end with the journey. ``<arm>_onset`` is the share of journeys that reach the onset level, to be
-    compared with ``p_onset`` in ``planning.toml``.
+    and end with the journey. ``<arm>_onset`` is the share of journeys that reach the onset
+    level, to be compared with ``p_onset`` in ``planning.toml``.
 ``forecast``
     WP1.3 for training and the WP2.3 control journeys as test set. H1 as registered, and
     the forecast error against the current rating at several horizons.
