@@ -108,7 +108,7 @@
   },
   "replicate": {
     "command": "design replicate",
-    "git_commit": "e5748539fbc01726bbc6ee0bf0b7397230d233e6-dirty",
+    "git_commit": "b24b1cd5684a0264dfaa14b50c31edc7708ba5a1-dirty",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.3.0",

@@ -10,11 +10,11 @@ the pre-registered analysis.
 ``trial``
     WP4.3 with a no-cue arm in addition, on the synthetic alternating route or on the
     planned routes. Outcomes per journey: mean MISC (``misc``), comprehension-weighted
-    reading speed (``crs``), words per minute (``wpm``), productive travel time as
-    pre-registered (``productive_min``, until the accuracy of the last five answers falls
-    below the threshold or symptoms stop the reading), and the time before the first rating
-    at the onset level of H1 (``symptom_free_min``). Both times are in minutes and end with
-    the journey. ``<arm>_onset`` is the share of journeys that reach the onset level, to be
+    reading speed (``crs``), words per minute (``wpm``), words read (``words``), productive
+    travel time as pre-registered (``productive_min``, until the accuracy of the last five
+    answers falls below the threshold or symptoms stop the reading), and the time before the
+    first rating at the onset level of H1 (``symptom_free_min``). Both times are in minutes
+    and end with the journey. ``<arm>_onset`` is the share of journeys that reach the onset level, to be
     compared with ``p_onset`` in ``planning.toml``.
 ``forecast``
     WP1.3 for training and the WP2.3 control journeys as test set. H1 as registered, and
@@ -42,7 +42,7 @@ from .planning import Planning
 from .simulate import JOURNEY_S, SimulatedJourney, simulate_journeys
 
 ARMS = ("no_cue", "always_on", "reactive", "forecast_driven")
-OUTCOMES = ("misc", "crs", "wpm", "productive_min", "symptom_free_min")
+OUTCOMES = ("misc", "crs", "wpm", "words", "productive_min", "symptom_free_min")
 CONTRASTS = (
     ("forecast_driven", "always_on"),
     ("forecast_driven", "no_cue"),

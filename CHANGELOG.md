@@ -10,7 +10,7 @@
 ### Added
 - `--route {default,mixed,planned}` for `msbench.closedloop.crossmodel` and `crossmodel_arms`. It replaces the environment variable `CROSSMODEL_ROUTE`, which `run_info.json` did not record. `planned` uses the six routes of `results/routes`.
 - Four arms in `crossmodel_arms`: `no_preview`, `on_off`, `matched` (a constant cue with the disruption cost of the controller) and `risk_rule` (the rule of WP3.2). The summary reports the share of the benefit that each arm keeps and paired differences with confidence intervals.
-- `msbench design replicate`: runs the pre-registered analyses of H1 and H3 on many simulated studies, with a no-cue arm, four further outcomes and forecast errors at 2, 5 and 10 min (`results/design/replicates_*.csv`). In 200 simulated studies, H1 succeeds in 1 % and H3 in 15 % (alternating route) or 2 % (planned routes).
+- `msbench design replicate`: runs the pre-registered analyses of H1 and H3 on many simulated studies, with a no-cue arm, five further outcomes and forecast errors at 2, 5 and 10 min (`results/design/replicates_*.csv`). In 200 simulated studies, H1 succeeds in 1 % and H3 in 15 % (alternating route) or 2 % (planned routes).
 - `msbench.design.reading.chance_of_early_end`: probability that the pre-registered productive travel time ends although the reader does not get worse.
 - `msbench population` writes `day_to_day_variation.csv`: the day-to-day SD of a person's build-up rate, its rank correlation and the bound on the person-by-cue SD in the sled study. The proposal used these values, and no code for them was in the repository.
 

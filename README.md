@@ -286,12 +286,14 @@ The road load follows the windows of data collection in the proposal (revision o
 | Productive travel time (last five answers) above no cue | | 0.12 | 0.42 |
 | Time before the first MISC rating of 4 above no cue | | 0.74 | 0.91 |
 | Journey-mean MISC below no cue | | 0.77 | 0.93 |
+| Words read on the journey above no cue | | 0.01 | 0.13 |
 | H1 as registered (share of warned onsets) | | 0.01 | |
 | Forecast error 10 min ahead below the current rating | | 1.00 | |
 | Forecast error 10 min ahead below elapsed time | | 0.94 | |
 
 - **H3 fails because of its outcomes and its routes.** Comprehension from about 35 questions per journey is noisy, and the product with reading speed hides a difference that words per minute shows. On the planned routes, a provoking stretch almost always lies ahead, so the forecast-driven cue is on nearly all the time.
 - **Productive travel time ends by chance.** A reader who answers 92 % of the questions correctly throughout falls below 70 % in some run of five answers in 46 % of the journeys (`msbench.design.reading.chance_of_early_end`). The time before the first MISC rating of 4 does not have this error.
+- **The adaptive cue buys comfortable time and few additional words.** Against no cue, it adds 3 (alternating) to 5 (planned) minutes before the first rating of 4 to a 30-min journey. The number of words read changes by -1 % and +3 %, because the assumed reading cost of the cue offsets the gain in comfort.
 - **H1 fails because every forecaster warns in time.** The conflict forecast warns of 93 % of the onsets and elapsed time with a personal gain of 90 %, so a clear difference is impossible. The conflict forecast also exceeds the limit of one false alarm per 30 min on the test journeys (1.1 on average). The forecast error separates the methods: it is level with the current rating at 2 min (0.67) and about half of it at 10 min (0.86 against 1.61).
 
 ### Macros for the proposal
