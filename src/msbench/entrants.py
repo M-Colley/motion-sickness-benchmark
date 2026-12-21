@@ -24,8 +24,6 @@ from msmodels.base import Accumulator, Drive, Scale
 
 from .schema import LEVELS, Session
 
-_CACHE: dict[tuple[str, str, float], np.ndarray] = {}
-
 TIME_UNIT = "s"
 """Unit that marks an accumulator parameter as a time constant."""
 
@@ -89,10 +87,14 @@ class Source(ABC):
     def compute(self, session: Session, fs: float) -> np.ndarray: ...
 
     def signal(self, session: Session, fs: float) -> np.ndarray:
-        key = (self.name, session.key, fs)
-        if key not in _CACHE:
-            _CACHE[key] = np.asarray(self._sampled(session, fs), dtype=float)
-        return _CACHE[key]
+        # The cache lives on the session and its key is the source with all its
+        # parameters. A key of names would hand the signal of one drive stage to
+        # another unnamed one, and the signal of one recording to a second dataset
+        # with the same id.
+        key = (self, fs)
+        if key not in session.signals:
+            session.signals[key] = np.asarray(self._sampled(session, fs), dtype=float)
+        return session.signals[key]
 
     def _sampled(self, session: Session, fs: float) -> np.ndarray:
         if fs >= BASE_FS:

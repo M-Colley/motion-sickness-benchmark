@@ -98,6 +98,10 @@ class Session:
     """Rating at which the protocol ended an exposure, if it had such a rule."""
     t0: float = 0.0
     """Session-clock time of the first sample of ``motion`` and of ``exposure``."""
+    signals: dict[Any, np.ndarray] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    """Drive signals that ``entrants.Source.signal`` has computed for this session."""
 
     @property
     def key(self) -> str:
