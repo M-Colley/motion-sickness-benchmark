@@ -182,7 +182,7 @@ python -m msbench.closedloop.crossmodel_arms --n 500 --route mixed --d-prior 0.4
     --out results/crossmodel_arms_mixed_d0.4
 ```
 
-Three generators give cue effects within a factor of two of the open sled data; the OmanHill generator gives effects about five times larger. On those three ([results/crossmodel/summary.csv](results/crossmodel/summary.csv), 500 passengers per condition):
+The generators differ in how much the always-on cue lowers the journey-mean rating. Relative to no cue, the reduction is 14 to 16 % for Hill-lag2, 23 to 24 % for Oman, 29 to 31 % for the leaky dose and 47 to 52 % for OmanHill (`full_misc_reduction` in the `crossmodel_arms` tables, three route types). In the open sled data, the cues lowered the rate of symptom build-up by 11 %. The three generators nearest to this value ([results/crossmodel/summary.csv](results/crossmodel/summary.csv), 500 passengers per condition) show:
 
 - Tracking the passenger's state within the journey performs like the best fixed setting of the cue on routes without calm stretches (within 0.03 rating points per trial).
 - Personal parameters carried over from four earlier journeys make the controller worse in 8 of 9 conditions, by up to 0.06 rating points per trial. Starting each journey from the population prior is better.

@@ -174,6 +174,9 @@ def test_one_passenger_of_the_trial_arms():
     assert summary["controller_minus_full_misc"] == pytest.approx(
         summary["controller_misc"] - summary["full_misc"]
     )
+    assert summary["full_misc_reduction"] == pytest.approx(
+        1.0 - summary["full_misc"] / summary["none_misc"]
+    )
 
 
 def test_matched_arm_has_the_disruption_cost_of_the_controller():

@@ -26,6 +26,7 @@ end of each two-minute trial, the stopping level after a stop), the mean cue
 intensity (dose), the disruption cost ``d * x**2`` (rating-equivalent units),
 the share of journeys that reached the stopping level, the share of the benefit
 of the always-on cue that the arm keeps, and paired differences between arms.
+``full_misc_reduction`` is this benefit relative to the level without a cue.
 
 Run ``python -m msbench.closedloop.crossmodel_arms --help``.
 """
@@ -198,6 +199,7 @@ def summarise(frame: pd.DataFrame) -> pd.DataFrame:
             for m in MEASURES:
                 out[f"{arm}_{m}"] = float(g[(m, arm)].mean())
         benefit = out["none_misc"] - out["full_misc"]
+        out["full_misc_reduction"] = benefit / out["none_misc"]
         for arm in ARMS[2:]:
             out[f"{arm}_benefit_kept"] = (out["none_misc"] - out[f"{arm}_misc"]) / benefit
             out[f"{arm}_cue_saved"] = 1.0 - out[f"{arm}_dose"] / out["full_dose"]
