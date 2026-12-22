@@ -198,6 +198,23 @@ def test_config_override(tmp_path):
         RouteConfig.load(f)
 
 
+def test_config_override_of_a_nested_table_keeps_the_other_keys(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text("[stops.dwell_s]\nstop = 5.0\n[speed_limits_mph]\nbusway = 20.0\n")
+    cfg = RouteConfig.load(f)
+    assert cfg.stops["dwell_s"] == {"stop": 5.0, "traffic_signals": 10.0}
+    assert cfg.speed_limits_mph["busway"] == 20.0
+    assert cfg.speed_limits_mph["primary"] == 30.0
+
+
+@pytest.mark.parametrize("text", ["[stops]\nsede = 1\n", "[validation.synthetic]\nnoise = 1\n"])
+def test_config_rejects_an_unknown_key(tmp_path, text):
+    f = tmp_path / "c.toml"
+    f.write_text(text)
+    with pytest.raises(KeyError, match="unknown keys"):
+        RouteConfig.load(f)
+
+
 def test_leaky_gain_matches_the_steady_state_of_a_sinusoid():
     d = CFG.dose
     fs = 10.0
