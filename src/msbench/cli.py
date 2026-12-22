@@ -7,10 +7,12 @@ Subcommands: ``list``, ``run``, ``population``, ``report``, ``figures``, ``desig
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from pathlib import Path
 
 from .dataset import available_datasets, cache_dir
+from .provenance import run_info, write_run_info
 
 
 def _list(_: argparse.Namespace) -> None:
@@ -59,7 +61,18 @@ def _run(args: argparse.Namespace) -> None:
         n_starts=args.starts,
         seed=args.seed,
         n_spread=args.spread,
+        workers=args.workers,
     )
+    params = {
+        "datasets": names,
+        "tiers": args.tiers,
+        "protocols": args.protocols,
+        "only": args.only,
+        "starts": args.starts,
+        "spread": args.spread,
+    }
+    extra = ("autogluon.tabular",) if "automl" in args.tiers else ()
+    write_run_info(Path(args.out), {"run": run_info("msbench run", params, args.seed, extra)})
     if not args.no_report and "summary" in tables:
         from .report import key_numbers
 
@@ -82,6 +95,7 @@ def _population(args: argparse.Namespace) -> None:
     summary.to_csv(out / "cue_effects_summary.csv", index=False, float_format="%.6g")
     days = pop.day_to_day_variation()
     days.to_csv(out / "day_to_day_variation.csv", index=False, float_format="%.6g")
+    write_run_info(out, {"population": run_info("msbench population", {})})
     medians = fits[["k1", "tau1", "tau2"]].median().round(1).to_dict()
     print(f"Oman fits, medians over {len(fits)} participants: {medians}")
     print(f"Published medians (Irmak et al. 2022): {pop.IRMAK2022_MEDIANS}")
@@ -197,6 +211,12 @@ def main(argv: list[str] | None = None) -> None:
         help="further starts per fit with the time constants spread over their bounds",
     )
     run.add_argument("--seed", type=int, default=0)
+    run.add_argument(
+        "--workers",
+        type=int,
+        default=max((os.cpu_count() or 2) - 2, 1),
+        help="processes that share the entrants (default: all processors but two)",
+    )
     run.add_argument("--no-report", action="store_true")
     run.set_defaults(func=_run)
     population = sub.add_parser(

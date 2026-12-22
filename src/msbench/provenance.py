@@ -1,9 +1,23 @@
-"""Commit of the source code behind a result, for the run records of all tracks."""
+"""Run records: the command, the code and the packages behind a folder of results."""
 
 from __future__ import annotations
 
+import json
+import platform
 import subprocess
+from importlib import metadata
 from pathlib import Path
+from typing import Any
+
+PACKAGES = (
+    "motion-sickness-benchmark",
+    "motion-sickness-models",
+    "numpy",
+    "scipy",
+    "pandas",
+    "statsmodels",
+    "matplotlib",
+)
 
 
 def source_commit(*paths: str) -> tuple[str, bool] | tuple[None, None]:
@@ -25,3 +39,47 @@ def source_commit(*paths: str) -> tuple[str, bool] | tuple[None, None]:
         return git("rev-parse", "HEAD"), bool(status)
     except (OSError, subprocess.SubprocessError):
         return None, None
+
+
+def versions(*extra: str) -> dict[str, str]:
+    """Versions of the installed packages among ``PACKAGES`` and ``extra``.
+
+    A package that was installed from a repository also names its commit, because
+    several commits can have the same version.
+    """
+    out = {}
+    for name in (*PACKAGES, *extra):
+        try:
+            package = metadata.distribution(name)
+        except metadata.PackageNotFoundError:
+            continue
+        origin = json.loads(package.read_text("direct_url.json") or "{}")  # PEP 610
+        commit = origin.get("vcs_info", {}).get("commit_id")
+        out[name] = f"{package.version} ({commit})" if commit else package.version
+    return out
+
+
+def run_info(
+    command: str, params: dict[str, Any], seed: int | None = None, packages: tuple[str, ...] = ()
+) -> dict[str, Any]:
+    """Record of one command. ``packages`` are added to ``PACKAGES``."""
+    commit, dirty = source_commit("src")
+    return {
+        "command": command,
+        "seed": seed,
+        "parameters": params,
+        "git_commit": f"{commit}-dirty" if dirty else commit,
+        "python": platform.python_version(),
+        "platform": platform.system(),
+        "packages": versions(*packages),
+    }
+
+
+def write_run_info(out: Path, entries: dict[str, Any]) -> Path:
+    """Merge ``entries`` into ``out/run_info.json`` (one record per command)."""
+    path = Path(out) / "run_info.json"
+    record = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    record.update(entries)
+    text = json.dumps(record, indent=2, sort_keys=True, default=str)
+    path.write_text(text + "\n", encoding="utf-8")
+    return path

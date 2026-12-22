@@ -1,4 +1,6 @@
+import json
 import subprocess
+from importlib import metadata
 from pathlib import Path
 
 from msbench import provenance
@@ -30,3 +32,35 @@ def test_commit_only_for_a_tracked_source_file(tmp_path, monkeypatch):
     assert provenance.source_commit("src") == (head, False)
     (package / "new.py").write_text("x = 1\n")
     assert provenance.source_commit("src") == (head, True)
+
+
+def test_versions_name_the_commit_of_a_package_from_a_repository(tmp_path, monkeypatch):
+    origins = {
+        "from-git": {"url": "https://example.org/a.git", "vcs_info": {"commit_id": "abc123"}},
+        "from-folder": {"url": "file:///a", "dir_info": {}},
+        "from-index": None,
+    }
+    for name, origin in origins.items():
+        folder = tmp_path / f"{name.replace('-', '_')}-1.0.dist-info"
+        folder.mkdir()
+        (folder / "METADATA").write_text(f"Metadata-Version: 2.1\nName: {name}\nVersion: 1.0\n")
+        if origin:
+            (folder / "direct_url.json").write_text(json.dumps(origin))
+    monkeypatch.syspath_prepend(str(tmp_path))
+    metadata.MetadataPathFinder.invalidate_caches()
+    found = provenance.versions(*origins, "not-installed")
+    assert {name: found.get(name) for name in (*origins, "not-installed")} == {
+        "from-git": "1.0 (abc123)",
+        "from-folder": "1.0",
+        "from-index": "1.0",
+        "not-installed": None,
+    }
+
+
+def test_run_info_file_keeps_the_records_of_other_commands(tmp_path):
+    provenance.write_run_info(tmp_path, {"a": provenance.run_info("msbench a", {"n": 1})})
+    path = provenance.write_run_info(tmp_path, {"b": provenance.run_info("msbench b", {}, 3)})
+    record = json.loads(path.read_text(encoding="utf-8"))
+    assert record["a"]["parameters"] == {"n": 1}
+    assert record["b"]["seed"] == 3
+    assert "numpy" in record["b"]["packages"]

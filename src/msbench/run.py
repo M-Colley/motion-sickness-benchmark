@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Iterator
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -11,7 +14,8 @@ import pandas as pd
 from . import metrics
 from .dataset import Dataset, get_dataset
 from .entrants import Entrant, default_sources, published_entrants, structure_entrants
-from .protocols import run_protocols
+from .protocols import ProtocolResult, run_protocols
+from .schema import Session
 
 SCORE_COLUMNS = ("rmse", "mae", "bias", "r", "ccc", "skill")
 FORECAST_COLUMNS = (
@@ -132,6 +136,38 @@ def summarise(scores: pd.DataFrame, columns: tuple[str, ...], by: list[str]) -> 
     return pd.DataFrame(rows)
 
 
+Job = tuple[str, Entrant]  # dataset id and entrant
+Scored = tuple[dict[str, ProtocolResult], float]  # results by protocol and run time in seconds
+
+_worker_sessions: dict[str, list[Session]] = {}  # of all datasets, filled in worker processes
+
+
+def _init_worker(sessions: dict[str, list[Session]]) -> None:
+    _worker_sessions.update(sessions)
+
+
+def _score(entrant: Entrant, sessions: list[Session], options: dict[str, Any]) -> Scored:
+    start = time.time()
+    return run_protocols(entrant, sessions, **options), time.time() - start
+
+
+def _score_in_worker(job: Job, options: dict[str, Any]) -> Scored:
+    dataset, entrant = job
+    return _score(entrant, _worker_sessions[dataset], options)
+
+
+def _score_all(
+    jobs: list[Job], sessions: dict[str, list[Session]], options: dict[str, Any], workers: int
+) -> Iterator[Scored]:
+    """Results in the order of ``jobs``. A worker process receives the sessions once."""
+    if workers == 1:
+        for dataset, entrant in jobs:
+            yield _score(entrant, sessions[dataset], options)
+        return
+    with ProcessPoolExecutor(workers, initializer=_init_worker, initargs=(sessions,)) as pool:
+        yield from pool.map(_score_in_worker, jobs, [options] * len(jobs))
+
+
 def run_benchmark(
     dataset_names: list[str],
     out_dir: Path,
@@ -142,13 +178,18 @@ def run_benchmark(
     seed: int = 0,
     verbose: bool = True,
     n_spread: int = 7,
+    workers: int = 1,
 ) -> dict[str, pd.DataFrame]:
-    """Run the benchmark and write per-participant scores, summaries and fits."""
+    """Run the benchmark and write per-participant scores, summaries and fits.
+
+    ``workers`` processes share the entrants of all datasets. Their number does not
+    change the results.
+    """
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     scores, forecasts, fits, predictions = [], [], [], []
 
-    def collect(results: dict, meta: dict, t_start: float) -> None:
+    def collect(results: dict, meta: dict, seconds: float) -> None:
         for pname, res in results.items():
             if res.scores.empty:
                 continue
@@ -164,43 +205,42 @@ def run_benchmark(
             msg = f"{lopo.scores['rmse'].mean():.3f}" if lopo is not None else "n/a"
             print(
                 f"[{meta['dataset']}] {meta['entrant']:44s} lopo rmse {msg:>6s}  "
-                f"({time.time() - t_start:5.1f} s)",
+                f"({seconds:5.1f} s)",
                 flush=True,
             )
 
-    for dname in dataset_names:
-        dataset = get_dataset(dname)
-        sessions = dataset.sessions
-        for entrant in entrants_for(dataset, tiers):
-            if only and not any(token in entrant.name for token in only):
-                continue
-            t_start = time.time()
-            results = run_protocols(
-                entrant,
-                sessions,
-                protocols=protocols,
-                n_starts=n_starts,
-                seed=seed,
-                n_spread=n_spread,
-            )
-            meta = {
-                "dataset": dname,
-                "entrant": entrant.name,
-                "family": entrant.family,
-                "n_group_params": entrant.n_group_params,
-            }
-            collect(results, meta, t_start)
-        if "automl" in tiers and (not only or any(token in "autogluon_tabular" for token in only)):
-            from .automl import FAMILY, NAME, run_autogluon
+    def selected(name: str) -> bool:
+        return not only or any(token in name for token in only)
 
+    datasets = {name: get_dataset(name) for name in dataset_names}
+    sessions = {name: dataset.sessions for name, dataset in datasets.items()}
+    jobs = [
+        (name, entrant)
+        for name, dataset in datasets.items()
+        for entrant in entrants_for(dataset, tiers)
+        if selected(entrant.name)
+    ]
+    options = dict(protocols=protocols, n_starts=n_starts, seed=seed, n_spread=n_spread)
+    scored = _score_all(jobs, sessions, options, workers)
+    for (dname, entrant), (results, seconds) in zip(jobs, scored, strict=True):
+        meta = {
+            "dataset": dname,
+            "entrant": entrant.name,
+            "family": entrant.family,
+            "n_group_params": entrant.n_group_params,
+        }
+        collect(results, meta, seconds)
+    if "automl" in tiers:
+        from .automl import FAMILY, NAME, run_autogluon
+
+        for dname, dataset in datasets.items():
+            if not selected(NAME):
+                continue
             t_start = time.time()
             results = run_autogluon(dataset, protocols=protocols, seed=seed)
             # -1: the AutoML baseline is no parametric entrant, see automl.py
-            collect(
-                results,
-                {"dataset": dname, "entrant": NAME, "family": FAMILY, "n_group_params": -1},
-                t_start,
-            )
+            meta = {"dataset": dname, "entrant": NAME, "family": FAMILY, "n_group_params": -1}
+            collect(results, meta, time.time() - t_start)
 
     tables: dict[str, pd.DataFrame] = {}
     by = ["dataset", "protocol", "entrant", "family", "n_group_params"]

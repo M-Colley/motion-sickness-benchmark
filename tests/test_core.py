@@ -1,5 +1,6 @@
 """Benchmark core on synthetic data: plug-in registration, fitting, protocols, folder format."""
 
+import json
 import re
 from collections.abc import Iterator
 from dataclasses import replace
@@ -550,6 +551,22 @@ def test_run_rejects_a_folder_whose_id_is_taken(tmp_path, monkeypatch, ids):
     options = ["--only", "baseline_clock", "--protocols", "lopo", "--out", str(tmp_path / "out")]
     with pytest.raises(ValueError, match=ids[-1]):
         main(["run", "--folder", *folders, *options])
+
+
+def test_number_of_workers_does_not_change_the_results(tmp_path, monkeypatch):
+    """The dataset is a folder, because a worker process does not find it in its registry."""
+    folder = str(write_folder(tmp_path / "data", synthetic_sessions(3)))
+    files = {}
+    for workers in ("1", "2"):
+        monkeypatch.setattr("msbench.dataset._EXTRA", {})
+        out = tmp_path / workers
+        options = ["--only", "baseline", "--out", str(out), "--workers", workers]
+        main(["run", "--folder", folder, *options])
+        files[workers] = {p.name: p.read_bytes() for p in out.iterdir()}
+    assert files["1"] == files["2"]
+    record = json.loads(files["1"]["run_info.json"])["run"]
+    assert record["parameters"]["datasets"] == ["folder_demo"]
+    assert {"LEADERBOARD.md", "scores.csv", "forecast_scores.csv"} <= set(files["1"])
 
 
 def test_rating_table_matches_design():
