@@ -10,10 +10,16 @@ up to 30 min, and a final rest. Ratings were taken every 30 s.
 The repository holds the ratings only. The motion is reconstructed from the
 protocol in the paper: frequency, amplitude, the 10 s linear fade at the start
 and end of each motion phase, and the phase boundaries given by the rating
-time stamps. The files label the sessions C1 to C4 without stating the
-amplitude. The mapping C1 = 1 m/s^2 to C4 = 2.5 m/s^2 follows the order of the
-dataset description and agrees with the monotone decrease of the time to a
-rating of 6 from C1 to C4.
+time stamps. The first phase starts at 0 and the second one at the last rating
+of the rest before it. Each phase stops at its own last rating. In a session
+that ran the full time, the labels of the file then give 60 min of motion,
+10 min of rest, 30 min of motion and 5 min of rest. These are the durations in
+the paper.
+
+The files label the sessions C1 to C4 without stating the amplitude. The
+mapping C1 = 1 m/s^2 to C4 = 2.5 m/s^2 follows the order of the dataset
+description and agrees with the monotone decrease of the time to a rating of 6
+from C1 to C4.
 """
 
 from __future__ import annotations
@@ -29,7 +35,6 @@ from ..schema import DatasetInfo, Ratings, Session
 
 FREQ_HZ = 0.3
 FADE_S = 10.0
-RATING_INTERVAL_S = 30.0
 AMPLITUDES = {"C1": 1.0, "C2": 1.5, "C3": 2.0, "C4": 2.5}
 MOTION_FS = 10.0
 _BASE = "https://data.4tu.nl/file/24d81854-b10b-446b-8798-ae31fb8782d0"
@@ -114,16 +119,12 @@ class ATDOMS(Dataset):
                 if phases["Phase1"][0].size == 0:
                     continue
 
-                # A motion phase runs from its first rating to the first rating of
-                # the following rest, or one rating interval past its last rating.
-                motion_on = []
-                for moving, resting in (("Phase1", "Rest1"), ("Phase2", "Rest2")):
-                    t_move, t_rest = phases[moving][0], phases[resting][0]
-                    if t_move.size == 0:
-                        continue
-                    stop = t_rest.min() if t_rest.size else t_move.max() + RATING_INTERVAL_S
-                    motion_on.append((float(t_move.min()), float(stop)))
-                motion_on_t = tuple(motion_on)
+                # The motion switches at the last rating of a phase. The first rating with
+                # the label of the next phase comes one rating interval later.
+                last = {ph: float(t.max()) for ph, (t, _) in phases.items() if t.size}
+                motion_on = ((0.0, last["Phase1"]),)
+                if "Phase2" in last:
+                    motion_on += ((last["Rest1"], last["Phase2"]),)
                 t0 = float(min(t_all.min(), 0.0))
                 duration = float(t_all.max())
                 yield Session(
@@ -131,9 +132,9 @@ class ATDOMS(Dataset):
                     participant=pname,
                     session=cname,
                     ratings=Ratings(t=t_all, value=v_all, scale="misc"),
-                    motion_on=motion_on_t,
+                    motion_on=motion_on,
                     duration=duration,
-                    motion=reconstruct_motion(amplitude, motion_on_t, t0, duration),
+                    motion=reconstruct_motion(amplitude, motion_on, t0, duration),
                     condition={"amplitude": amplitude, "frequency": FREQ_HZ, "axis": "x"},
                     covariates=covariates,
                     stop_rating=6.0,

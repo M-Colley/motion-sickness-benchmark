@@ -1,4 +1,4 @@
-"""Tests of the reuten_cues, ludicrous_speed, hold_me_tight and agulhas_winter2022 plug-ins.
+"""Tests of the dataset plug-ins.
 
 Each test that reads raw files skips when they are not in the local cache, so
 the suite stays offline-safe.
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
+from scipy.io import savemat
 
 from msbench.datasets.agulhas_winter2022 import (
     BURST_S,
@@ -16,6 +17,7 @@ from msbench.datasets.agulhas_winter2022 import (
     last_of_bursts,
     tag_columns,
 )
+from msbench.datasets.atdoms import ATDOMS
 from msbench.datasets.hold_me_tight import HoldMeTight
 from msbench.datasets.ludicrous_speed import LudicrousSpeed
 from msbench.datasets.reuten_cues import ReutenCues
@@ -43,6 +45,33 @@ def _check_common(ds, n_participants, n_sessions, n_ratings):
         assert s.ratings.t[-1] <= s.duration + 1e-9, s.key
         assert lo <= s.ratings.value.min() and s.ratings.value.max() <= hi, s.key
     assert len({s.key for s in sessions}) == len(sessions)
+
+
+def test_atdoms_motion_starts_and_stops_at_a_rating(tmp_path, monkeypatch):
+    """The labels of a complete session give 60, 10, 30 and 5 min of motion and rest in turn."""
+    complete = {
+        "Initial": (-30.0, -30.0),
+        "Phase1": (0.0, 3600.0),
+        "Rest1": (3630.0, 4200.0),
+        "Phase2": (4230.0, 6000.0),
+        "Rest2": (6030.0, 6300.0),
+    }
+    stopped = {"Initial": (-30.0, -30.0), "Phase1": (0.0, 1620.0)}
+
+    def ratings(spans, phase):
+        time = np.arange(spans[phase][0], spans[phase][1] + 1.0, 30.0) if phase in spans else []
+        return {"misc": {"time": time, "score": np.zeros(len(time))}}
+
+    person = {"Age": 30.0, "MSSQ": {"Score": 50.0}}
+    for name, spans in (("C1", complete), ("C2", stopped)):
+        person[name] = {phase: ratings(spans, phase) for phase in complete}
+    path = tmp_path / "ATDOMS.mat"
+    savemat(path, {"ATDOMS": {"P_01": person}})
+    monkeypatch.setattr(ATDOMS, "fetch", lambda self: {path.name: path})
+    first, second = ATDOMS().sessions
+    assert first.motion_on == ((0.0, 3600.0), (4200.0, 6000.0))
+    assert first.duration - first.motion_on[-1][1] == 300.0
+    assert second.motion_on == ((0.0, 1620.0),)
 
 
 def test_reuten_cues():
