@@ -13,6 +13,7 @@ for _module in ("osmnx", "geopandas", "shapely", "pyproj", "matplotlib", "yaml")
     pytest.importorskip(_module)
 
 import geopandas as gpd  # noqa: E402
+import osmnx as ox  # noqa: E402
 import yaml  # noqa: E402
 
 from msbench.cli import main  # noqa: E402
@@ -130,6 +131,13 @@ def test_offline_xml_keeps_only_drivable_ways(tmp_path, tags):
     graph = load_graph([], CFG, _write_osm(tmp_path / "m.osm", nodes, ways))
     assert not graph.has_edge(1, 3)
     assert graph.has_edge(1, 2)
+
+
+def test_simplified_graph_is_rejected(tmp_path):
+    f = tmp_path / "simple.graphml"
+    ox.save_graphml(ox.graph_from_xml(MINI, simplify=True), f)
+    with pytest.raises(ValueError, match="simplified"):
+        load_graph(CANDIDATE["waypoints"], CFG, f)
 
 
 def _expected_length() -> float:

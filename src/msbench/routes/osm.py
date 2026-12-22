@@ -120,6 +120,11 @@ def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | No
                     if not _drivable(way)
                 ]
             )
+        if graph.graph.get("simplified"):
+            raise ValueError(
+                f"{offline} holds a simplified graph, which has lost the signals and stop signs "
+                "inside its ways; save the graph with simplify=False"
+            )
     else:
         to_m = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True)
         to_ll = pyproj.Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
