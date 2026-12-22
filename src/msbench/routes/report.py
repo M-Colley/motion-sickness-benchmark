@@ -113,6 +113,7 @@ def summary_row(
     )
     if path is not None:
         row.update(road_stats(path))
+        row["n_opposite_control"] = path.n_opposite_control
     return row
 
 

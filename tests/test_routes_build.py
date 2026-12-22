@@ -21,7 +21,7 @@ from msbench.routes import report  # noqa: E402
 from msbench.routes.build import build_route  # noqa: E402
 from msbench.routes.config import RouteConfig  # noqa: E402
 from msbench.routes.dose import trial_amplitudes  # noqa: E402
-from msbench.routes.osm import load_graph, parse_maxspeed, snap_waypoint  # noqa: E402
+from msbench.routes.osm import load_graph, parse_maxspeed, path_from_nodes, snap_waypoint  # noqa: E402
 from msbench.routes.preview import load_route  # noqa: E402
 from msbench.routes.validate import (  # noqa: E402
     map_match,
@@ -59,6 +59,56 @@ def graph():
 @pytest.fixture(scope="module")
 def result(graph):
     return build_route(CANDIDATE, CFG, graph=graph)
+
+
+def _write_osm(path: Path, nodes: dict, ways: list) -> Path:
+    """OSM XML from ``nodes`` {id: (x_m, y_m, tags)} and ``ways`` [(node ids, tags)]."""
+
+    def tags(items):
+        return "".join(f'<tag k="{k}" v="{v}"/>' for k, v in items.items())
+
+    out = ['<?xml version="1.0" encoding="UTF-8"?>', '<osm version="0.6" generator="test">']
+    for nid, (x, y, node_tags) in nodes.items():
+        lat, lon = LAT0 + y / M_LAT, LON0 + x / M_LON
+        out.append(f'<node id="{nid}" lat="{lat:.7f}" lon="{lon:.7f}">{tags(node_tags)}</node>')
+    for wid, (ids, way_tags) in enumerate(ways, 1):
+        refs = "".join(f'<nd ref="{i}"/>' for i in ids)
+        out.append(f'<way id="{wid}">{refs}{tags(way_tags)}</way>')
+    path.write_text("\n".join([*out, "</osm>"]), encoding="utf-8")
+    return path
+
+
+def test_controls_of_the_opposite_direction_are_dropped(tmp_path):
+    road = {
+        1: (0, 0, {}),
+        2: (100, 0, {"highway": "traffic_signals", "traffic_signals:direction": "forward"}),
+        3: (200, 0, {"highway": "stop", "direction": "backward"}),
+        4: (300, 0, {"highway": "give_way", "direction": "backward"}),
+        5: (400, 0, {"highway": "traffic_signals", "traffic_signals:direction": "both"}),
+        6: (500, 0, {}),
+    }
+    ids = list(road)
+    wps = [_wp("a", 0), _wp("b", 500)]
+    two_way = _write_osm(tmp_path / "two.osm", road, [(ids, {"highway": "residential"})])
+    graph = load_graph(wps, CFG, two_way)
+    east = path_from_nodes(graph, ids)  # in the direction of the way
+    assert east.node_tag[1:5] == ["traffic_signals", None, None, "traffic_signals"]
+    assert east.n_opposite_control == 2
+    west = path_from_nodes(graph, ids[::-1])
+    assert west.node_tag[1:5] == ["traffic_signals", "give_way", "stop", None]
+    assert west.n_opposite_control == 1
+    res = build_route({**CANDIDATE, "waypoints": wps}, CFG, graph=graph)
+    assert list(res.summary)[-1] == "n_opposite_control"
+    assert res.summary["n_opposite_control"] == 2
+    assert res.summary["n_stops"] == 2
+
+    one_way = _write_osm(
+        tmp_path / "one.osm",
+        road,
+        [(ids, {"highway": "residential", "oneway": "yes"}), ([6, 1], {"highway": "residential"})],
+    )
+    path = path_from_nodes(load_graph(wps, CFG, one_way), ids)
+    assert path.n_opposite_control == 0
 
 
 def _expected_length() -> float:

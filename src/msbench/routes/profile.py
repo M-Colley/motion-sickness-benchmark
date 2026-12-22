@@ -49,6 +49,7 @@ class PathData:
     edge_maxspeed_mps: np.ndarray  # NaN where the edge has no usable maxspeed tag
     node_s: np.ndarray  # arc length of each route node
     node_tag: list[str | None]  # OSM highway tag of each route node
+    n_opposite_control: int = 0  # tags dropped because they face the opposite direction
 
 
 @dataclass
