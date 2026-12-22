@@ -111,6 +111,27 @@ def test_controls_of_the_opposite_direction_are_dropped(tmp_path):
     assert path.n_opposite_control == 0
 
 
+@pytest.mark.parametrize(
+    "tags",
+    [
+        {"highway": "footway"},
+        {"highway": "service"},
+        {"highway": "residential", "access": "private"},
+        {"highway": "residential", "motor_vehicle": "no"},
+        {"highway": "residential", "motorcar": "no"},
+        {"highway": "residential", "area": "yes"},
+        {"highway": "unclassified", "service": "driveway"},
+        {"building": "yes"},
+    ],
+)
+def test_offline_xml_keeps_only_drivable_ways(tmp_path, tags):
+    nodes = {1: (0, 0, {}), 2: (200, 150, {}), 3: (400, 0, {})}
+    ways = [([1, 2, 3], {"highway": "residential"}), ([1, 3], tags)]  # the second is shorter
+    graph = load_graph([], CFG, _write_osm(tmp_path / "m.osm", nodes, ways))
+    assert not graph.has_edge(1, 3)
+    assert graph.has_edge(1, 2)
+
+
 def _expected_length() -> float:
     x = np.linspace(1500, 3000, 200001)
     y = 15 * np.sin(2 * np.pi * (x - 1500) / 120)

@@ -400,7 +400,7 @@ The route library plans real routes on OpenStreetMap data and computes the horiz
 ```bash
 pip install -e ".[routes]"          # osmnx, geopandas, shapely, pyproj, matplotlib, pyyaml
 msbench routes build                # routes/candidates/*.yaml -> results/routes/ (needs the network; cached in .cache/osmnx)
-msbench routes build --offline-graph path/to/area.osm   # OSM XML or GraphML instead of the download
+msbench routes build --offline-graph path/to/area.osm   # OSM XML (drivable ways only) or GraphML instead of the download
 msbench routes synthetic --route L1 --out drives/L1     # synthetic drive in the kit folder format
 msbench routes validate --route L1 --drive drives/L1    # compare a recorded drive with the plan
 ```

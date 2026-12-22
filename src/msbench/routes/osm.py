@@ -27,6 +27,19 @@ from .profile import MPH, PathData
 
 _SPEED = re.compile(r"^\s*(\d+(?:\.\d+)?)\s*(mph|km/h|kmh|kph)?\s*$", re.IGNORECASE)
 REQUIRED_KEYS = ("id", "site", "name", "waypoints")
+# Way tag values that the "drive" filter of osmnx excludes from a download, as the regular
+# expressions of osmnx._overpass._get_network_filter("drive") and ox.settings.default_access.
+# A local OSM XML file is filtered with the same values.
+NOT_DRIVABLE = {
+    "area": "yes",
+    "access": "private",
+    "highway": "abandoned|bridleway|bus_guideway|construction|corridor|cycleway|elevator"
+    "|escalator|footway|no|path|pedestrian|planned|platform|proposed|raceway|razed"
+    "|rest_area|service|services|steps|track",
+    "motor_vehicle": "no",
+    "motorcar": "no",
+    "service": "alley|driveway|emergency_access|parking|parking_aisle|private",
+}
 CONTROL_TAGS = ("traffic_signals", "stop", "give_way")
 # node tags that name the travel direction, along the way, that a signal or sign controls
 DIRECTION_TAGS = ("traffic_signals:direction", "direction")
@@ -68,6 +81,7 @@ def _first(value) -> str | None:
 
 def configure(cfg: RouteConfig) -> None:
     """Point osmnx at the cache folder and keep the tags that the routes need."""
+    ox.settings.useful_tags_way = list(dict.fromkeys([*ox.settings.useful_tags_way, *NOT_DRIVABLE]))
     ox.settings.use_cache = True
     ox.settings.cache_folder = cfg.osm["cache_folder"]
     ox.settings.log_console = False
@@ -76,11 +90,19 @@ def configure(cfg: RouteConfig) -> None:
     )
 
 
+def _drivable(way: dict) -> bool:
+    """Whether the "drive" filter of osmnx keeps a way with these tags."""
+    return "highway" in way and not any(
+        key in way and re.search(pattern, str(way[key])) for key, pattern in NOT_DRIVABLE.items()
+    )
+
+
 def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | None = None):
     """Drivable network around the waypoints, projected to the metric CRS.
 
     With ``offline`` the network is read from an OSM XML or GraphML file, otherwise it is
-    downloaded from Overpass (cached).
+    downloaded from Overpass (cached). Ways of an XML file that are not drivable are
+    dropped. A GraphML file is used as it is.
     """
     configure(cfg)
     crs = cfg.osm["crs"]
@@ -89,7 +111,15 @@ def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | No
         if offline.suffix.lower() == ".graphml":
             graph = ox.load_graphml(offline)
         else:
-            graph = ox.graph_from_xml(offline, simplify=False)
+            # keep every component until the ways that are not drivable are gone
+            graph = ox.graph_from_xml(offline, simplify=False, retain_all=True)
+            graph.remove_edges_from(
+                [
+                    (u, v, k)
+                    for u, v, k, way in graph.edges(keys=True, data=True)
+                    if not _drivable(way)
+                ]
+            )
     else:
         to_m = pyproj.Transformer.from_crs("EPSG:4326", crs, always_xy=True)
         to_ll = pyproj.Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
