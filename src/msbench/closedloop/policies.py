@@ -38,7 +38,7 @@ from dataclasses import dataclass
 import numpy as np
 from msmodels import filters
 from scipy import signal
-from scipy.stats import norm
+from scipy.special import ndtr
 
 from .environment import Context, TrialResult
 
@@ -318,8 +318,8 @@ class GreyBoxPolicy(Policy):
         u_s, u_f, self._zi_slow, self._zi_fast = self._advance(drive, self._zi_slow, self._zi_fast)
         misc = np.maximum(u_s[:, -1] + self._k1 * u_f[:, -1], 0.0) ** self.p
         # Likelihood of an integer rating under Gaussian reporting noise.
-        hi = norm.cdf((result.rating + 0.5 - misc) / self.rating_sd)
-        lo = norm.cdf((result.rating - 0.5 - misc) / self.rating_sd)
+        hi = ndtr((result.rating + 0.5 - misc) / self.rating_sd)
+        lo = ndtr((result.rating - 0.5 - misc) / self.rating_sd)
         if result.rating <= 0:
             lo = 0.0
         if result.rating >= 10:

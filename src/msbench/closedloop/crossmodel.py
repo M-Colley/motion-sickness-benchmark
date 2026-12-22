@@ -65,7 +65,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from msmodels.accumulators import HillLag2, LeakyDose, OmanHill, OmanPower
-from scipy.stats import norm
+from scipy.special import ndtr
 
 from ..population import usable_fit_table
 from .environment import sample_journey
@@ -283,8 +283,8 @@ class Belief:
         drive = amp * np.maximum(1.0 - self.e[:, f] * x, 0.0)
         m, self.zs, self.zf = self._trial(drive, self.zs, self.zf, np.exp(self.logk1))
         # Ratings are clipped to the scale, so 0 and 10 collect the whole tail beyond them.
-        hi = norm.cdf((rating + 0.5 - m) / self.rating_sd) if rating < 10 else 1.0
-        lo = norm.cdf((rating - 0.5 - m) / self.rating_sd) if rating > 0 else 0.0
+        hi = ndtr((rating + 0.5 - m) / self.rating_sd) if rating < 10 else 1.0
+        lo = ndtr((rating - 0.5 - m) / self.rating_sd) if rating > 0 else 0.0
         self.logw += np.log(np.maximum(hi - lo, 1e-12))
         # The road protocol collects no per-trial disruption rating, so the disruption
         # weight stays at its population value (d_prior) unless learn_disruption is set.
