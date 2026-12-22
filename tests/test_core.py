@@ -2,6 +2,8 @@
 
 import re
 from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
 
 import msmodels as ms
 import numpy as np
@@ -440,11 +442,11 @@ def test_auc():
     assert np.isnan(metrics.auc([0, 0], [0.1, 0.2]))
 
 
-def test_folder_dataset_roundtrip(tmp_path):
-    sessions = synthetic_sessions(3)
-    (tmp_path / "motion").mkdir()
-    (tmp_path / "dataset.toml").write_text(
-        'id = "folder_demo"\ntitle = "Demo"\ncitation = "none"\nurl = ""\n'
+def write_folder(root: Path, sessions: list[Session], dataset_id: str = "folder_demo") -> Path:
+    """The sessions in the CSV layout of ``datasets/folder.py``."""
+    (root / "motion").mkdir(parents=True)
+    (root / "dataset.toml").write_text(
+        f'id = "{dataset_id}"\ntitle = "Demo"\ncitation = "none"\nurl = ""\n'
         'licence = "CC0"\nrating_scale = "misc"\nstop_rating = 6\nsim_step = 2\n',
         encoding="utf-8",
     )
@@ -458,13 +460,17 @@ def test_folder_dataset_roundtrip(tmp_path):
             )
         meta.append({"participant": s.participant, "session": s.session, "cue": "none"})
         pd.DataFrame({"t": s.motion.t, "ax": s.motion.acc[:, 0]}).to_csv(
-            tmp_path / "motion" / f"{s.participant}__{s.session}.csv", index=False
+            root / "motion" / f"{s.participant}__{s.session}.csv", index=False
         )
-    pd.DataFrame(ratings).to_csv(tmp_path / "ratings.csv", index=False)
-    pd.DataFrame(exposure).to_csv(tmp_path / "exposure.csv", index=False)
-    pd.DataFrame(meta).to_csv(tmp_path / "sessions.csv", index=False)
+    pd.DataFrame(ratings).to_csv(root / "ratings.csv", index=False)
+    pd.DataFrame(exposure).to_csv(root / "exposure.csv", index=False)
+    pd.DataFrame(meta).to_csv(root / "sessions.csv", index=False)
+    return root
 
-    ds = FolderDataset(tmp_path)
+
+def test_folder_dataset_roundtrip(tmp_path):
+    sessions = synthetic_sessions(3)
+    ds = FolderDataset(write_folder(tmp_path, sessions))
     loaded = ds.sessions
     assert ds.info.level == "motion" and ds.info.id == "folder_demo"
     assert ds.info.sim_step == 2
@@ -475,6 +481,30 @@ def test_folder_dataset_roundtrip(tmp_path):
     assert first.stop_rating == 6
     assert np.allclose(first.motion.acc[:, 0], sessions[0].motion.acc[:, 0])
     assert np.allclose(first.ratings.value, sessions[0].ratings.value)
+
+
+def test_folder_dataset_keeps_ids_as_text(tmp_path):
+    """The motion file of participant 01 is 01__1.csv, so the id must keep its zero."""
+    sessions = [
+        replace(s, participant=s.participant.strip("S"), session=s.session.strip("A"))
+        for s in synthetic_sessions(2)
+    ]
+    loaded = FolderDataset(write_folder(tmp_path, sessions)).sessions
+    ids = [("00", "0"), ("00", "1"), ("01", "0"), ("01", "1")]
+    assert [(s.participant, s.session) for s in loaded] == ids
+    assert all(s.level == "motion" and s.condition == {"cue": "none"} for s in loaded)
+
+
+def test_folder_dataset_names_motion_files_without_a_session(tmp_path):
+    root = write_folder(tmp_path, synthetic_sessions(2))
+    ratings = pd.read_csv(root / "ratings.csv")
+    # A session without ratings is left out. It stays in sessions.csv, so its file is no error.
+    rated = ratings[(ratings.participant != "S01") | (ratings.session != "A1")]
+    rated.to_csv(root / "ratings.csv", index=False)
+    assert len(FolderDataset(root).sessions) == 3
+    (root / "motion" / "S01__A1.csv").rename(root / "motion" / "S1__A1.csv")
+    with pytest.raises(ValueError, match=r"S1__A1\.csv"):
+        next(FolderDataset(root).load())
 
 
 def test_rating_table_matches_design():
