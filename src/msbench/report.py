@@ -51,8 +51,10 @@ def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     ``model_gain`` is the relative RMSE reduction of the best entrant over the
     clock baseline when nothing is known about the person. ``personal_gain``
     is the further reduction from the best group-level entrant to the best
-    entrant with a personal gain. Forecast columns compare the best model
-    forecast (plain or anchored on the current rating) with persistence.
+    entrant with a personal gain. The two errors cover different people if
+    someone has a single session, because ``personal`` does not score them.
+    Forecast columns compare the best model forecast (plain or anchored on the
+    current rating) with persistence.
 
     "Best" ranges over the models and baselines that cover all participants of
     a table. Persistence is the one of the selected entrant, because entrants can
