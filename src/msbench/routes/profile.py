@@ -57,6 +57,7 @@ class PathData:
     node_s: np.ndarray  # arc length of each route node
     node_tag: list[str | None]  # OSM highway tag of each route node
     n_opposite_control: int = 0  # tags dropped because they face the opposite direction
+    node_ids: list[int] = field(default_factory=list)  # OSM ids of the route nodes
 
 
 @dataclass

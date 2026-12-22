@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import platform
-import re
 import sys
 from datetime import UTC, datetime
 from importlib import metadata
@@ -290,17 +289,24 @@ def compare_with_screen(summary: pd.DataFrame, screen_csv: Path) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def osm_snapshot_times(cache_folder: str | Path, since: float) -> list[str]:
-    """Overpass ``timestamp_osm_base`` values of cache files written or read since ``since``."""
-    found = set()
+def osm_snapshot_times(
+    cache_folder: str | Path, routes: dict[str, list[int]]
+) -> dict[str, list[str]]:
+    """Overpass ``timestamp_osm_base`` values per route, given the OSM node ids of each route.
+
+    Every cached response that holds all nodes of a route counts, so a route can have the
+    times of the requests for neighbouring routes as well.
+    """
+    found: dict[str, set[str]] = {route: set() for route in routes}
     for f in Path(cache_folder).glob("*.json"):
-        if f.stat().st_mtime < since - 1.0 and f.stat().st_atime < since - 1.0:
+        response = json.loads(f.read_bytes())
+        if not isinstance(response, dict) or "osm3s" not in response:
             continue
-        head = f.read_bytes()[:1500].decode("utf-8", errors="ignore")
-        match = re.search(r'"timestamp_osm_base"\s*:\s*"([^"]+)"', head)
-        if match:
-            found.add(match.group(1))
-    return sorted(found)
+        ids = {e["id"] for e in response["elements"] if e["type"] == "node"}
+        for route, nodes in routes.items():
+            if ids.issuperset(nodes):
+                found[route].add(response["osm3s"]["timestamp_osm_base"])
+    return {route: sorted(times) for route, times in found.items()}
 
 
 def run_info(cfg: RouteConfig, **extra) -> dict:

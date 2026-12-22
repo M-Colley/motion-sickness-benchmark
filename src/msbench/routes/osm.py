@@ -275,6 +275,7 @@ def path_from_nodes(graph, nodes: list[int]) -> PathData:
         node_s=cum[node_idx],
         node_tag=node_tag,
         n_opposite_control=n_opposite,
+        node_ids=list(nodes),
     )
 
 

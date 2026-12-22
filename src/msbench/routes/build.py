@@ -5,7 +5,6 @@ Needs the ``routes`` extra.
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,6 +24,7 @@ class RouteResult:
     frame: pd.DataFrame
     profile: Profile
     summary: dict
+    node_ids: list[int]  # OSM ids of the route nodes
 
 
 def build_route(candidate: dict, cfg: RouteConfig, graph=None, offline=None) -> RouteResult:
@@ -42,7 +42,7 @@ def build_route(candidate: dict, cfg: RouteConfig, graph=None, offline=None) -> 
     to_ll = pyproj.Transformer.from_crs(cfg.osm["crs"], "EPSG:4326", always_xy=True)
     frame["lon"], frame["lat"] = to_ll.transform(frame["x"].to_numpy(), frame["y"].to_numpy())
     row = report.summary_row(candidate, frame, len(prof.stops), prof.n_reversals, cfg, path)
-    return RouteResult(candidate, frame, prof, row)
+    return RouteResult(candidate, frame, prof, row, path.node_ids)
 
 
 def _write_table(rows: pd.DataFrame, path: Path, update: bool) -> None:
@@ -67,7 +67,6 @@ def build_all(
     rows. The run record then goes to ``run_info_<ids>.json``, so that the record of a full
     build stays. Returns the rows of the built routes.
     """
-    started = time.time()
     files = sorted(Path(routes_dir).glob("*.yaml"))
     candidates = [read_candidate(f) for f in files]
     if only:
@@ -75,7 +74,7 @@ def build_all(
     if not candidates:
         raise SystemExit(f"no candidate routes found in {routes_dir}")
     graph = load_graph(candidates[0]["waypoints"], cfg, offline) if offline else None
-    rows = []
+    rows, nodes = [], {}
     for cand in candidates:
         log(f"{cand['id']}: {cand['name']}")
         res = build_route(cand, cfg, graph=graph)
@@ -84,6 +83,7 @@ def build_all(
         report.write_geojson(res.frame, cand, res.summary, folder / f"{cand['id']}.geojson", cfg)
         report.plot_route(res.frame, cfg, folder / f"{cand['id']}.pdf")
         rows.append(res.summary)
+        nodes[cand["id"]] = res.node_ids
         log(
             f"  {res.summary['length_km']:.2f} km, {res.summary['duration_min']:.1f} min, "
             f"provoking {res.summary['share_provoking']:.2f}"
@@ -100,9 +100,9 @@ def build_all(
         cfg,
         routes=[c["id"] for c in candidates],
         offline_graph=None if offline is None else str(offline),
-        osm_base_timestamps=[]
+        osm_base_timestamps={}
         if offline
-        else report.osm_snapshot_times(cfg.osm["cache_folder"], started),
+        else report.osm_snapshot_times(cfg.osm["cache_folder"], nodes),
     )
     record = "_".join(["run_info", *sorted(info["routes"])]) if only else "run_info"
     report.write_run_info(out / f"{record}.json", info)

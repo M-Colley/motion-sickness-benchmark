@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -324,6 +326,22 @@ def test_cli_build_only_keeps_the_other_routes(tmp_path):
     assert [(out / name).read_text(encoding="utf-8") for name in tables] == before
     assert (out / "run_info.json").read_text(encoding="utf-8") == full
     assert (out / "run_info_T2.json").exists()
+
+
+def test_osm_snapshot_times_name_the_responses_that_hold_the_route(tmp_path):
+    for k, ids in enumerate([[1, 2, 3], [2, 3, 4], [9]]):
+        elements = [{"type": "node", "id": i} for i in ids] + [{"type": "way", "id": 4}]
+        response = {
+            "osm3s": {"timestamp_osm_base": f"2026-12-05T16:5{k}:00Z"},
+            "elements": elements,
+        }
+        path = tmp_path / f"{k}.json"
+        path.write_text(json.dumps(response), encoding="utf-8")
+        os.utime(path, (0, 0))  # the file times say nothing about the use of a response
+    (tmp_path / "geocoder.json").write_text("[]", encoding="utf-8")
+    times = report.osm_snapshot_times(tmp_path, {"A": [2, 3], "B": [1, 2], "C": [4, 9]})
+    first, second = "2026-12-05T16:50:00Z", "2026-12-05T16:51:00Z"
+    assert times == {"A": [first, second], "B": [first], "C": []}
 
 
 def test_synthetic_drive_validates(tmp_path, result):
