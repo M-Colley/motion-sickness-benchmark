@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- The benchmark needs Python 3.12 or newer. NumPy 2.5, SciPy 1.18, pyproj 3.8 and osmnx 2.2 dropped Python 3.11, so a 3.11 environment got older releases than every other one.
+- The minimum versions are the newest release lines of all dependencies. pandas stays at 2.3 or newer, because AutoGluon 1.6 requires pandas below 2.4. The R lockfile moves to Matrix 1.7-8 and nlme 3.1-173.
+
 ## 0.3.0 (2026-12-21)
 
 ### Fixed

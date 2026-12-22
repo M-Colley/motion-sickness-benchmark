@@ -9,7 +9,7 @@ description = "Open benchmark of motion sickness models on plug-in datasets, wit
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 authors = [{ name = "Mark Colley" }]
 keywords = ["motion sickness", "benchmark", "carsickness", "Bayesian optimisation", "open data"]
 classifiers = [
@@ -20,23 +20,23 @@ classifiers = [
 ]
 dependencies = [
   "motion-sickness-models>=0.1.0",
-  "numpy>=2.0",
-  "scipy>=1.13",
-  "pandas>=2.2",
-  "pooch>=1.8",
-  "openpyxl>=3.1",
+  "numpy>=2.5",
+  "scipy>=1.18",
+  "pandas>=2.3",
+  "pooch>=1.9",
+  "openpyxl>=3.1.5",
 ]
 
 [project.optional-dependencies]
-plot = ["matplotlib>=3.9"]
+plot = ["matplotlib>=3.11"]
 # Route library (msbench routes). Imported only inside msbench.routes.
-routes = ["osmnx>=2.0", "geopandas>=1.0", "shapely>=2.0", "pyproj>=3.6", "matplotlib>=3.9", "pyyaml>=6"]
-closedloop = ["torch>=2.4", "botorch>=0.13", "dbo-torch"]
-# AutoML baseline (tier "automl"). AutoGluon supports Python 3.10 to 3.13.
-automl = ["autogluon.tabular[lightgbm,catboost,xgboost]>=1.6"]
+routes = ["osmnx>=2.2", "geopandas>=1.2", "shapely>=2.2", "pyproj>=3.8", "matplotlib>=3.11", "pyyaml>=6.0.3"]
+closedloop = ["torch>=2.10", "botorch>=0.18", "dbo-torch"]
+# AutoML baseline (tier "automl"). AutoGluon 1.6 supports Python up to 3.13 and pandas below 2.4.
+automl = ["autogluon.tabular[lightgbm,catboost,xgboost]>=1.6.4"]
 # Design analysis of the CALM-RIDE road studies (msbench design).
-design = ["statsmodels>=0.14.4", "matplotlib>=3.9"]
-dev = ["pytest>=8", "ruff>=0.17", "matplotlib>=3.9", "statsmodels>=0.14.4"]
+design = ["statsmodels>=0.15", "matplotlib>=3.11"]
+dev = ["pytest>=9.2", "ruff>=0.17.8", "matplotlib>=3.11", "statsmodels>=0.15"]
 
 [project.scripts]
 msbench = "msbench.cli:main"
@@ -58,7 +58,7 @@ packages = ["src/msbench"]
 
 [tool.ruff]
 line-length = 100
-target-version = "py311"
+target-version = "py312"
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B", "NPY", "SIM", "RUF"]
