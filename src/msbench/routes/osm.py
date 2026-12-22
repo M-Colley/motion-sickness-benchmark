@@ -151,18 +151,21 @@ def snap_waypoint(graph, waypoint: dict, cfg: RouteConfig, edges=None) -> int:
 
     Without a bearing this is the nearest node. With an OSRM style ``bearing`` ("180,60":
     heading and tolerance in degrees) it is the end node of the nearest edge that runs in
-    that direction, which picks the carriageway.
+    that direction, which picks the carriageway. A waypoint farther than ``snap_max_m``
+    from the network, or with no edge in the direction within that distance, raises a
+    ``ValueError``.
     """
     import shapely
 
     to_m = pyproj.Transformer.from_crs("EPSG:4326", graph.graph["crs"], always_xy=True)
     x, y = to_m.transform(waypoint["lon"], waypoint["lat"])
     node = int(ox.distance.nearest_nodes(graph, x, y))
-    nx_, ny_ = graph.nodes[node]["x"], graph.nodes[node]["y"]
     limit = cfg.osm["snap_max_m"]
-    if math.hypot(nx_ - x, ny_ - y) > limit and "bearing" not in waypoint:
-        raise ValueError(f"waypoint {waypoint['name']!r} is more than {limit:g} m from the network")
+    too_far = f"waypoint {waypoint['name']!r} is more than {limit:g} m from the network"
     if "bearing" not in waypoint:
+        nx_, ny_ = graph.nodes[node]["x"], graph.nodes[node]["y"]
+        if math.hypot(nx_ - x, ny_ - y) > limit:
+            raise ValueError(too_far)
         return node
     parts = str(waypoint["bearing"]).split(",")
     target = float(parts[0])
@@ -172,11 +175,16 @@ def snap_waypoint(graph, waypoint: dict, cfg: RouteConfig, edges=None) -> int:
         edges = ox.convert.graph_to_gdfs(graph, nodes=False)
     near = edges[edges.geometry.distance(pt) <= limit]
     near = near.assign(_d=near.geometry.distance(pt)).sort_values("_d")
+    if near.empty:
+        raise ValueError(too_far)
     for (_u, v, _k), row in near.iterrows():
         diff = abs((_bearing(row.geometry, pt) - target + 180.0) % 360.0 - 180.0)
         if diff <= tol:
             return int(v)
-    return node
+    raise ValueError(
+        f"waypoint {waypoint['name']!r}: no edge within {limit:g} m runs in the bearing "
+        f"{waypoint['bearing']}"
+    )
 
 
 def _edge_coords(graph, u: int, v: int) -> tuple[np.ndarray, dict]:

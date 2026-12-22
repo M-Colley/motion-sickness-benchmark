@@ -260,6 +260,16 @@ def test_bearing_picks_the_carriageway(graph):
     assert graph.nodes[east]["x"] > graph.nodes[west]["x"]
 
 
+@pytest.mark.parametrize(
+    ("y", "bearing", "message"),
+    [(10_000, "90,60", "more than 150 m"), (0, "0,30", "runs in the bearing")],
+)
+def test_waypoint_with_a_bearing_can_be_rejected(graph, y, bearing, message):
+    # the road at x = 700 m runs east and west, so no edge there runs north
+    with pytest.raises(ValueError, match=message):
+        snap_waypoint(graph, _wp("w", 700, y, bearing=bearing), CFG)
+
+
 def test_cli_build_end_to_end(tmp_path):
     routes_dir, out = tmp_path / "candidates", tmp_path / "out"
     routes_dir.mkdir()
