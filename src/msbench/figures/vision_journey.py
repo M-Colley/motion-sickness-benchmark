@@ -131,9 +131,9 @@ def simulate(seed: int = 0, fits_csv: Path = FITS_CSV) -> dict:
     params = {
         "passenger": {k: getattr(passenger, k) for k in ("k1", "tau1", "tau2", "p", "efficacy")},
         "n_usable_fits": n_fits,
-        "fits_csv": str(fits_csv.relative_to(REPO))
-        if fits_csv.is_relative_to(REPO)
-        else str(fits_csv),
+        "fits_csv": (
+            fits_csv.relative_to(REPO) if fits_csv.is_relative_to(REPO) else fits_csv
+        ).as_posix(),
         "controller_prior_log_k1": prior,
         "n_trials": N_TRIALS,
         "trial_s": journey.trial_s,
@@ -227,7 +227,7 @@ def draw(sim: dict, path_stem: Path, decision_trial: int = 9) -> None:
     c.set_ylim(0, 13)
     c.set_yticks(range(0, 11, 2))
     c.set_xlabel("Time (min)")
-    c.text(0.3, params["s_crit"] + 0.15, "$s_{crit}$ = 6", va="bottom")
+    c.text(0.3, params["s_crit"] + 0.15, f"$s_{{crit}}$ = {params['s_crit']:g}", va="bottom")
     txt = (
         f"Cue saved: {note['cue_saved_pct']:.0f} %\n"
         f"Mean MISC difference: {note['mean_misc_difference']:+.2f}"

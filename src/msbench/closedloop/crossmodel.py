@@ -562,7 +562,7 @@ def main(argv: list[str] | None = None) -> None:
             }
             for i in range(a.n):
                 fit = fits.iloc[int(rng.integers(len(fits)))]
-                seed = a.seed * 1_000_000 + ci * 1_000 + i
+                seed = a.seed * 1_000_000 + ci * max(a.n, 1_000) + i
                 jobs.append((seed, gen, spc, sday, fit, prior, tau1, tau2, x_pop, r, a.trials,
                              a.learn_journeys, a.particles, a.route))  # fmt: skip
         rows = list(pool.map(simulate, jobs, chunksize=4))

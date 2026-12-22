@@ -251,7 +251,7 @@ def main(argv: list[str] | None = None) -> None:
         for ci, ((g, spc, sd), (x_pop, r)) in enumerate(zip(cells, calib, strict=True)):
             for i in range(a.n):
                 fit = fits.iloc[int(rng.integers(len(fits)))]
-                seed = a.seed * 1_000_000 + ci * 10_000 + i
+                seed = a.seed * 1_000_000 + ci * max(a.n, 10_000) + i
                 jobs.append((seed, g, spc, sd, fit, prior, tau1, tau2, x_pop, r, a.trials,
                              a.particles, a.d_prior, a.route, rule.s_crit_misc,
                              rule.epsilon))  # fmt: skip
