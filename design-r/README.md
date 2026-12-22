@@ -40,7 +40,8 @@ All other values must agree within 1e-4 relative, with an absolute floor of 1e-6
 The person-by-cue variance is fitted as `(1 | participant) + (0 + is_cue | pc_group)` with `pc_group = interaction(participant, condition)`.
 This equals the statsmodels `vc_formula` `{"pc": "0 + is_a + is_b"}` with one shared variance.
 All REML fits use the `bobyqa` optimiser with `maxfun = 1e5`.
-The Kaplan-Meier median is the first event time with S(t) below 0.5, as in `SurvfuncRight.quantile`.
+The Kaplan-Meier median is the first event time with S(t) below 0.5 - 1e-9.
+The tolerance is needed because S(t) is a rounded product. `SurvfuncRight.quantile` of statsmodels 0.15.0 has none and returns the event before if S(t) equals 0.5.
 Thresholds are rounded as `round(x * 100) / 100`, which is the numpy rounding.
 
 ## Packages

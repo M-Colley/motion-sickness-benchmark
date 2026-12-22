@@ -391,7 +391,8 @@ wp43_mixed <- function(tab, plan) {
 }
 
 # wp43.usable_time: Cox model stratified by participant (Breslow ties) and Kaplan-Meier medians.
-# statsmodels SurvfuncRight.quantile(0.5) is the first event time with S(t) < 0.5 (strict).
+# The median is the first event time with S(t) below 0.5. S(t) is a rounded product, so a value of
+# exactly 0.5 needs a tolerance.
 wp43_usable <- function(tab) {
   tab$treated <- as.numeric(tab$arm == "forecast_driven")
   tab$reactive <- as.numeric(tab$arm == "reactive")
@@ -405,7 +406,7 @@ wp43_usable <- function(tab) {
   for (arm in sort(unique(tab$arm), method = "radix")) {
     g <- tab[tab$arm == arm, ]
     sf <- survfit(Surv(usable_time_s, usable_event) ~ 1, data = g)
-    below <- which(sf$surv < 0.5)
+    below <- which(sf$surv < 0.5 - 1e-9)
     out[[paste0("km_median_s_", arm)]] <- if (length(below)) sf$time[below[1]] else NaN
   }
   out

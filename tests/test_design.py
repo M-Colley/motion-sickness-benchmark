@@ -486,6 +486,31 @@ def test_a_missing_journey_removes_only_its_own_pairs(plan, tmp_path):
     assert np.isfinite([result["lmm_misc_est"], result["lmm_crs_est"]]).all()
 
 
+def test_median_time_is_the_first_event_time_below_one_half():
+    from msbench.design.analysis import wp43
+
+    # 12 journeys per arm, all with an event: S is 6 / 12 after the sixth and 5 / 12 after
+    # the seventh event.
+    arms = ("always_on", "reactive", "forecast_driven")
+    table = pd.DataFrame(
+        [
+            {
+                "participant": p,
+                "arm": arm,
+                "usable_time_s": 100.0 * p + (p + k) % 3,
+                "usable_event": 1,
+            }
+            for k, arm in enumerate(arms)
+            for p in range(1, 13)
+        ]
+    )
+    out = wp43.usable_time(table)
+    assert [out[f"km_median_s_{arm}"] for arm in arms] == [701.0, 702.0, 700.0]
+    # With an event in half of the journeys, S ends at 6 / 12 and never falls below.
+    table["usable_event"] = (table["participant"] <= 6).astype(int)
+    assert np.isnan(wp43.usable_time(table)["km_median_s_reactive"])
+
+
 def test_an_unclear_order_of_journeys_is_an_error():
     from msbench.design.analysis.journeys import add_order
 

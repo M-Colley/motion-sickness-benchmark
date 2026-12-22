@@ -145,9 +145,20 @@ def mixed_models(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     return out
 
 
+def km_median(time: np.ndarray, event: np.ndarray) -> float:
+    """First event time with a Kaplan-Meier estimate below one half, NaN if there is none.
+
+    The estimate is a rounded product, so a value of exactly one half needs a tolerance.
+    """
+    from statsmodels.duration.survfunc import SurvfuncRight
+
+    curve = SurvfuncRight(time, event)
+    below = np.flatnonzero(curve.surv_prob < 0.5 - 1e-9)
+    return float(curve.surv_times[below[0]]) if below.size else float("nan")
+
+
 def usable_time(table: pd.DataFrame) -> dict[str, float]:
     from statsmodels.duration.hazard_regression import PHReg
-    from statsmodels.duration.survfunc import SurvfuncRight
 
     frame = table.dropna(subset=["usable_time_s"]).copy()
     frame["treated"] = (frame["arm"] == TREATED).astype(float)
@@ -166,9 +177,9 @@ def usable_time(table: pd.DataFrame) -> dict[str, float]:
         "cox_log_hr_reactive": float(fit.params[1]),
     }
     for arm, g in frame.groupby("arm"):
-        sf = SurvfuncRight(g["usable_time_s"].to_numpy(), g["usable_event"].to_numpy())
-        median = sf.quantile(0.5)
-        out[f"km_median_s_{arm}"] = float(median) if np.isfinite(median) else float("nan")
+        out[f"km_median_s_{arm}"] = km_median(
+            g["usable_time_s"].to_numpy(), g["usable_event"].to_numpy()
+        )
     return out
 
 
