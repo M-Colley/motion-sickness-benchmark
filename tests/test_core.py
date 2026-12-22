@@ -228,6 +228,26 @@ def test_spread_starts_never_raise_the_training_error():
             assert spread == plain
 
 
+def test_personal_protocol_scores_the_participants_with_two_sessions():
+    def session(participant: str, name: str, rating: float) -> Session:
+        ratings = Ratings(t=np.array([60.0, 120.0]), value=np.full(2, rating), scale="misc")
+        return Session("d", participant, name, ratings, ((0.0, 120.0),), duration=120.0)
+
+    def score(sessions: list[Session]) -> dict:
+        table = RatingTable.from_sessions(sessions)
+        folds = {s.participant: (0.0, np.ones(table.obs.size)) for s in sessions}
+        return score_folds(table, sessions, folds, pd.DataFrame(), protocols=("lopo", "personal"))
+
+    first, second, only = session("P1", "A", 2.0), session("P1", "B", 4.0), session("P2", "A", 5.0)
+    results = score([first, second, only])
+    assert results["lopo"].scores["participant"].tolist() == ["P1", "P2"]
+    # With a constant prediction of 1, the gain of a session is the rating of the other one.
+    # Session A is predicted as 4 and session B as 2, so every error is 2.
+    assert results["personal"].scores["participant"].tolist() == ["P1"]
+    assert results["personal"].scores["rmse"].tolist() == [2.0]
+    assert set(score([first, only])) == {"lopo"}
+
+
 def test_forecast_pairs_stay_inside_one_phase():
     sessions = synthetic_sessions(4)
     entrant = structure_entrants(default_sources(sessions))[-1]

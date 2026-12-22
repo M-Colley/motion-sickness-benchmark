@@ -10,6 +10,7 @@ person the model has not seen.
 ``personal``
     As ``lopo``, plus one personal gain estimated from the held-out
     participant's other sessions. The predicted session itself is never used.
+    Participants with a single session are not scored.
 ``forecast``
     As ``lopo``, plus a personal gain that is updated from the ratings of the
     running session up to the present. The prediction target lies a fixed
@@ -170,10 +171,10 @@ def score_folds(
             )
         results["lopo"] = ProtocolResult(pd.DataFrame(score_rows), pd.concat(pred_frames), fits)
 
-    n_sessions = {p: int(np.sum(table.session_participant == p)) for p in participants}
-    if "personal" in protocols and min(n_sessions.values()) >= 2:
+    repeated = [p for p in participants if np.sum(table.session_participant == p) >= 2]
+    if "personal" in protocols and repeated:
         score_rows, pred_frames = [], []
-        for p in participants:
+        for p in repeated:
             train_mean, pred = folds[p]
             mine = table.participant == p
             personal = np.full(table.obs.size, np.nan)

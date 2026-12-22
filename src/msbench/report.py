@@ -15,8 +15,8 @@ PROTOCOL_TEXT = {
     ),
     "personal": (
         "Leave-one-participant-out for the group parameters, plus one personal gain "
-        "estimated from the held-out participant's other sessions. The personal gain is "
-        "not counted in `k`."
+        "estimated from the held-out participant's other sessions. Participants with a "
+        "single session are not scored. The personal gain is not counted in `k`."
     ),
 }
 
