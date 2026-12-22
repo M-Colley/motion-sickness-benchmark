@@ -336,6 +336,20 @@ def test_simulated_studies_follow_the_planning_file(plan):
     assert rates["vibrotactile"] - rates["visual"] == pytest.approx(0.5)
 
 
+def test_simulated_studies_share_no_stretch_of_road(plan):
+    from msbench.design.simulate import simulate_journeys
+
+    stretches = []
+    for study in ("wp13", "wp23", "wp43"):
+        for seed in (1000, 1031, 1062):
+            first_two = itertools.islice(simulate_journeys(study, plan, seed, quick=True), 2)
+            routes = {j.route.name: j.route for j in first_two}
+            for route in routes.values():
+                stretches += [part.tobytes() for part in np.split(route.motion.acc, 6)]
+    assert len(stretches) == 3 * (2 + 1 + 1) * 6
+    assert len(set(stretches)) == len(stretches)
+
+
 def test_every_simulated_journey_uses_the_motion_of_its_own_route(plan):
     """The rating model once took the drive of the first route for every later study."""
     from msbench.design.simulate import amplitude_drive, study_routes

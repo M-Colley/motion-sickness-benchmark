@@ -90,14 +90,25 @@ def journey_s(study: str, plan: Planning) -> float:
     return 60.0 * (plan.wp43 if study == "wp43" else plan.h1).journey_min
 
 
-def _segment(kind: str, seed: int, duration: float) -> Motion:
-    return urban_drive(FS_MOTION, duration, seed=seed, **(PROVOKING if kind == "p" else CALM))
+def study_rngs(study: str, seed: int) -> tuple[np.random.Generator, np.random.Generator]:
+    """Generators for the passengers and for the roads of one study.
+
+    Every study and every seed gets its own random numbers. Two simulated studies would
+    share stretches of road if a segment took the sum of the seed and an offset.
+    """
+    children = np.random.SeedSequence(seed).spawn(2 * len(STUDIES))
+    first = 2 * STUDIES.index(study)
+    return np.random.default_rng(children[first]), np.random.default_rng(children[first + 1])
 
 
-def synthetic_route(name: str, pattern: str, seed: int, duration: float) -> Route:
+def _segment(kind: str, rng: np.random.Generator, duration: float) -> Motion:
+    return urban_drive(FS_MOTION, duration, seed=rng, **(PROVOKING if kind == "p" else CALM))
+
+
+def synthetic_route(name: str, pattern: str, rng: np.random.Generator, duration: float) -> Route:
     """Route of equally long segments; ``pattern`` is a string of c (calm) and p (provoking)."""
     seg_s = duration / len(pattern)
-    parts = [_segment(k, seed + 31 * i, seg_s) for i, k in enumerate(pattern)]
+    parts = [_segment(k, rng, seg_s) for k in pattern]
     flags = np.repeat([k == "p" for k in pattern], round(seg_s))
     return Route(name, concatenate(parts), flags)
 
@@ -120,14 +131,15 @@ def study_routes(
     duration = journey_s(study, plan)
     if profiles:
         return [route_from_profile(n, p, duration) for n, p in profiles.items()]
+    _, rng = study_rngs(study, seed)
     if study == "wp13":  # two routes that change road type within the journey
         return [
-            synthetic_route("sim_mixed_a", "cccppp", seed, duration),
-            synthetic_route("sim_mixed_b", "pppccc", seed + 1, duration),
+            synthetic_route("sim_mixed_a", "cccppp", rng, duration),
+            synthetic_route("sim_mixed_b", "pppccc", rng, duration),
         ]
     if study == "wp23":  # one provoking route
-        return [synthetic_route("sim_provoking", "pppppp", seed, duration)]
-    return [synthetic_route("sim_alternating", "cpcpcp", seed, duration)]
+        return [synthetic_route("sim_provoking", "pppppp", rng, duration)]
+    return [synthetic_route("sim_alternating", "cpcpcp", rng, duration)]
 
 
 def amplitude_drive(motion: Motion) -> np.ndarray:
@@ -338,7 +350,7 @@ def simulate_journeys(
     """
     if study not in STUDIES:
         raise ValueError(f"study must be one of {STUDIES}")
-    rng = np.random.default_rng(seed)
+    rng, _ = study_rngs(study, seed)
     n = (
         QUICK_N[study]
         if quick
