@@ -26,7 +26,8 @@ from msbench.entrants import (
 )
 from msbench.fitting import Design, _pack, fit_gain, fit_group, spread_points
 from msbench.protocols import RatingTable, run_protocols, score_folds
-from msbench.run import entrants_for
+from msbench.report import key_numbers, write_leaderboard
+from msbench.run import SCORE_COLUMNS, entrants_for, paired_columns, summarise
 from msbench.schema import DatasetInfo, Features, Ratings, Session
 
 TRUE = OmanPower(k1=30.0, k2=1.0, tau1=60.0, tau2=500.0, p=0.4)
@@ -568,8 +569,6 @@ def test_automl_features_ignore_the_input_at_the_time_of_the_rating():
 
 
 def test_paired_columns_fold_identical_entrants_and_compare_to_the_reference():
-    from msbench.run import paired_columns
-
     rng = np.random.default_rng(0)
     base = rng.uniform(1.0, 2.0, 12)
     rows = []
@@ -593,10 +592,14 @@ def test_paired_columns_fold_identical_entrants_and_compare_to_the_reference():
     assert out.loc["model_b", "d_best_lo"] > 0.0
 
 
-def test_leaderboard_folds_identical_entrants(tmp_path):
-    from msbench.report import write_leaderboard
-    from msbench.run import SCORE_COLUMNS, paired_columns, summarise
+def leaderboard_rows(text: str) -> list[dict[str, str]]:
+    """Rows of the table of a leaderboard by column name. Every row has all columns."""
+    lines = [line for line in text.splitlines() if line.startswith("| ")]
+    header, *rows = ([c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]] for line in lines)
+    return [dict(zip(header, row, strict=True)) for row in rows]
 
+
+def test_leaderboard_folds_identical_entrants(tmp_path):
     sessions = synthetic_sessions(4)
     entrants = [e for e in structure_entrants(default_sources(sessions)) if e.name in
                 ("power_time|exposure", "leaky_dose|amplitude")]  # fmt: skip
@@ -616,13 +619,59 @@ def test_leaderboard_folds_identical_entrants(tmp_path):
         on=["dataset", "protocol", "entrant"],
     )
     text = write_leaderboard({"summary": summary}, tmp_path / "LEADERBOARD.md")
-    table = [line for line in text.splitlines() if line.startswith("| ")]
-    assert len(table) == 3  # header plus two rows: three identical entrants share one row
+    rows = leaderboard_rows(text)
+    assert len(rows) == 2  # three identical entrants share one row
     assert r"`autogluon_tabular`<br>`baseline_clock`<br>`power_time\|exposure`" in text
-    assert "Δ clock" in text and "top group" in text
-    cells = [re.split(r"(?<!\\)\|", line) for line in table]
-    assert {len(c) for c in cells} == {12}  # every row has the ten columns of the header
-    assert cells[1][7].strip() == "yes"  # the best entrant is in its own top group
+    assert "Δ clock" in rows[0]
+    assert rows[0]["top group"] == "yes"  # the best entrant is in its own top group
+
+
+def test_entrants_with_fewer_participants_rank_behind_the_complete_ones(tmp_path):
+    # The entrant with the lowest mean error covers 4 of the 10 participants.
+    entrants = (("baseline_clock", 10, 2.0), ("complete", 10, 1.5), ("partial", 4, 1.0))
+    scores = pd.DataFrame(
+        {"entrant": name, "participant": f"P{i}", "rmse": rmse, "mae": rmse, "r": 0.5, "skill": 0.0}
+        for name, n, rmse in entrants
+        for i in range(n)
+    ).assign(dataset="d", protocol="lopo", family="structure", n_group_params=1)
+    by = ["dataset", "protocol", "entrant", "family", "n_group_params"]
+    paired = paired_columns(scores, by[:2], "rmse", ("rmse", "mae"))
+    # The best entrant is the complete one: 2.0 - 1.5 = 0.5 and 1.0 - 1.5 = -0.5.
+    d_best = paired.set_index("entrant")["d_best"].to_dict()
+    assert d_best == {"baseline_clock": 0.5, "complete": 0.0, "partial": -0.5}
+    summary = summarise(scores, SCORE_COLUMNS, by).merge(paired, on=by[:3])
+    rows = leaderboard_rows(write_leaderboard({"summary": summary}, tmp_path / "LEADERBOARD.md"))
+    assert [r["entrant"] for r in rows] == ["`complete`", "`baseline_clock`", "`partial`"]
+    assert [r["n"] for r in rows] == ["10", "10", "4"]
+    numbers = key_numbers({"summary": summary}).loc[0]
+    assert (numbers["best_lopo_entrant"], numbers["best_lopo"]) == ("complete", 1.5)
+    assert numbers["model_gain"] == 0.25
+
+
+def test_persistence_belongs_to_the_selected_forecast(tmp_path):
+    # Entrants cover different sessions, so each has its own persistence. The best forecast error
+    # and the best onset AUC come from two entrants, and the third covers fewer participants.
+    forecast = pd.DataFrame(
+        [
+            ("few", 4, 0.2, 0.2, 0.5, 0.99, 0.99, 0.97),
+            ("low_error", 10, 0.9, 0.5, 1.0, 0.70, 0.75, 0.80),
+            ("high_auc", 10, 0.8, 0.9, 1.2, 0.85, 0.80, 0.60),
+        ],
+        columns=[
+            *("entrant", "n_participants", "mae", "mae_anchored", "mae_persistence"),
+            *("onset_auc", "onset_auc_anchored", "onset_auc_persistence"),
+        ],
+    ).assign(dataset="d", horizon=120.0, family="structure")
+    clock = {"dataset": "d", "protocol": "lopo", "entrant": "baseline_clock", "family": "baseline"}
+    summary = pd.DataFrame([clock | {"n_participants": 10, "rmse": 2.0}])
+    numbers = key_numbers({"summary": summary, "forecast_summary": forecast}).loc[0]
+    assert (numbers["forecast_mae_2min"], numbers["persistence_mae_2min"]) == (0.5, 1.0)
+    assert numbers["forecast_gain_2min"] == 0.5
+    assert (numbers["onset_auc_2min"], numbers["onset_auc_persistence_2min"]) == (0.85, 0.60)
+    text = write_leaderboard({"forecast_summary": forecast}, tmp_path / "LEADERBOARD.md")
+    rows = [(r["entrant"], r["n"]) for r in leaderboard_rows(text)]
+    assert rows == [("`low_error`", "10"), ("`high_auc`", "10"), ("`few`", "4")]
+    assert "Persistence: MAE 0.50 to 1.20, onset AUC 0.60 to 0.97 (entrants" in text
 
 
 def test_autogluon_baseline_runs_under_the_protocols():

@@ -62,16 +62,17 @@ def paired_columns(
 ) -> pd.DataFrame:
     """Paired comparisons of every entrant within each group (dataset, protocol, ...).
 
-    All entrants of a group are scored on the same held-out participants, so a
-    difference per participant has a far narrower interval than the comparison of
-    two marginal intervals. Per entrant the result holds:
+    A difference is taken per participant, over the participants that both entrants
+    cover, so it has a far narrower interval than the comparison of two marginal
+    intervals. Per entrant the result holds:
 
     ``d_ref``: mean difference in ``col`` to the ``reference`` entrant (or, with
     ``reference_col``, to that column of the same row), with a bootstrap interval
     over participants. ``d_best``: the same against the entrant with the lowest
-    mean ``col`` in the group. ``same_as``: the first entrant (by mean ``col``,
-    then name) whose per-participant ``identity`` scores are identical, so that
-    the leaderboard can show entrants with the same predictions in one row.
+    mean ``col`` among those that cover all participants of the group.
+    ``same_as``: the first entrant (by mean ``col``, then name) whose
+    per-participant ``identity`` scores are identical, so that the leaderboard can
+    show entrants with the same predictions in one row.
     """
     rows = []
     for key, g in scores.groupby(group, sort=False):
@@ -80,7 +81,9 @@ def paired_columns(
             c: g.pivot_table(index="participant", columns="entrant", values=c) for c in identity
         }
         main = g.pivot_table(index="participant", columns="entrant", values=col)
-        order = sorted(main.columns, key=lambda e: (main[e].mean(), e))
+        # Mean errors over fewer participants are not comparable, so these entrants come last.
+        n = main.count()
+        order = sorted(main.columns, key=lambda e: (n[e] < n.max(), main[e].mean(), e))
         best = order[0]
         representative: dict[str, str] = {}
         for e in order:
