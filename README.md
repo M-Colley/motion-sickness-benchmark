@@ -296,6 +296,35 @@ The road load follows the windows of data collection in the proposal (revision o
 - **The adaptive cue buys comfortable time and few additional words.** Against no cue, it adds 3 (alternating) to 5 (planned) minutes before the first rating of 4 to a 30-min journey. The number of words read changes by -1 % and +3 %, because the assumed reading cost of the cue offsets the gain in comfort.
 - **H1 fails because every forecaster warns in time.** The conflict forecast warns of 93 % of the onsets and elapsed time with a personal gain of 90 %, so a clear difference is impossible. The conflict forecast also exceeds the limit of one false alarm per 30 min on the test journeys (1.1 on average). The forecast error separates the methods: it is level with the current rating at 2 min (0.67) and about half of it at 10 min (0.86 against 1.61).
 
+### Two-study design
+
+The proposal revision of 22 December 2026 has two road studies in place of three. Study 1 compares three visual cues with no cue (48 participants, four journeys). Study 2 compares the forecast-driven cue with no cue and with the same cue always on (84 participants, three journeys), and its 84 journeys without a cue test the forecast. The hypotheses are simpler: H1 is the forecast error 10 min ahead, H2 is the time before the first MISC rating of 4 against no cue, and H3 is words per minute against the always-on cue.
+
+```bash
+for shift in 0 -0.3 -0.6; do
+  msbench design replicate --trial-n 84 --test-n 84 --log-rate-shift $shift --routes none \
+    --out results/design/two_studies/rate_$shift     # about 10 min each on two cores
+done
+```
+
+`--log-rate-shift` moves the mean log build-up rate of the passengers, so fewer of them become sick. The table gives the share of 200 simulated studies in which each test succeeds (`results/design/two_studies/*/replicates_summary.csv`, alternating route).
+
+| Test | as fitted (0) | -0.3 | -0.6 |
+|---|---|---|---|
+| Share of journeys without a cue that reach MISC 4 | 0.61 | 0.38 | 0.19 |
+| H1: forecast error 10 min ahead below the current rating | 1.00 | 1.00 | 1.00 |
+| H1: forecast error 10 min ahead below elapsed time | 0.99 | 0.88 | 0.79 |
+| H2: time before the first MISC rating of 4 above no cue | 0.78 | 0.62 | 0.34 |
+| Journey-mean MISC below no cue | 0.82 | 0.80 | 0.83 |
+| H3: words per minute above the always-on cue | 0.99 | 1.00 | 1.00 |
+
+- **H2 depends on how many passengers become sick, and journey-mean MISC does not.** Study 1 measures this share. If it is below one half, journey-mean MISC should be the primary outcome of H2.
+- H2 and H3 both succeed in a share of 0.77 at the fitted rate. The adaptive cue adds 2.9 min before the first rating of 4.
+- The forecast-driven arm is the preview rule of `msbench.design.simulate`: the cue is on shortly before and during provoking stretches. The planner of the closed-loop track saves less of the cue, so its advantage in reading speed is smaller.
+- The simulated passengers follow the model class of the conflict forecaster, so the values for H1 are the best case. The forecasters are trained on 64 journeys without a cue. Study 1 provides 48 such journeys and 144 with a cue.
+
+`planning.toml`, the pre-registration drafts, the macros and the other tables of this section still describe the plan with three road studies.
+
 ### Macros for the proposal
 
 `results/design/numbers.tex` defines one macro per number. After `\input{numbers}` the macros replace the hard-coded numbers below. The files are those named in the build plan (Section 10). The macros not in this table are extras for sensitivity statements.

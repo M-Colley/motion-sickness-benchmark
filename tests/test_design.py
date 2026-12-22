@@ -345,9 +345,18 @@ def test_a_lower_build_up_rate_makes_fewer_passengers_sick(plan):
 def test_replicate_records_sample_size_and_rate_shift(tmp_path):
     from msbench.cli import main
 
-    options = "--quick --reps 1 --workers 1 --trial-n 84 --test-n 84 --log-rate-shift -0.3"
-    paths = ["--routes", str(tmp_path / "none"), "--out", str(tmp_path)]
-    main(["design", "replicate", *options.split(), *paths])
+    options = "--quick --reps 1 --workers 1 --routes none --trial-n 84 --test-n 84"
+    main(
+        [
+            "design",
+            "replicate",
+            *options.split(),
+            "--log-rate-shift",
+            "-0.3",
+            "--out",
+            str(tmp_path),
+        ]
+    )
     info = json.loads((tmp_path / "run_info.json").read_text())["replicate"]["parameters"]
     assert info["trial_n"] == info["test_n"] == 84
     assert info["log_rate_shift"] == -0.3

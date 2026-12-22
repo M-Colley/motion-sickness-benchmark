@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- `--trial-n`, `--test-n` and `--log-rate-shift` for `msbench design replicate`: participants of WP4.3, cue-free test journeys of H1, and a shift of the passengers' mean log build-up rate. `--routes none` skips the planned routes.
+- `results/design/two_studies`: the tests of the two-study design (proposal revision of 22 December 2026) at three levels of sickness. The README shows them in a table.
+
 ## 0.3.0 (2026-12-21)
 
 ### Fixed

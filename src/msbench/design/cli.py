@@ -41,7 +41,9 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--rscript", default=None, help="Rscript executable for crosscheck")
     p.add_argument("--reps", type=int, default=200, help="simulated studies per cell (replicate)")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="for replicate")
-    p.add_argument("--routes", default="results/routes", help="planned routes (replicate)")
+    p.add_argument(
+        "--routes", default="results/routes", help='planned routes, "none" to skip them (replicate)'
+    )
     p.add_argument("--trial-n", type=int, help="participants of WP4.3, if not planned (replicate)")
     p.add_argument("--test-n", type=int, help="cue-free test journeys of H1 (replicate)")
     p.add_argument(
@@ -249,7 +251,7 @@ def step_replicate(plan: Planning, out: Path, args) -> None:
         args.reps,
         args.seed,
         args.workers,
-        Path(args.routes),
+        None if args.routes == "none" else Path(args.routes),
         quick=args.quick,
         log_rate_shift=args.log_rate_shift,
     )
