@@ -12,9 +12,9 @@
    and site as fixed effects, a random intercept per participant and a
    person-by-cue variance component shared by the two cues.
 3. G1 decision with the thresholds of ``g1_thresholds.csv``: pass if the
-   person-by-cue variance exceeds ``T_pass``; "no worthwhile benefit" if the
-   upper 95 % bound of the expected benefit of a personal cue choice lies below
-   ``smallest_worthwhile``.
+   person-by-cue variance exceeds ``t_pass``; "no worthwhile benefit" if the
+   bootstrap bound of the expected benefit of a personal cue choice lies below
+   ``benefit_cutoff``.
 """
 
 from __future__ import annotations
@@ -117,7 +117,9 @@ def g1_decision(
     sel = thresholds[
         (thresholds.design == "proposed") & np.isclose(thresholds.sd_day, w.sd_day_log_rate)
     ]
-    t_pass = float(sel["t_pass"].iloc[0])
+    if sel.empty or "benefit_cutoff" not in sel:
+        raise ValueError("g1_thresholds.csv lacks this design, run `msbench design g1` again")
+    t_pass, cutoff = float(sel["t_pass"].iloc[0]), float(sel["benefit_cutoff"].iloc[0])
     base = g1.bootstrap_base(boots, y.shape[1], np.random.default_rng(seed))
     ub = float(g1.benefit_upper_bound(mom, base)[0])
     var_pc = float(mom.var_pc[0])
@@ -129,7 +131,8 @@ def g1_decision(
         "g1_pass": bool(var_pc > t_pass),
         "benefit_hat": float(g1.expected_benefit(mom.delta[0], np.sqrt(max(var_pc, 0.0)))),
         "benefit_upper_bound": ub,
-        "no_worthwhile_benefit": bool(ub < w.smallest_worthwhile),
+        "benefit_cutoff": cutoff,
+        "no_worthwhile_benefit": bool(ub < cutoff),
     }, base
 
 

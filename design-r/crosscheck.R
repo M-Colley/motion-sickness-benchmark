@@ -439,6 +439,7 @@ wp23_all <- function(plan, out) {
   th <- read.csv(file.path(out, "g1_thresholds.csv"), stringsAsFactors = FALSE)
   th <- th[th$design == "proposed" & is_close(th$sd_day, w$sd_day_log_rate), ]
   t_pass <- th$t_pass[1]
+  cutoff <- th$benefit_cutoff[1]
   z <- as.matrix(read_data("wp23_bootstrap_z.csv"))
   u <- read_data("wp23_bootstrap_u.csv")$u
   ub <- benefit_upper_bound(mom, z, u)
@@ -454,7 +455,7 @@ wp23_all <- function(plan, out) {
     mom_var_pc = mom$var_pc, mom_var_day = mom$var_day, mom_delta = mom$delta, t_pass = t_pass,
     g1_pass = mom$var_pc > t_pass,
     benefit_hat = expected_benefit(mom$delta, sqrt(max(mom$var_pc, 0))),
-    benefit_upper_bound = ub, no_worthwhile_benefit = ub < w$smallest_worthwhile,
+    benefit_upper_bound = ub, benefit_cutoff = cutoff, no_worthwhile_benefit = ub < cutoff,
     reml_var_pc = rm$var_pc, reml_var_person = rm$var_person, reml_var_day = rm$var_day))
 }
 

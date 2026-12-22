@@ -21,15 +21,21 @@ Period effects are removed first from the residuals around the person by
 condition means. ``reml_check`` compares the estimate with statsmodels
 ``MixedLM`` (REML) on the same replicates.
 
-Decision rules (the defaults of the plan, Section 5, B1.3):
+Decision rules (plan, Section 5, B1.3, with a calibrated cut-off):
 
-* pass: the estimated person-by-cue variance exceeds ``T_pass``, the largest
-  95th percentile of the estimate under ``sd_pc = 0`` over a grid of
-  ``delta`` in [0, 0.12];
-* no worthwhile benefit: the one-sided 95 % upper bound of the expected
-  benefit of a personal cue choice ``G`` lies below ``smallest_worthwhile``.
-  The bound is the 95th percentile of ``G`` over a parametric bootstrap of the
-  per-person differences and the within-cell variance.
+* pass: the estimated person-by-cue variance exceeds ``T_pass``, the 95th
+  percentile of the estimate under ``sd_pc = 0``;
+* no worthwhile benefit: the upper bound of the expected benefit of a personal
+  cue choice ``G`` lies below a cut-off. The bound is the 95th percentile of
+  ``G`` over a parametric bootstrap of the per-person differences and the
+  within-cell variance.
+
+The bound is below the true ``G`` in more than 5 % of the studies: ``G`` is
+largest at ``delta = 0``, so every error of the estimated ``delta`` lowers it.
+With ``smallest_worthwhile`` as cut-off, the second rule would be wrong in 8 to
+28 % of the studies with ``G = smallest_worthwhile``. Both rules are therefore
+calibrated by simulation, so that each is wrong with a probability of at most
+``false_pass_max`` for every ``delta`` in [0, 0.12].
 
 ``G = E[max(d, 0)] - max(delta, 0)`` with ``d ~ N(delta, 2 sd_pc^2)`` is the
 expected reduction in log rate when every person uses their own better cue
@@ -44,7 +50,7 @@ from dataclasses import dataclass, fields, replace
 
 import numpy as np
 import pandas as pd
-from scipy import stats
+from scipy import optimize, stats
 
 from ..population import usable_fit_table
 from ._common import fit_reml
@@ -235,35 +241,78 @@ def delta_grid(plan: Planning, step: float = 0.02) -> np.ndarray:
     return np.round(np.arange(lo, hi + step / 2, step), 4)
 
 
+def estimates(design: Design, reps: int, rng: np.random.Generator, chunk: int = 500) -> Moments:
+    """Method-of-moments estimates of ``reps`` simulated studies. The chunks limit the memory."""
+    parts = []
+    for start in range(0, reps, chunk):
+        sim = simulate(design, min(chunk, reps - start), rng)
+        parts.append(moments(sim["y"], sim["cond"]))
+    return Moments(*(np.concatenate([getattr(m, f.name) for m in parts]) for f in fields(Moments)))
+
+
 def calibrate(
     plan: Planning, design: Design, reps: int, rng: np.random.Generator
 ) -> tuple[float, pd.DataFrame]:
-    """T_pass: the largest (1 - false_pass_max) quantile of var_pc under sd_pc = 0 over delta."""
+    """T_pass: the (1 - false_pass_max) quantile of var_pc under sd_pc = 0.
+
+    The estimate does not depend on delta, so the replicates of all deltas enter one
+    quantile. The largest of the quantiles per delta would be too high by its Monte Carlo
+    error. ``t_pass_se`` is the Monte Carlo error of the threshold.
+    """
     q = 1.0 - plan.wp23.false_pass_max
+    grid = delta_grid(plan)
+    var_pc = [
+        estimates(replace(design, sd_pc=0.0, delta=float(delta)), reps, rng).var_pc
+        for delta in grid
+    ]
+    table = pd.DataFrame({"delta": grid, "quantile": np.quantile(var_pc, q, axis=1)})
+    pooled = np.concatenate(var_pc)
+    # Half the distance of the quantiles one binomial standard error below and above q.
+    step = np.sqrt(q * (1.0 - q) / pooled.size)
+    below, t_pass, above = np.quantile(pooled, [q - step, q, q + step])
+    table["t_pass"], table["t_pass_se"] = t_pass, (above - below) / 2.0
+    return float(t_pass), table
+
+
+def calibrate_cutoff(
+    plan: Planning, design: Design, reps: int, boots: int, rng: np.random.Generator
+) -> tuple[float, pd.DataFrame]:
+    """Cut-off of the bootstrap bound for the decision "no worthwhile benefit".
+
+    For every delta, the person-by-cue SD is chosen so that the true G equals
+    ``smallest_worthwhile``. A bound below the cut-off is then a wrong decision. The smallest
+    ``false_pass_max`` quantile of the bound over delta keeps its probability at or below
+    ``false_pass_max``.
+    """
+    w = plan.wp23
     rows = []
     for delta in delta_grid(plan):
-        sim = simulate(replace(design, sd_pc=0.0, delta=float(delta)), reps, rng)
-        mom = moments(sim["y"], sim["cond"])
-        rows.append({"delta": float(delta), "quantile": float(np.quantile(mom.var_pc, q))})
+        sd_pc = optimize.brentq(
+            lambda s, d=delta: float(expected_benefit(d, s)) - w.smallest_worthwhile, 0.0, 10.0
+        )
+        mom = estimates(replace(design, sd_pc=sd_pc, delta=float(delta)), reps, rng)
+        bound = simulated_bounds(mom, boots, rng)
+        rows.append({"delta": delta, "bound_quantile": np.quantile(bound, w.false_pass_max)})
     table = pd.DataFrame(rows)
-    return float(table["quantile"].max()), table
+    table["benefit_cutoff"] = table["bound_quantile"].min()
+    return float(table["benefit_cutoff"].iloc[0]), table
 
 
 def decisions(
     plan: Planning,
     design: Design,
     t_pass: float,
+    cutoff: float,
     reps: int,
     boot_reps: int,
     boots: int,
     rng: np.random.Generator,
 ) -> dict[str, float]:
     """Pass power, no-benefit power and the n-of-1 share for one cell."""
-    sim = simulate(design, reps, rng)
-    mom = moments(sim["y"], sim["cond"])
+    mom = estimates(design, reps, rng)
     passed = mom.var_pc > t_pass
     ub = simulated_bounds(mom.take(slice(boot_reps)), boots, rng)
-    no_benefit = ub < plan.wp23.smallest_worthwhile
+    no_benefit = ub < cutoff
     return {
         "p_pass": float(passed.mean()),
         "p_no_benefit": float(no_benefit.mean()),
@@ -341,14 +390,15 @@ def power_table(
         for sd_day in sorted({w.sd_day_log_rate, w.sd_day_alternative}):
             dsg = replace(design, sd_day=sd_day)
             t_pass, cal = calibrate(plan, dsg, reps, rng)
+            cutoff, cal_bound = calibrate_cutoff(plan, dsg, boot_reps, boots, rng)
+            cal = cal.merge(cal_bound, on="delta")
             cal.insert(0, "sd_day", sd_day)
             cal.insert(0, "design", label)
-            cal["t_pass"] = t_pass
             thresholds.append(cal)
             for sd_pc in sd_pc_grid(plan) if sd_pcs is None else sd_pcs:
                 for delta in (0.0, w.pop_diff_log_rate_range[1] / 2, w.pop_diff_log_rate_range[1]):
                     cell = replace(dsg, sd_pc=sd_pc, delta=float(delta))
-                    res = decisions(plan, cell, t_pass, reps, boot_reps, boots, rng)
+                    res = decisions(plan, cell, t_pass, cutoff, reps, boot_reps, boots, rng)
                     rows.append(
                         {
                             "design": label,
@@ -358,6 +408,7 @@ def power_table(
                             "sd_pc": sd_pc,
                             "delta": float(delta),
                             "t_pass": t_pass,
+                            "benefit_cutoff": cutoff,
                             **res,
                         }
                     )
@@ -402,8 +453,7 @@ def achieved_power(
     def power(sd_day: float) -> float:
         dsg = replace(design, sd_day=sd_day)
         t_pass, _ = calibrate(plan, dsg, reps, rng)
-        sim = simulate(dsg, reps, rng)
-        return float((moments(sim["y"], sim["cond"]).var_pc > t_pass).mean())
+        return float((estimates(dsg, reps, rng).var_pc > t_pass).mean())
 
     df = n * 2 * (design.replicates - 1) * (1.0 - plan.wp23.missing_rate)
     qs = (np.arange(n_draws) + 0.5) / n_draws

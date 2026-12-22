@@ -227,10 +227,23 @@ def test_calibration_controls_wrong_pass(plan):
     rng = np.random.default_rng(2)
     design = g1.base_design(plan)
     t_pass, table = g1.calibrate(plan, design, 2000, rng)
-    assert t_pass == table["quantile"].max()
+    # One quantile over the replicates of all deltas, not the largest of seven.
+    assert table["quantile"].min() < t_pass < table["quantile"].max()
     null = g1.simulate(dataclasses.replace(design, sd_pc=0.0, delta=0.12), 4000, rng)
     size = (g1.moments(null["y"], null["cond"]).var_pc > t_pass).mean()
     assert size <= plan.wp23.false_pass_max + 0.015
+
+
+def test_no_benefit_decision_keeps_its_error_probability(plan):
+    w = dataclasses.replace(plan.wp23, sd_day_alternative=plan.wp23.sd_day_log_rate)
+    one_sd_day = dataclasses.replace(plan, wp23=w)
+    # At delta 0, the expected benefit is SD_pc / sqrt(pi).
+    sd_pc = w.smallest_worthwhile * np.sqrt(np.pi)
+    _, power = g1.power_table(one_sd_day, 1000, 1000, 100, seed=3, sd_pcs=(sd_pc,))
+    at_limit = power[power.delta == 0.0].iloc[0]
+    assert at_limit.true_G == pytest.approx(w.smallest_worthwhile)
+    # The cut-off and this share come from 1000 studies each, with an SE of 0.007.
+    assert at_limit.p_no_benefit <= w.false_pass_max + 0.02
 
 
 def test_g1_values_exist_for_a_design_sd_between_the_grid_points(plan):

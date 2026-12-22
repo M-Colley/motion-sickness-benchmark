@@ -15,7 +15,7 @@ H2. The effect of a motion cue on the build-up of motion sickness differs betwee
 Gate G1 operationalises H2.
 
 - G1 passes if the estimated person-by-cue variance of the log build-up rate exceeds the calibrated threshold `T_pass`.
-- G1 supports "no worthwhile benefit" if the one-sided 95 % upper bound of the expected benefit of a personal cue choice lies below a log ratio of 0.105 (10 % lower build-up rate).
+- G1 supports "no worthwhile benefit" if the bootstrap bound of the expected benefit of a personal cue choice lies below the calibrated cut-off. A benefit is worthwhile from a log ratio of 0.105 (10 % lower build-up rate).
 - If neither rule applies, the result is inconclusive.
 
 ## 2. Design plan
@@ -56,6 +56,7 @@ Simulation of the data-generating model in `msbench.design.g1` (`results/design/
 
 - Planning values: day-to-day SD of the log build-up rate 0.44 (alternative 0.3), person-by-cue SD from 0 to 0.4, population difference between the cues from 0 to 0.12, 5 % of journeys missing at random.
 - `T_pass` keeps the probability of a wrong pass (person-by-cue SD 0) at or below 0.05 for every population difference between 0 and 0.12.
+- The cut-off for "no worthwhile benefit" keeps the probability of this decision at or below 0.05 if the true benefit is 0.105, for the same population differences. With 0.105 itself as cut-off, this probability would be 0.08 to 0.28.
 - `TODO(PI)`: the power values of this draft do not reproduce the values of the proposal (0.70 for a pass at person-by-cue SD 0.4, 0.37 for "no worthwhile benefit" at SD 0, 0.85 for both at day-to-day SD 0.3). Under the plan's default decision rules the simulation gives a pass power near 1.0 at person-by-cue SD 0.4. Insert the values once the decision rules are fixed.
 - Design alternatives (four replicates per cue; n = 60) are in `g1_alternatives.csv`. `TODO(PI)`: choose the design.
 
@@ -88,15 +89,15 @@ Implemented in `msbench.design.analysis.wp23`, replicated in `design-r/`.
 
 1. Method of moments. Period effects are removed from the residuals around the person-by-condition means. The pooled within-cell variance estimates the day-to-day variance. The variance of the per-person difference of the two cue means estimates `2 SD_pc² + SD_day² (1/r_A + 1/r_B)`, which gives the person-by-cue variance.
 2. Linear mixed model (restricted maximum likelihood, REML) with condition, period and site as fixed effects, a random intercept per participant, and a person-by-cue variance component shared by the two cues. The period is the rank of a journey by date within a participant, and by session number for journeys of one day. This is the reported estimate of the variance components. The G1 decision uses the method-of-moments estimate, because `T_pass` is calibrated for it.
-3. Expected benefit of a personal cue choice: `G = E[max(d, 0)] − max(Δ, 0)` with `d ~ N(Δ, 2 SD_pc²)`. Its one-sided 95 % upper bound comes from a parametric bootstrap of the per-person differences and the within-cell variance with 2000 draws.
+3. Expected benefit of a personal cue choice: `G = E[max(d, 0)] − max(Δ, 0)` with `d ~ N(Δ, 2 SD_pc²)`. Its upper bound is the 95th percentile of a parametric bootstrap of the per-person differences and the within-cell variance with 2000 draws.
 
 ### Transformations
 Build-up rates enter on the log scale.
 
 ### Inference criteria
 - G1 passes if the method-of-moments person-by-cue variance exceeds `T_pass` from `g1_thresholds.csv` (proposed design, day-to-day SD 0.44).
-- "No worthwhile benefit" if the upper bound of `G` lies below 0.105.
-- `TODO(PI)`: fix `T_pass` before data collection, or recalibrate it at the interim with the estimated day-to-day SD.
+- "No worthwhile benefit" if the upper bound of `G` lies below `benefit_cutoff` from `g1_thresholds.csv` (same design).
+- `TODO(PI)`: fix `T_pass` and the cut-off before data collection, or recalibrate them at the interim with the estimated day-to-day SD.
 
 ### Data exclusion
 Journeys with a technical failure that prevents rating collection for more than 10 % of planned rating times are excluded. `TODO(PI)`: confirm this rule.

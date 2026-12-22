@@ -385,7 +385,7 @@ power_sup(48, 0.52 / sd, 0.025)  # 0.80
 - WP2.3: 5 % of journeys missing at random.
 - WP2.3: the between-person SD of the log build-up rate is the SD of `p log(k1)` over the individual Oman fits of `msbench population`.
 - WP2.3: cue effect −0.117 in log rate (the 11 % reduction of the sled data) and a habituation trend of −0.03 per journey. Neither changes the G1 decision, which uses within-person contrasts.
-- G1 decision rules: the defaults of the build plan (B1.3), because the code of the proposal's G1 simulation is not available.
+- G1 decision rules: the defaults of the build plan (B1.3), because the code of the proposal's G1 simulation is not available. One rule differs: "no worthwhile benefit" compares the bootstrap bound with a calibrated cut-off in place of 0.105. With 0.105, the decision would be wrong in 8 to 28 % of the studies with a true benefit of 0.105.
 - Load: the windows of data collection come from the proposal (`[schedule]` in `planning.toml`, revision of 17 December 2026). Each study spreads its driving days evenly over its sites and over the weeks of its window.
 - H1: one-sided level 0.05 for the comparisons with the baselines and an earliest valid alarm 10 min before onset (`TODO(PI)` in `planning.toml`).
 
