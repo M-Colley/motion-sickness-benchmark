@@ -29,7 +29,7 @@ import pandas as pd
 
 from .. import metrics
 from ..entrants import TIME_UNIT
-from ..population import individual_oman_entrant, usable_fit_table
+from ..population import individual_oman_entrant, population_model, usable_fit_table
 from ..provenance import run_info, write_run_info
 from .environment import CueEnv, Journey, Passenger, sample_journey, sample_passengers
 
@@ -245,11 +245,9 @@ def run_experiment(
     journeys = [
         sample_journey(cfg["n_trials"], rng, *cfg["amplitude"]) for _ in range(n_passengers)
     ]
-    log_k1 = np.log(fits.k1.to_numpy())
-    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
-    tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    pop = population_model(fits)
     # Like the gain, the disruption starts at its mean in the population of the scenario.
-    population = (prior, tau1, tau2, float(np.mean(cfg["disruption"])))
+    population = (pop.log_k1, pop.tau1, pop.tau2, float(np.mean(cfg["disruption"])))
     jobs = [
         (seed * 10_000 + i, passengers[i], journeys[i], policies, population)
         for i in range(n_passengers)

@@ -48,7 +48,7 @@ from msmodels.accumulators import OmanPower
 from msmodels.synth import planar_drive, urban_drive
 
 from .. import __version__
-from ..population import individual_oman_entrant, usable_fit_table
+from ..population import PopulationModel, individual_oman_entrant, population_model
 from ..schema import Ratings, Session
 from . import g1
 from .h3 import ARMS, williams_sequences
@@ -63,25 +63,6 @@ QUICK_N = {"wp13": 8, "wp23": 8, "wp43": 12}
 JOURNEY_FOLDERS = ("motion", "task", "cue")
 CALM = {"turn_every": 70.0, "lateral": 1.2, "stop_every": 120.0, "v_cruise": 13.0}
 PROVOKING = {"turn_every": 14.0, "lateral": 3.0, "stop_every": 35.0, "v_cruise": 10.0}
-
-
-@dataclass(frozen=True)
-class PopulationModel:
-    log_k1: tuple[float, float]
-    tau1: float
-    tau2: float
-    p: float = 0.4
-
-
-def population_model() -> PopulationModel:
-    fits = usable_fit_table()
-    log_k1 = np.log(fits.k1.to_numpy())
-    return PopulationModel(
-        (float(log_k1.mean()), float(log_k1.std(ddof=1))),
-        float(fits.tau1.median()),
-        float(fits.tau2.median()),
-        float(fits.p.iloc[0]),
-    )
 
 
 @dataclass(frozen=True)

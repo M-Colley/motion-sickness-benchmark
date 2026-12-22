@@ -16,12 +16,14 @@ so they are reproducible from the command line.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import msmodels as ms
 import numpy as np
 import pandas as pd
 from msmodels.accumulators import OmanPower
+from scipy.stats import median_abs_deviation
 
 from .dataset import get_dataset
 from .entrants import Entrant, ModelSource
@@ -83,6 +85,34 @@ def usable_fit_table() -> pd.DataFrame:
 
     table = Path(__file__).resolve().parents[2] / "results/population/individual_oman_fits.csv"
     return usable_fits(pd.read_csv(table) if table.exists() else individual_oman_fits())
+
+
+@dataclass(frozen=True)
+class PopulationModel:
+    """Oman parameters over persons: centre and SD of ``log k1``, medians of the others."""
+
+    log_k1: tuple[float, float]
+    tau1: float
+    tau2: float
+    p: float = 0.4
+
+
+def population_model(fits: pd.DataFrame | None = None) -> PopulationModel:
+    """Population values of the usable individual fits, which are the default for ``fits``.
+
+    The centre and the SD of ``log k1`` come from the median and the median absolute deviation.
+    The ratings of ATDOMS participant P_16 give only an upper limit of the gain: every value from
+    the lower bound to 0.18 fits within 1 %. The ordinary SD would follow the arbitrary value at
+    which this fit stops (1.3 to 1.95 for a gain from 0.3 to 0.02).
+    """
+    fits = usable_fit_table() if fits is None else fits
+    log_k1 = np.log(fits.k1.to_numpy())
+    return PopulationModel(
+        (float(np.median(log_k1)), float(median_abs_deviation(log_k1, scale="normal"))),
+        float(fits.tau1.median()),
+        float(fits.tau2.median()),
+        float(fits.p.median()),
+    )
 
 
 def misc_rate(t: np.ndarray, value: np.ndarray) -> float:

@@ -64,7 +64,7 @@ import pandas as pd
 from msmodels.accumulators import HillLag2, LeakyDose, OmanHill, OmanPower
 from scipy.special import ndtr
 
-from ..population import usable_fit_table
+from ..population import population_model, usable_fit_table
 from ..provenance import run_info, write_run_info
 from .environment import sample_journey
 from .twopath import trial_map
@@ -543,9 +543,8 @@ def main(argv: list[str] | None = None) -> None:
 
     t0 = time.time()
     fits = usable_fit_table()
-    log_k1 = np.log(fits.k1.to_numpy())
-    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
-    tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    pop = population_model(fits)
+    prior, tau1, tau2 = pop.log_k1, pop.tau1, pop.tau2
     rng = np.random.default_rng(a.seed)
     cells = [(gen, spc, sday) for gen in a.generators for spc in a.sigma_pc for sday in a.sigma_day]
     with ProcessPoolExecutor(max_workers=a.workers) as pool:

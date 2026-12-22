@@ -58,7 +58,7 @@ import numpy as np
 import pandas as pd
 from scipy import optimize, stats
 
-from ..population import usable_fit_table
+from ..population import population_model
 from ._common import fit_reml
 from .planning import Planning
 
@@ -89,13 +89,13 @@ def between_person_sd(plan: Planning) -> float:
 
     The Oman output is ``(u_s + k1 u_f) ** p``, so a person with gain ``k1``
     builds up at a rate proportional to ``k1 ** p`` when the fast path
-    dominates. The SD of ``p * log(k1)`` over the usable individual fits is
-    the between-person SD of the log rate.
+    dominates. ``p`` times the SD of ``log(k1)`` in the population model is the
+    between-person SD of the log rate.
     """
     if plan.wp23.sd_between_person_override >= 0:
         return plan.wp23.sd_between_person_override
-    fits = usable_fit_table()
-    return float(np.std(fits.p * np.log(fits.k1), ddof=1))
+    pop = population_model()
+    return pop.p * pop.log_k1[1]
 
 
 def base_design(plan: Planning, **changes) -> Design:

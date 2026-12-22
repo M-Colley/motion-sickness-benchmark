@@ -19,6 +19,7 @@ from ..closedloop.environment import CueEnv, Journey, Passenger
 from ..closedloop.experiment import make_policy, usable_fits
 from ..design._common import write_csv
 from ..figstyle import CM, OKABE_ITO, apply_style
+from ..population import population_model
 from ..provenance import run_info, write_run_info
 
 REPO = Path(__file__).resolve().parents[3]
@@ -50,9 +51,7 @@ def median_passenger(fits_csv: Path = FITS_CSV):
         p=float(med.p),
         efficacy=EFFICACY,
     )
-    log_k1 = np.log(fits.k1.to_numpy())
-    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
-    return passenger, prior, len(fits)
+    return passenger, population_model(fits).log_k1, len(fits)
 
 
 def _journey(policy, passenger: Passenger, journey: Journey, seed: int):

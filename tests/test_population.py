@@ -3,6 +3,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from scipy.stats import norm
 
 from msbench import population
 
@@ -48,3 +49,15 @@ def test_zero_rates_leave_only_the_log_rates(monkeypatch):
     monkeypatch.setattr(population, "cue_effects", lambda: effects)
     out = population.day_to_day_variation(n_boot=10).loc[0]
     assert (out["n_control_pairs"], out["n_effect_pairs"]) == (50, 49)
+
+
+def test_spread_of_the_gain_does_not_follow_an_undetermined_fit():
+    """A person who hardly gets sick fits with any small gain, so its value is arbitrary."""
+    others = 3.1 + 0.6 * norm.ppf((np.arange(14) + 0.5) / 14)
+
+    def spread(gain: float) -> float:
+        k1 = [gain, *np.exp(others)]
+        fits = pd.DataFrame({"k1": k1, "tau1": 60.0, "tau2": 600.0, "p": 0.4})
+        return population.population_model(fits).log_k1[1]
+
+    assert spread(0.02) == spread(0.3) == pytest.approx(0.6, rel=0.2)
