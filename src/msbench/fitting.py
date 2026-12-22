@@ -12,6 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 import numpy as np
+from msmodels.accumulators import OmanPower
 from scipy.optimize import least_squares
 from scipy.stats import qmc
 
@@ -76,8 +77,13 @@ class Design:
         if not theta and self._raw_default is not None:
             return self._raw_default
         acc = self.entrant.accumulator.with_params(**theta) if theta else self.entrant.accumulator
+        p = 1.0
+        if isinstance(acc, OmanPower):
+            # The power law takes up to half of a run, and a rating reads two samples of it.
+            acc, p = acc.with_params(p=1.0), acc.p
         traj, _ = acc.run(self.drive, self.entrant.fs)
-        out = traj[self.row, self._i0] * (1.0 - self._w) + traj[self.row, self._i0 + 1] * self._w
+        before, after = traj[self.row, self._i0] ** p, traj[self.row, self._i0 + 1] ** p
+        out = before * (1.0 - self._w) + after * self._w
         if not theta:
             self._raw_default = out
         return out

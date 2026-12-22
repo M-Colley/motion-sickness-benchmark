@@ -180,6 +180,17 @@ def test_design_matches_per_session_simulation():
         start += s.ratings.n
 
 
+def test_design_interpolates_the_output_of_the_accumulator():
+    """Ratings between two samples. The output power law is not linear, so it comes first."""
+    ratings = Ratings(t=np.array([100.5, 950.25]), value=np.zeros(2), scale="misc")
+    session = replace(synthetic_sessions(1)[0], ratings=ratings)
+    entrant = Entrant("oman", ExposureSource(), OmanPower(), link="identity", fs=1.0)
+    for theta in ({}, {"k1": 5.0, "tau1": 30.0, "tau2": 700.0, "p": 2.5}):
+        out, _ = entrant.accumulator.with_params(**theta).run(session.exposure(1.0), 1.0)
+        expected = [(out[100] + out[101]) / 2, 0.75 * out[950] + 0.25 * out[951]]
+        assert Design(entrant, [session]).raw(theta) == pytest.approx(expected, rel=1e-12)
+
+
 def test_fit_recovers_generating_structure():
     sessions = synthetic_sessions()
     entrants = {e.name: e for e in structure_entrants(default_sources(sessions))}
