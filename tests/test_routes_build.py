@@ -24,7 +24,12 @@ from msbench.routes.config import RouteConfig  # noqa: E402
 from msbench.routes.dose import trial_amplitudes  # noqa: E402
 from msbench.routes.osm import load_graph, parse_maxspeed, path_from_nodes, snap_waypoint  # noqa: E402
 from msbench.routes.preview import load_route  # noqa: E402
-from msbench.routes.profile import PathData, build_profile  # noqa: E402
+from msbench.routes.profile import (  # noqa: E402
+    PathData,
+    build_profile,
+    heading_curvature,
+    resample_line,
+)
 from msbench.routes.validate import (  # noqa: E402
     map_match,
     synthetic_drive,
@@ -158,6 +163,31 @@ def test_stop_next_to_an_end_of_the_route_is_ignored(position):
     prof = build_profile(path, "Glasgow", cfg)
     assert [s for s, _ in prof.stops] == [100.0]
     assert prof.frame["t_s"].iloc[-1] < 120.0
+
+
+def _curvature(line: np.ndarray, bends: bool):
+    pc = CFG.profile
+    xy, s = resample_line(line, pc["step_m"])
+    turns = (line, pc["bend_min_turn_deg"], pc["bend_max_turn_deg"]) if bends else None
+    window, order = pc["curvature_window_m"], pc["curvature_polyorder"]
+    return s, heading_curvature(xy, s, window, order, turns)[1]
+
+
+def test_curvature_of_a_bend_with_distant_vertices():
+    radius, spacing = 100.0, 30.0
+    phi = np.arange(12) * 2 * np.arcsin(spacing / (2 * radius))  # chords of 30 m
+    line = radius * np.column_stack([np.cos(phi), np.sin(phi)])
+    s, kappa = _curvature(line, bends=True)
+    middle = (s > s[-1] / 3) & (s < 2 * s[-1] / 3)
+    assert np.allclose(kappa[middle], 1.0 / radius, rtol=0.05)
+
+
+def test_curvature_of_a_right_angle_corner_is_unchanged():
+    line = np.array([[0.0, 0.0], [100.0, 0.0], [100.0, 100.0]])
+    _, kappa = _curvature(line, bends=True)
+    np.testing.assert_array_equal(kappa, _curvature(line, bends=False)[1])
+    # a heading step of pi/2 times the positive weights of the filter, sum(0..7) / 280
+    assert kappa.max() == pytest.approx(np.pi / 2 * 28 / 280, rel=1e-3)
 
 
 def _expected_length() -> float:

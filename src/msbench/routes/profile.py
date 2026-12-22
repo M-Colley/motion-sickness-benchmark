@@ -9,9 +9,16 @@ Curvature smoothing. The heading of the 1 m path is the direction of each step. 
 Savitzky-Golay filter (``scipy.signal.savgol_filter``, polynomial order 2, window of
 ``curvature_window_m``) differentiates the unwrapped heading with respect to arc length.
 We chose it over a smoothing spline (``splprep``) because it needs no smoothing factor
-that depends on the noise of the digitised geometry, it has one length scale in metres,
-and it is exact for constant curvature. With a 15 m window a right-angle junction gives a
-peak curvature of about 0.1 per metre, which caps the speed near 4 m/s.
+that depends on the noise of the digitised geometry and it has one length scale in metres.
+With a 15 m window a right-angle junction gives a peak curvature of 0.157 per metre, which
+caps the speed at 3.6 m/s.
+
+Bends. OSM vertices of a bend can be farther apart than the window. Each vertex would then
+give its own curvature peak, several times ``1 / R``. At a vertex inside a bend the heading
+change is therefore spread linearly over the adjacent half segments, which is exact for a
+circular bend. A vertex is inside a bend when it turns by less than ``bend_max_turn_deg``
+and in the same direction as a neighbouring vertex that turns by more than
+``bend_min_turn_deg``. All other vertices are corners and keep their step in heading.
 
 Speeds. All limits are in ``config.toml``. The lateral cap is ``sqrt(a_lat_max / |kappa|)``
 with a floor ``v_floor``. Longitudinal acceleration and braking limits apply to the speed
@@ -76,10 +83,48 @@ def resample_line(xy: np.ndarray, step: float) -> tuple[np.ndarray, np.ndarray]:
     return pts, s
 
 
+def _wrap(angle: np.ndarray) -> np.ndarray:
+    return np.angle(np.exp(1j * angle))
+
+
+def spread_bends(
+    psi: np.ndarray, s_mid: np.ndarray, line: np.ndarray, min_turn_deg: float, max_turn_deg: float
+) -> np.ndarray:
+    """Heading ``psi`` at ``s_mid`` with linear turns at the vertices of ``line`` inside bends."""
+    d = np.diff(line, axis=0)
+    length = np.hypot(*d.T)
+    end = np.cumsum(length)
+    keep = length > 0.05  # shorter segments have no reliable direction
+    d, length, end = d[keep], length[keep], end[keep]
+    heading = np.arctan2(d[:, 1], d[:, 0])
+    turn = _wrap(np.diff(heading))
+    sign = np.sign(turn)
+    large = np.abs(turn) > np.deg2rad(min_turn_deg)
+    same = sign[1:] == sign[:-1]
+    near = np.zeros(turn.size, dtype=bool)
+    near[1:] |= same & large[:-1]
+    near[:-1] |= same & large[1:]
+    out = psi.copy()
+    for i in np.flatnonzero(near & (np.abs(turn) < np.deg2rad(max_turn_deg))):
+        lo, hi = end[i] - length[i] / 2.0, end[i] + length[i + 1] / 2.0
+        i0, i1 = np.searchsorted(s_mid, [lo, hi])
+        ramp = heading[i] + turn[i] * (s_mid[i0:i1] - lo) / (hi - lo)
+        out[i0:i1] += _wrap(ramp - psi[i0:i1])  # keeps the branch of the unwrapped heading
+    return out
+
+
 def heading_curvature(
-    xy: np.ndarray, s: np.ndarray, window_m: float, polyorder: int
+    xy: np.ndarray,
+    s: np.ndarray,
+    window_m: float,
+    polyorder: int,
+    bends: tuple[np.ndarray, float, float] | None = None,
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Heading (rad, unwrapped) of each step and curvature (1/m, positive to the left) per node."""
+    """Heading (rad, unwrapped) of each step and curvature (1/m, positive to the left) per node.
+
+    ``bends`` is ``(line, min_turn_deg, max_turn_deg)`` with the polyline that ``xy`` was
+    resampled from. The curvature then uses the heading of ``spread_bends``.
+    """
     d = np.diff(xy, axis=0)
     psi = np.unwrap(np.arctan2(d[:, 1], d[:, 0]))
     ds = float(np.mean(np.diff(s)))
@@ -87,8 +132,9 @@ def heading_curvature(
     win = min(win, (psi.size // 2) * 2 - 1)
     if win <= polyorder:
         return psi, np.zeros(s.size)
-    kappa_mid = savgol_filter(psi, win, polyorder, deriv=1, delta=ds)
     s_mid = 0.5 * (s[:-1] + s[1:])
+    smooth = psi if bends is None else spread_bends(psi, s_mid, *bends)
+    kappa_mid = savgol_filter(smooth, win, polyorder, deriv=1, delta=ds)
     return psi, np.interp(s, s_mid, kappa_mid)
 
 
@@ -162,7 +208,13 @@ def build_profile(path: PathData, site: str, cfg: RouteConfig) -> Profile:
     pc = cfg.profile
     xy, s = resample_line(path.xy, pc["step_m"])
     ds = float(s[1] - s[0])
-    psi, kappa = heading_curvature(xy, s, pc["curvature_window_m"], pc["curvature_polyorder"])
+    psi, kappa = heading_curvature(
+        xy,
+        s,
+        pc["curvature_window_m"],
+        pc["curvature_polyorder"],
+        bends=(path.xy, pc["bend_min_turn_deg"], pc["bend_max_turn_deg"]),
+    )
     n_rev = count_reversals(
         psi, cfg.osm["reversal_angle_deg"], round(cfg.osm["reversal_span_m"] / ds)
     )
