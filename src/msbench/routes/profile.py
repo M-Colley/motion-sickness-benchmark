@@ -23,8 +23,8 @@ and in the same direction as a neighbouring vertex that turns by more than
 Speeds. All limits are in ``config.toml``. The lateral cap is ``sqrt(a_lat_max / |kappa|)``
 with a floor ``v_floor``. Longitudinal acceleration and braking limits apply to the speed
 profile, so the planned ``|ax|`` never exceeds them. Stops (OSM nodes tagged ``stop`` or
-``traffic_signals``) set the speed to zero for a dwell time. ``give_way`` nodes cap the
-speed. Traffic is not modelled.
+``traffic_signals``, without those of the opposite direction) set the speed to zero for a
+dwell time. ``give_way`` nodes cap the speed. Traffic is not modelled.
 
 This module needs numpy, pandas, scipy and msmodels. Shapely is imported when a path is
 resampled.

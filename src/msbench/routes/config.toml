@@ -47,7 +47,7 @@ ucl = 20.0                     # London boroughs: 20 mph where no maxspeed is ta
 exempt_types = ["motorway", "motorway_link", "trunk", "trunk_link"]
 
 [stops]
-mode = "deterministic"         # "deterministic": every tagged node is a stop. "random": Bernoulli.
+mode = "deterministic"         # "deterministic": every tagged node of the direction is a stop. "random": Bernoulli.
                                # "none": no stops and no give-way slowing (sensitivity check)
 seed = 0                       # seed for mode = "random"
 stop_tags = ["stop", "traffic_signals"]

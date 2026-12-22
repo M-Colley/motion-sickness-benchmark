@@ -201,7 +201,7 @@ Three generators give cue effects within a factor of two of the open sled data; 
 | `planned` | Hill-lag2 | 0.39 | 18 / 75 % | 0 / 99 % | 19 / 74 % | 15 / 74 % | 7 / 94 % |
 | `planned` | Oman (the controller's own) | 0.74 | 69 / 36 % | 83 / 26 % | 69 / 34 % | 46 / 58 % | 25 / 82 % |
 
-- **Timing helps only where calm and provoking stretches alternate.** There, the controller lowers the rating by 0.08 to 0.13 points against a constant cue of equal disruption cost, in the three models in which the cue works. On the planned routes this difference is at most 0.02 points, and route preview adds nothing. The lowest provocation over two minutes is 0.74 m/s² on these routes, because the route model stops at every tagged node.
+- **Timing helps only where calm and provoking stretches alternate.** There, the controller lowers the rating by 0.08 to 0.13 points against a constant cue of equal disruption cost, in the three models in which the cue works. On the planned routes this difference is at most 0.02 points, and route preview adds nothing. The lowest provocation over two minutes is 0.74 m/s² on these routes, because the route model stops at every tagged node that faces the direction of travel.
 - **Graded intensity adds little.** Switching the cue on and off keeps nearly the same benefit and saves as much cue or more on alternating routes.
 - **The controller is no use where the cue hardly works.** For the Hill-lag2 passenger, it saves 83 % of a cue that lowers the rating by 0.24 points, and gives up most of this benefit.
 - **The risk rule of WP3.2 is not this controller.** The lowest intensity that keeps the forecast probability of a rating above 6 at or below 0.05 keeps 2 to 26 % of the benefit. Its cost against the always-on cue is 0.23 to 1.61 points, against a non-inferiority margin of 0.4.
@@ -422,7 +422,7 @@ The horizontal acceleration is band-passed at 0.05 to 0.5 Hz (`scipy.signal.butt
 
 **Outputs** in `results/routes/`: `<site>/<id>.csv` (10 Hz, columns `s_m, t_s, lat, lon, v_mps, kappa_1pm, ax, ay, rms_h, provoking, misc_leaky, misc_conflict`), `<site>/<id>.geojson` (route and provoking stretches), `<site>/<id>.pdf` (map and profile), `summary.csv`, `comparison_osrm_screen.csv`, `summary_no_stops.csv`, `validation/<id>.md` and `.pdf`, `run_info.json` (versions, git commit, parameters, OSM snapshot times) and `LICENSE-ODbL.txt`. A build with `--only` updates the rows of the built routes in the two tables and writes its record to `run_info_<ids>.json`. The per-route CSV files have 1 to 4 MB each at 10 Hz, so we kept the full resolution.
 
-**Result.** The table gives the six candidates with every tagged stop and signal modelled (the default). Shares are the fraction of time provoking at θ = 0.7, 0.5 and 1.0 m/s².
+**Result.** The table gives the six candidates with every tagged stop and signal of the travel direction modelled (the default). Shares are the fraction of time provoking at θ = 0.7, 0.5 and 1.0 m/s².
 
 | route | km | min | stops | share 0.7 | share 0.5 | share 1.0 | stretches | alternations | mean RMS (m/s²) | MISC leaky | MISC conflict |
 |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -433,7 +433,7 @@ The horizontal acceleration is band-passed at 0.05 to 0.5 Hz (`scipy.signal.butt
 | L2 | 15.0 | 48 | 78 | 0.70 | 0.92 | 0.08 | 7 | 12 | 0.78 | 5.8 | 3.1 |
 | L3 | 16.2 | 72 | 165 | 0.95 | 1.00 | 0.17 | 5 | 8 | 0.90 | 7.0 | 3.4 |
 
-Stops drive the result. With a stop at every tagged node, most of every route is provoking at θ = 0.7, so the routes do not alternate between calm and provoking stretches as the screen suggested. The next table compares the OSRM screen (a planned drive without stops and signals) with this build without stops (`routes/config_no_stops.toml`) and with stops. The OSRM screen minimises travel time and this build minimises length, which probably explains the shorter G1.
+Stops drive the result. With a stop at every tagged node of the travel direction, most of every route is provoking at θ = 0.7, so the routes do not alternate between calm and provoking stretches as the screen suggested. The next table compares the OSRM screen (a planned drive without stops and signals) with this build without stops (`routes/config_no_stops.toml`) and with stops. The OSRM screen minimises travel time and this build minimises length, which probably explains the shorter G1.
 
 | route | km screen | km here | min model screen | min OSRM | min here, no stops | min here | share 0.7 screen | share 0.7 no stops | share 0.7 here |
 |---|---|---|---|---|---|---|---|---|---|
