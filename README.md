@@ -58,7 +58,7 @@ The results below cover all five datasets (104 participants). Forecasts need two
 
 **Baselines.** `baseline_clock` (elapsed time), `baseline_exposure_time` (time in motion), the AutoGluon regressor of the *automl* tier, and for forecasts persistence (the current rating).
 
-Full tables: [results/prediction/LEADERBOARD.md](results/prediction/LEADERBOARD.md). Each table gives the paired difference in RMSE to the clock baseline with a bootstrap interval over participants, and marks the *top group*: the entrants whose paired difference to the best entrant has an interval that includes zero. The order inside the top group is not supported by the data. The numbers below are in [results/prediction/key_numbers.csv](results/prediction/key_numbers.csv). The repository holds summary tables only. `msbench run` regenerates the per-participant scores, fits and predictions.
+Full tables: [results/prediction/LEADERBOARD.md](results/prediction/LEADERBOARD.md). Each table gives the paired difference in RMSE to the clock baseline with a bootstrap interval over participants, and marks the *top group*: the entrants whose paired difference to the best entrant has an interval that includes zero. The best entrant has the lowest error among the entrants that cover all participants of the table. Entrants with fewer participants stand at the end of the table. The order inside the top group is not supported by the data. The numbers below are in [results/prediction/key_numbers.csv](results/prediction/key_numbers.csv). The repository holds summary tables only. `msbench run` regenerates the per-participant scores, fits and predictions.
 
 ### Result 1: the person matters more than the model
 
