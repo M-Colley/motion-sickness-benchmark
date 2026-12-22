@@ -18,14 +18,10 @@ Reference values per passenger and journey:
 from __future__ import annotations
 
 import argparse
-import importlib
-import json
 import os
-import platform
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
-from importlib import metadata
 from pathlib import Path
 
 import numpy as np
@@ -34,6 +30,7 @@ import pandas as pd
 from .. import metrics
 from ..entrants import TIME_UNIT
 from ..population import individual_oman_entrant, usable_fit_table
+from ..provenance import run_info, write_run_info
 from .environment import CueEnv, Journey, Passenger, sample_journey, sample_passengers
 
 _BASE = dict(
@@ -72,6 +69,8 @@ POLICY_NAMES = (
 # controller. results/closedloop holds no runs of
 # them, so the published tables keep matching the default command.
 OPTIONAL_POLICY_NAMES = ("dbo_context", "bo_context", "risk_bounded")
+OPTIMISER_PACKAGES = ("dbo-torch", "botorch", "gpytorch", "torch")
+"""Packages of the run record. The optimiser policies follow their versions to the last digit."""
 
 
 def make_policy(
@@ -270,52 +269,6 @@ def run_experiment(
     return frame
 
 
-def run_info(scenarios, n_passengers: int, policies, seed: int) -> dict:
-    """Settings and package versions behind a result folder.
-
-    The optimiser policies follow the installed versions of PyTorch, BoTorch
-    and dbo-torch to the last digit, so a result table is only reproducible
-    together with this record.
-    """
-    modules = {
-        "motion-sickness-benchmark": "msbench",
-        "motion-sickness-models": "msmodels",
-        "dbo-torch": "dbo_torch",
-        "botorch": "botorch",
-        "gpytorch": "gpytorch",
-        "torch": "torch",
-        "numpy": "numpy",
-        "scipy": "scipy",
-        "pandas": "pandas",
-    }
-    packages = {}
-    for name, module in modules.items():
-        try:
-            dist = metadata.distribution(name)
-        except metadata.PackageNotFoundError:
-            continue
-        # The imported module is what ran. Its version wins over the package
-        # metadata, which an interrupted upgrade can leave behind.
-        try:
-            version = getattr(importlib.import_module(module), "__version__", None)
-        except ImportError:
-            version = None
-        packages[name] = version or dist.version
-        direct = dist.read_text("direct_url.json")
-        commit = json.loads(direct).get("vcs_info", {}).get("commit_id") if direct else None
-        if commit:
-            packages[name] += f" (commit {commit[:7]})"
-    return {
-        "scenarios": list(scenarios),
-        "passengers_per_scenario": n_passengers,
-        "policies": list(policies),
-        "seed": seed,
-        "python": platform.python_version(),
-        "platform": platform.system(),
-        "packages": packages,
-    }
-
-
 def summarise(frame: pd.DataFrame) -> pd.DataFrame:
     rows = []
     for (scenario, policy), g in frame.groupby(["scenario", "policy"], sort=False):
@@ -367,9 +320,13 @@ def main(argv: list[str] | None = None) -> None:
     summary = summarise(journeys)
     summary.to_csv(out / "summary.csv", index=False, float_format="%.6g")
     # The record comes before the secondary tables, which can be rebuilt from journeys.csv.
-    info = run_info(args.scenarios, args.n, args.policies, args.seed)
-    info["cpu_minutes_by_policy"] = cpu_minutes
-    (out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    params = {
+        "scenarios": args.scenarios,
+        "passengers_per_scenario": args.n,
+        "policies": args.policies,
+    }
+    info = run_info("msbench.closedloop.experiment", params, args.seed, OPTIMISER_PACKAGES)
+    write_run_info(out, {"experiment": info | {"cpu_minutes_by_policy": cpu_minutes}})
     from .analysis import write_tables
 
     write_tables(out, journeys)

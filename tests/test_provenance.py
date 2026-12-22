@@ -64,3 +64,5 @@ def test_run_info_file_keeps_the_records_of_other_commands(tmp_path):
     assert record["a"]["parameters"] == {"n": 1}
     assert record["b"]["seed"] == 3
     assert "numpy" in record["b"]["packages"]
+    path = provenance.write_run_info(tmp_path / "new" / "G1.run_info.json", {"c": {}})
+    assert json.loads(path.read_text(encoding="utf-8")) == {"c": {}}

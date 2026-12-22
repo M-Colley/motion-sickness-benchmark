@@ -52,14 +52,11 @@ points per trial; a positive gain is a lower cost.
 from __future__ import annotations
 
 import argparse
-import json
 import os
-import platform
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import lru_cache
-from importlib import metadata
 from pathlib import Path
 
 import numpy as np
@@ -68,6 +65,7 @@ from msmodels.accumulators import HillLag2, LeakyDose, OmanHill, OmanPower
 from scipy.special import ndtr
 
 from ..population import usable_fit_table
+from ..provenance import run_info, write_run_info
 from .environment import sample_journey
 from .twopath import trial_map
 
@@ -528,16 +526,6 @@ def summarise(frame: pd.DataFrame) -> pd.DataFrame:
 
 
 # ---------------------------------------------------------------- main
-def run_environment() -> dict:
-    """Python and package versions recorded in run_info.json."""
-    return {
-        "python": platform.python_version(),
-        "packages": {
-            p: metadata.version(p) for p in ("motion-sickness-models", "numpy", "scipy", "pandas")
-        },
-    }
-
-
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--generators", nargs="+", default=list(GENERATORS))
@@ -583,15 +571,14 @@ def main(argv: list[str] | None = None) -> None:
     frame.to_csv(a.out / "passengers.csv", index=False, float_format="%.6g")
     summary = summarise(frame)
     summary.to_csv(a.out / "summary.csv", index=False, float_format="%.4g")
-    info = {
-        "args": {k: (v.as_posix() if isinstance(v, Path) else v) for k, v in vars(a).items()},
+    params = {k: v for k, v in vars(a).items() if k not in ("out", "seed", "workers")}
+    info = run_info("msbench.closedloop.crossmodel", params, a.seed) | {
         "cells": x_pops,
         "efficacy_means": MU_E,
         "sd_person_efficacy": SD_PERSON_E,
-        **run_environment(),
         "minutes": round((time.time() - t0) / 60.0, 1),
     }
-    (a.out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n")
+    write_run_info(a.out, {"crossmodel": info})
     with pd.option_context("display.width", 200, "display.max_columns", 40):
         print(summary.round(3).to_string(index=False))
 

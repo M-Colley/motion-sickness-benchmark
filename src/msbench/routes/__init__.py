@@ -17,6 +17,8 @@ from .preview import Route, load_route, preview, time_to_next_provoking
 __all__ = ["Route", "load_route", "preview", "time_to_next_provoking", "trial_amplitudes"]
 
 EXTRAS = ("osmnx", "geopandas", "shapely", "pyproj", "matplotlib", "yaml")
+PACKAGES = ("osmnx", "geopandas", "shapely", "pyproj")
+"""Distributions that the run records of the routes name in addition."""
 
 
 def require_extras() -> None:

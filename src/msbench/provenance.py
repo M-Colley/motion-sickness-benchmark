@@ -63,7 +63,7 @@ def run_info(
     command: str, params: dict[str, Any], seed: int | None = None, packages: tuple[str, ...] = ()
 ) -> dict[str, Any]:
     """Record of one command. ``packages`` are added to ``PACKAGES``."""
-    commit, dirty = source_commit("src")
+    commit, dirty = source_commit("src", "routes")  # the code and the route candidates
     return {
         "command": command,
         "seed": seed,
@@ -76,8 +76,14 @@ def run_info(
 
 
 def write_run_info(out: Path, entries: dict[str, Any]) -> Path:
-    """Merge ``entries`` into ``out/run_info.json`` (one record per command)."""
-    path = Path(out) / "run_info.json"
+    """Merge ``entries`` (one record per command) into ``out``.
+
+    ``out`` is a JSON file or a folder, where the file is ``run_info.json``.
+    """
+    path = Path(out)
+    if path.suffix != ".json":
+        path /= "run_info.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
     record = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     record.update(entries)
     text = json.dumps(record, indent=2, sort_keys=True, default=str)

@@ -11,7 +11,8 @@ from pathlib import Path
 import pandas as pd
 import pyproj
 
-from . import report
+from ..provenance import run_info, write_run_info
+from . import PACKAGES, report
 from .config import RouteConfig
 from .dose import analyse, predict_misc
 from .osm import build_path, load_graph, read_candidate
@@ -96,14 +97,15 @@ def build_all(
     # a route that the screen does not list gives an empty table without columns
     if comparison is not None and not (only and comparison.empty):
         _write_table(comparison, out / "comparison_osrm_screen.csv", bool(only))
-    info = report.run_info(
-        cfg,
-        routes=[c["id"] for c in candidates],
-        offline_graph=None if offline is None else str(offline),
-        osm_base_timestamps={}
-        if offline
-        else report.osm_snapshot_times(cfg.osm["cache_folder"], nodes),
+    params = {
+        "routes": list(nodes),
+        "offline_graph": Path(offline).as_posix() if offline else None,
+        "config": cfg.as_dict(),
+    }
+    info = run_info("msbench routes build", params, packages=PACKAGES)
+    info["osm_base_timestamps"] = (
+        {} if offline else report.osm_snapshot_times(cfg.osm["cache_folder"], nodes)
     )
-    record = "_".join(["run_info", *sorted(info["routes"])]) if only else "run_info"
-    report.write_run_info(out / f"{record}.json", info)
+    record = "_".join(["run_info", *sorted(nodes)]) if only else "run_info"
+    write_run_info(out / f"{record}.json", {"build": info})
     return summary

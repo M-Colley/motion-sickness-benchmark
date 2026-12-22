@@ -34,7 +34,6 @@ Run ``python -m msbench.closedloop.crossmodel_arms --help``.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -45,6 +44,7 @@ import pandas as pd
 
 from ..design.planning import load_planning
 from ..population import usable_fit_table
+from ..provenance import run_info, write_run_info
 from .crossmodel import (
     AMPLITUDE,
     GRID,
@@ -55,7 +55,6 @@ from .crossmodel import (
     Constant,
     Controller,
     calibrate_cell,
-    run_environment,
     sample_day,
     sample_truth,
 )
@@ -269,14 +268,13 @@ def main(argv: list[str] | None = None) -> None:
         }
         for c, (x, rr) in zip(cells, calib, strict=True)
     }
-    info = {
-        "args": {k: (v.as_posix() if isinstance(v, Path) else v) for k, v in vars(a).items()},
+    params = {k: v for k, v in vars(a).items() if k not in ("out", "seed", "workers")}
+    info = run_info("msbench.closedloop.crossmodel_arms", params, a.seed) | {
         "cells": cell_info,
         "risk_rule": {"s_crit": rule.s_crit_misc, "epsilon": rule.epsilon},
-        **run_environment(),
         "minutes": round((time.time() - t0) / 60.0, 1),
     }
-    (a.out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n")
+    write_run_info(a.out, {"crossmodel_arms": info})
     print(summary.round(3).T.to_string())
 
 

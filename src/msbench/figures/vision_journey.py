@@ -17,8 +17,9 @@ import pandas as pd
 
 from ..closedloop.environment import CueEnv, Journey, Passenger
 from ..closedloop.experiment import make_policy, usable_fits
-from ..design._common import run_info, write_csv, write_run_info
+from ..design._common import write_csv
 from ..figstyle import CM, OKABE_ITO, apply_style
+from ..provenance import run_info, write_run_info
 
 REPO = Path(__file__).resolve().parents[3]
 FITS_CSV = REPO / "results" / "population" / "individual_oman_fits.csv"

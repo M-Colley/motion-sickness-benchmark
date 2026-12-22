@@ -8,16 +8,11 @@ text of at least 9 pt, no title and no tile basemap. This module needs the ``rou
 from __future__ import annotations
 
 import json
-import platform
-import sys
-from datetime import UTC, datetime
-from importlib import metadata
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-from ..provenance import source_commit
 from .config import RouteConfig
 from .dose import provoking_mask, stretches
 from .preview import COLUMNS
@@ -46,20 +41,6 @@ and must share a derived database under the ODbL.
 The code of msbench that produced them is MIT licensed. The ODbL applies to the data, not
 to the code.
 """
-
-PACKAGES = (
-    "motion-sickness-benchmark",
-    "motion-sickness-models",
-    "osmnx",
-    "geopandas",
-    "shapely",
-    "pyproj",
-    "scipy",
-    "numpy",
-    "pandas",
-    "matplotlib",
-    "pyyaml",
-)
 
 
 def road_stats(path, top: int = 5) -> dict:
@@ -307,29 +288,3 @@ def osm_snapshot_times(
             if ids.issuperset(nodes):
                 found[route].add(response["osm3s"]["timestamp_osm_base"])
     return {route: sorted(times) for route, times in found.items()}
-
-
-def run_info(cfg: RouteConfig, **extra) -> dict:
-    """Versions, git commit and parameters behind an output folder."""
-    packages = {}
-    for name in PACKAGES:
-        try:
-            packages[name] = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            packages[name] = None
-    commit, dirty = source_commit("src", "routes")
-    return {
-        "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-        "git_commit": commit,
-        "git_dirty": dirty,
-        "python": sys.version.split()[0],
-        "platform": platform.system(),
-        "packages": packages,
-        "config": cfg.as_dict(),
-        **extra,
-    }
-
-
-def write_run_info(path: Path, info: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(info, indent=2, default=str) + "\n", encoding="utf-8")

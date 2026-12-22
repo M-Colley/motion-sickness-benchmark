@@ -155,8 +155,8 @@ def _routes_build(args: argparse.Namespace) -> None:
 
 
 def _routes_validate(args: argparse.Namespace) -> None:
+    from .routes import PACKAGES
     from .routes.preview import load_route
-    from .routes.report import run_info, write_run_info
     from .routes.validate import find_route_csv, validate_drive, write_validation
 
     cfg = _routes_config(args)
@@ -164,9 +164,16 @@ def _routes_validate(args: argparse.Namespace) -> None:
     val = validate_drive(route, Path(args.drive), args.participant, args.session, cfg)
     out = Path(args.out) if args.out else Path(args.routes_dir) / "validation"
     md, pdf = write_validation(val, out, cfg)
+    params = {
+        "route": args.route,
+        "drive": Path(args.drive).as_posix(),
+        "participant": args.participant,
+        "session": args.session,
+        "config": cfg.as_dict(),
+    }
+    info = run_info("msbench routes validate", params, packages=PACKAGES)
     write_run_info(
-        out / f"{args.route}.run_info.json",
-        run_info(cfg, route=args.route, drive=str(args.drive), r=val.r, rmse=val.rmse),
+        out / f"{args.route}.run_info.json", {"validate": info | {"r": val.r, "rmse": val.rmse}}
     )
     print(f"{args.route}: r = {val.r:.3f}, RMSE = {val.rmse:.3f} m/s^2, bins = {val.n_bins}")
     print(md)

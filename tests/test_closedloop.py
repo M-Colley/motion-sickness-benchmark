@@ -1,5 +1,7 @@
 """Closed-loop environment and policies."""
 
+import json
+
 import numpy as np
 import pytest
 
@@ -228,14 +230,6 @@ def test_dbo_policy_is_independent_of_the_warning_filters():
     assert intensities("ignore") == intensities("default")
 
 
-def test_run_info_names_the_optimiser_packages():
-    from msbench.closedloop.experiment import run_info
-
-    info = run_info(["base"], 2, ["none"], 0)
-    assert info["passengers_per_scenario"] == 2
-    assert "motion-sickness-benchmark" in info["packages"]
-
-
 def test_a_run_without_an_optimiser_policy_writes_every_table(tmp_path):
     """Only the dbo-torch policies add the decay rate that ``alpha.csv`` summarises."""
     pytest.importorskip("torch")
@@ -244,6 +238,9 @@ def test_a_run_without_an_optimiser_policy_writes_every_table(tmp_path):
     main(["--n", "2", "--workers", "1", "--policies", "none", "half", "--out", str(tmp_path)])
     tables = {"journeys.csv", "summary.csv", "paired.csv", "alpha.csv", "identification.csv"}
     assert {p.name for p in tmp_path.iterdir()} == {*tables, "run_info.json"}
+    record = json.loads((tmp_path / "run_info.json").read_text(encoding="utf-8"))["experiment"]
+    assert record["parameters"]["passengers_per_scenario"] == 2
+    assert {"motion-sickness-models", "torch"} <= set(record["packages"])
 
 
 def test_the_record_of_a_run_is_written_before_the_secondary_tables(tmp_path, monkeypatch):
