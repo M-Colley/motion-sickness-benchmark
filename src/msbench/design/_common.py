@@ -68,12 +68,13 @@ def write_csv(frame: pd.DataFrame, path: Path, digits: int = 6) -> Path:
     return path
 
 
-# statsmodels MixedLM can stop short of the REML optimum on small data, with
-# or without ``converged`` set. The R replication (lme4) found this for the
-# WP2.3 and WP4.3 variance components: L-BFGS reported convergence at a lower
-# REML log-likelihood, while Powell and Nelder-Mead reached the lme4 optimum.
-# Where the likelihood is flat, the default tolerances stop up to 2e-4 (relative)
-# away from the optimum, so Powell and Nelder-Mead run with tight tolerances.
+# L-BFGS of statsmodels 0.15.0 reports convergence below the REML optimum in some
+# datasets and raises an error in others, because the score has the wrong sign for
+# negative square roots of the variances. The development branch has the fix
+# (statsmodels pull request 10700). This function can go with the first release
+# after 0.15.0. Where the likelihood is flat, the default tolerances stop up to
+# 2e-4 (relative) away from the optimum, so Powell and Nelder-Mead run with tight
+# tolerances.
 REML_METHODS = (
     ("lbfgs", {}),
     ("powell", {"xtol": 1e-10, "ftol": 1e-12}),
