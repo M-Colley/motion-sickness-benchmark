@@ -70,14 +70,14 @@ min_partial_trial = 0.5        # last window kept when at least this fraction of
 
 [dose]
 # Leaky dose: Donohew and Griffin (2004) horizontal weighting, first-order leak (Kufver and
-# Forstberg 1999). The gain is not fitted to ratings. It is set so that a constant weighted
-# horizontal acceleration of 0.707 m/s^2 (a 1 m/s^2 amplitude) reaches the steady state of the
-# Irmak et al. (2022) median Oman model for a 1 m/s^2 amplitude, (1 + 70.8)^0.4 = 5.5 MISC:
-# gain = 5.5 / (720 s * 0.707 m/s^2).
+# Forstberg 1999). The gain is not fitted to ratings. It is set so that a sinusoid with a
+# weighted amplitude of 1 m/s^2 reaches the steady state of the Irmak et al. (2022) median
+# Oman model for that amplitude, (1 + 70.8)^0.4 = 5.5 MISC. The dose integrates the rectified
+# acceleration, whose mean is 2/pi of the amplitude: gain = 5.5 / (720 s * 2/pi).
 leaky_weighting = "Wlat"
 leaky_axes = "xy"
 leaky_tau_s = 720.0
-leaky_gain = 0.0108
+leaky_gain = 0.0120
 conflict_preset = "svc_kotian2025_am0_misc"   # MISC output, published group parameters
 
 [output]

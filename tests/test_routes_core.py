@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from msmodels.accumulators import LeakyDose
 
 from msbench import routes
 from msbench.routes.config import RouteConfig
@@ -195,6 +196,15 @@ def test_config_override(tmp_path):
     f.write_text("[nonsense]\na = 1\n")
     with pytest.raises(KeyError):
         RouteConfig.load(f)
+
+
+def test_leaky_gain_matches_the_steady_state_of_a_sinusoid():
+    d = CFG.dose
+    fs = 10.0
+    t = np.arange(0.0, 6 * d["leaky_tau_s"], 1.0 / fs)
+    dose = LeakyDose(gain=d["leaky_gain"], tau=d["leaky_tau_s"])
+    misc = dose.run(np.abs(np.sin(2 * np.pi * 0.2 * t)), fs)[0]
+    assert misc[-int(100 * fs) :].mean() == pytest.approx((1 + 70.8) ** 0.4, rel=0.02)
 
 
 def test_missing_extras_message(monkeypatch):
