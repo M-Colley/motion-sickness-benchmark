@@ -32,7 +32,7 @@ exist):
 from __future__ import annotations
 
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -163,35 +163,42 @@ def run_journey(
     k1: float,
     pop: PopulationModel,
     efficacy: float,
-    policy,
+    policy: np.ndarray | Callable[[list[float]], float],
     plan: Planning,
     rng: np.random.Generator,
 ) -> dict:
-    """Minute-by-minute journey: cue choice, sickness, rating, stop rule."""
+    """Sickness, ratings and stop of one journey with one rating per interval.
+
+    ``policy`` holds the cue intensity of every rating interval, or it gives the intensity
+    from the ratings so far. Only the second case needs one filter call per interval.
+    """
     acc = OmanPower(k1=k1, k2=1.0, tau1=pop.tau1, tau2=pop.tau2, p=pop.p)
     step = round(plan.measures.rating_interval_s)
-    state, ratings, times = None, [], []
-    misc_s, x_s = np.zeros(drive.size), np.zeros(drive.size)
-    stop_t, stopped = float(drive.size), False
-    for k in range(drive.size // step):
-        x = float(policy(k * step, ratings))
-        sl = slice(k * step, (k + 1) * step)
-        out, state = acc.run(drive[sl] * (1.0 - efficacy * x), 1.0, state)
-        misc_s[sl], x_s[sl] = out, x
-        rating = float(np.clip(np.rint(out[-1] + rng.normal(0.0, RATING_NOISE)), 0, 10))
-        ratings.append(rating)
-        times.append(float((k + 1) * step))
-        if rating >= plan.safety.stop_misc:
-            stop_t, stopped = float((k + 1) * step), True
-            break
-    n = round(stop_t)
+    n = drive.size // step
+    drive = drive[: n * step]
+    noise = rng.normal(0.0, RATING_NOISE, n)
+    if callable(policy):
+        x, misc_s, ratings, state = np.zeros(n), np.zeros(drive.size), [], None
+        for k in range(n):
+            x[k] = policy(ratings)
+            sl = slice(k * step, (k + 1) * step)
+            misc_s[sl], state = acc.run(drive[sl] * (1.0 - efficacy * x[k]), 1.0, state)
+            ratings.append(float(np.clip(np.rint(misc_s[sl][-1] + noise[k]), 0, 10)))
+        value = np.array(ratings)
+    else:
+        x = policy
+        misc_s, _ = acc.run(drive * (1.0 - efficacy * np.repeat(x, step)), 1.0)
+        value = np.clip(np.rint(misc_s[step - 1 :: step] + noise), 0, 10)
+    high = np.flatnonzero(value >= plan.safety.stop_misc)
+    last = int(high[0]) + 1 if high.size else n
+    stop = last * step
     return {
-        "t": np.array(times),
-        "value": np.array(ratings),
-        "stop": stop_t,
-        "stopped": stopped,
-        "misc_s": misc_s[:n],
-        "x_s": x_s[:n],
+        "t": step * np.arange(1.0, last + 1),
+        "value": value[:last],
+        "stop": float(stop),
+        "stopped": bool(high.size),
+        "misc_s": misc_s[:stop],
+        "x_s": np.repeat(x, step)[:stop],
     }
 
 
@@ -220,23 +227,14 @@ def reading_events(
     return pd.DataFrame(rows, columns=list(EVENT_COLUMNS))
 
 
-def _always(x: float):
-    return lambda t, ratings: x
+def _reactive(threshold: float) -> Callable[[list[float]], float]:
+    return lambda ratings: float(any(r >= threshold for r in ratings))
 
 
-def _reactive(threshold: float):
-    def policy(t, ratings):
-        return 1.0 if any(r >= threshold for r in ratings) else 0.0
-
-    return policy
-
-
-def _preview(provoking: np.ndarray, horizon: float):
-    def policy(t, ratings):
-        lo, hi = int(t), min(int(t + 60 + horizon), provoking.size)
-        return 1.0 if provoking[lo:hi].any() else 0.0
-
-    return policy
+def _preview(provoking: np.ndarray, horizon: float, step: int) -> np.ndarray:
+    """Cue on in every rating interval with a provoking stretch before the end of the preview."""
+    starts = range(0, provoking.size - step + 1, step)
+    return np.array([float(provoking[t : int(t + step + horizon)].any()) for t in starts])
 
 
 def _journey_plan(
@@ -359,6 +357,17 @@ def simulate_journeys(
     pop = population_model()
     routes = study_routes(study, plan, seed, profiles)
     drives = [amplitude_drive(r.motion) for r in routes]
+    step = round(plan.measures.rating_interval_s)
+    off = np.zeros(drives[0].size // step)
+    policies = [
+        {
+            "no_cue": off,
+            "always_on": np.ones_like(off),
+            "reactive": _reactive(plan.h1.onset_misc),
+            "forecast_driven": _preview(r.provoking, plan.controller.preview_s, step),
+        }
+        for r in routes
+    ]
     people = {
         i: {
             "k1": float(np.exp(rng.normal(*pop.log_k1) + log_rate_shift / pop.p)),
@@ -377,15 +386,9 @@ def simulate_journeys(
         else:
             k1 *= float(np.exp(rng.normal(0.0, sd_day) / pop.p))
         if study == "wp43":
-            policy = {
-                "no_cue": _always(0.0),
-                "always_on": _always(1.0),
-                "reactive": _reactive(plan.h1.onset_misc),
-                "forecast_driven": _preview(route.provoking, plan.controller.preview_s),
-            }[row["condition"]]
-            eff = person["efficacy"]
-        else:
-            policy, eff = _always(0.0), 0.0
+            policy, eff = policies[row["route"]][row["condition"]], person["efficacy"]
+        else:  # the log build-up rate of WP2.3 already holds the effect of the cue
+            policy, eff = off, 0.0
         res = run_journey(drives[row["route"]], k1, pop, eff, policy, plan, rng)
         events = reading_events(res["misc_s"], res["x_s"], person["base_wpm"], rng)
         truth = {

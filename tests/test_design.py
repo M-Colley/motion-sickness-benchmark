@@ -399,6 +399,23 @@ def test_a_short_planned_route_repeats_its_provoking_stretches(plan, tmp_path):
     assert flags[1000:1400].all() and not flags[1400:].any()
 
 
+def test_a_known_cue_gives_the_same_journey_as_a_cue_chosen_per_rating(plan):
+    from msbench.design.simulate import population_model, run_journey
+
+    pop, drive = population_model(), np.full(1800, 0.8)
+    cue = np.tile([1.0, 1.0, 0.0, 0.0, 0.0], 6)
+    ends = set()
+    for scale in (1.0, 40.0):
+        args = (drive, scale * np.exp(pop.log_k1[0]), pop, 0.3)
+        known = run_journey(*args, cue, plan, np.random.default_rng(1))
+        chosen = run_journey(*args, lambda r: cue[len(r)], plan, np.random.default_rng(1))
+        for key in known:
+            assert np.array_equal(known[key], chosen[key]), key
+        assert known["t"][-1] == known["stop"] == 60.0 * known["value"].size
+        ends.add(known["stopped"])
+    assert ends == {False, True}
+
+
 def test_every_simulated_journey_uses_the_motion_of_its_own_route(plan):
     """The rating model once took the drive of the first route for every later study."""
     from msbench.design.simulate import amplitude_drive, study_routes
