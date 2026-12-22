@@ -541,6 +541,15 @@ def test_folder_dataset_names_motion_files_without_a_session(tmp_path):
         next(FolderDataset(root).load())
 
 
+def test_folder_dataset_leaves_out_a_session_without_motion(tmp_path):
+    root = write_folder(tmp_path, synthetic_sessions(2))
+    exposure = pd.read_csv(root / "exposure.csv")
+    driven = exposure[(exposure.participant != "S01") | (exposure.session != "A1")]
+    driven.to_csv(root / "exposure.csv", index=False)
+    ids = [(s.participant, s.session) for s in FolderDataset(root).sessions]
+    assert ids == [("S00", "A0"), ("S00", "A1"), ("S01", "A0")]
+
+
 @pytest.mark.parametrize("ids", [("my_dataset", "my_dataset"), ("atdoms",)])
 def test_run_rejects_a_folder_whose_id_is_taken(tmp_path, monkeypatch, ids):
     monkeypatch.setattr("msbench.dataset._EXTRA", {})

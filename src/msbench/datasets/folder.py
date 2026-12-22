@@ -26,8 +26,9 @@ Rules:
 * ``msbench run`` needs an ``id`` that no other dataset has.
 * Times are seconds on one clock per session. ``t = 0`` is the start of the
   first motion phase. Ratings taken before the motion have negative times.
-* ``exposure.csv`` lists the intervals during which the motion was on. Without
-  it the motion is taken as on from 0 to the last rating.
+* ``exposure.csv`` lists the intervals during which the motion was on. A session
+  that it does not list had no motion and is left out. Without the file the
+  motion is taken as on from 0 to the last rating.
 * Participant and session ids are text, so ``01`` and ``1`` are two ids. A
   motion file whose ids are in none of the three tables is an error.
 * Motion files hold the inertial acceleration in m/s^2 without gravity
@@ -120,8 +121,10 @@ class FolderDataset(Dataset):
         for key, rows in ratings.groupby("_key", sort=True):
             participant, session = key.split("\t")
             t = rows["t"].to_numpy(dtype=float)
-            if exposure is not None and (exposure["_key"] == key).any():
+            if exposure is not None:
                 mine = exposure[exposure["_key"] == key]
+                if mine.empty:
+                    continue
                 motion_on = tuple(
                     (float(a), float(b)) for a, b in zip(mine["start"], mine["stop"], strict=True)
                 )

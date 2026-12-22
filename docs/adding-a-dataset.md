@@ -33,7 +33,7 @@ Rules:
 
 - `msbench run` needs an `id` that no other dataset has. `msbench list` shows the ids of the installed datasets.
 - Times are seconds on one clock per session. `t = 0` is the start of the first motion phase. Ratings taken before the motion have negative times.
-- `exposure.csv` lists the intervals during which the motion was on. Without it the motion is taken as on from 0 to the last rating.
+- `exposure.csv` lists the intervals during which the motion was on. A session that it does not list had no motion and is left out. Without the file the motion is taken as on from 0 to the last rating.
 - Participant and session ids are text, so `01` and `1` are two ids. A motion file whose ids are in none of the three tables is an error.
 - Motion files hold the inertial acceleration in m/s^2 without gravity (x forward, y left, z up) and the angular velocity in rad/s. Missing columns are zero. The sampling must be uniform, at 10 Hz or more.
 - Columns of `sessions.csv` other than `participant` and `session` are stored as the condition of the session, for example the mitigation cue or the visual task.
