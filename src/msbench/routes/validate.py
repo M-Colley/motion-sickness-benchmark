@@ -56,14 +56,17 @@ def find_route_csv(route_id: str, routes_dir: Path) -> Path:
 
 
 def pick_session(drive: Path, participant: str | None, session: str | None) -> tuple[str, str]:
-    """Participant and session to use, from the arguments or the first GPS file."""
+    """Participant and session to use: the arguments, completed from the first GPS file
+    that matches them."""
     if participant and session:
         return participant, session
-    files = sorted((drive / "gps").glob("*__*.csv"))
-    if not files:
-        raise FileNotFoundError(f"no gps/<participant>__<session>.csv in {drive}")
-    p, s = files[0].stem.split("__", 1)
-    return participant or p, session or s
+    for f in sorted((drive / "gps").glob("*__*.csv")):
+        p, s = f.stem.split("__", 1)
+        if participant in (None, p) and session in (None, s):
+            return p, s
+    raise FileNotFoundError(
+        f"no gps/{participant or '<participant>'}__{session or '<session>'}.csv in {drive}"
+    )
 
 
 def route_heading(route_xy: np.ndarray, span: int) -> np.ndarray:

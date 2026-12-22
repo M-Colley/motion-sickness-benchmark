@@ -32,6 +32,7 @@ from msbench.routes.profile import (  # noqa: E402
 )
 from msbench.routes.validate import (  # noqa: E402
     map_match,
+    pick_session,
     synthetic_drive,
     validate_drive,
     write_validation,
@@ -346,6 +347,14 @@ def test_synthetic_drive_validates(tmp_path, result):
     argv = ["routes", "validate", "--route", "T1", "--drive", str(drive)]
     main([*argv, "--routes-dir", str(tmp_path / "routes")])
     assert (tmp_path / "routes" / "validation" / "T1.md").exists()
+
+
+@pytest.mark.parametrize(("participant", "session"), [("P02", None), (None, "S2")])
+def test_pick_session_with_one_argument(tmp_path, participant, session):
+    (tmp_path / "gps").mkdir()
+    for name in ("P01__S1.csv", "P02__S2.csv"):
+        (tmp_path / "gps" / name).touch()
+    assert pick_session(tmp_path, participant, session) == ("P02", "S2")
 
 
 def test_road_statistics_in_summary(result):
