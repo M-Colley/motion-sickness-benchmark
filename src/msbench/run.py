@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import pickle
+import tempfile
 import time
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -136,14 +139,7 @@ def summarise(scores: pd.DataFrame, columns: tuple[str, ...], by: list[str]) -> 
     return pd.DataFrame(rows)
 
 
-Job = tuple[str, Entrant]  # dataset id and entrant
 Scored = tuple[dict[str, ProtocolResult], float]  # results by protocol and run time in seconds
-
-_worker_sessions: dict[str, list[Session]] = {}  # of all datasets, filled in worker processes
-
-
-def _init_worker(sessions: dict[str, list[Session]]) -> None:
-    _worker_sessions.update(sessions)
 
 
 def _score(entrant: Entrant, sessions: list[Session], options: dict[str, Any]) -> Scored:
@@ -151,21 +147,39 @@ def _score(entrant: Entrant, sessions: list[Session], options: dict[str, Any]) -
     return run_protocols(entrant, sessions, **options), time.time() - start
 
 
-def _score_in_worker(job: Job, options: dict[str, Any]) -> Scored:
-    dataset, entrant = job
-    return _score(entrant, _worker_sessions[dataset], options)
+@cache
+def _read_sessions(file: Path) -> list[Session]:
+    return pickle.loads(file.read_bytes())
+
+
+def _score_in_worker(entrant: Entrant, file: Path, options: dict[str, Any]) -> Scored:
+    return _score(entrant, _read_sessions(file), options)
 
 
 def _score_all(
-    jobs: list[Job], sessions: dict[str, list[Session]], options: dict[str, Any], workers: int
+    jobs: list[tuple[str, Entrant]],
+    sessions: dict[str, list[Session]],
+    options: dict[str, Any],
+    workers: int,
 ) -> Iterator[Scored]:
-    """Results in the order of ``jobs``. A worker process receives the sessions once."""
+    """Results in the order of ``jobs``, which hold a dataset id and an entrant each.
+
+    The worker processes read the sessions of a dataset from a temporary file. Sent with
+    every process, they would take longer than the first fits.
+    """
     if workers == 1:
-        for dataset, entrant in jobs:
-            yield _score(entrant, sessions[dataset], options)
+        for name, entrant in jobs:
+            yield _score(entrant, sessions[name], options)
         return
-    with ProcessPoolExecutor(workers, initializer=_init_worker, initargs=(sessions,)) as pool:
-        yield from pool.map(_score_in_worker, jobs, [options] * len(jobs))
+    with tempfile.TemporaryDirectory() as folder, ProcessPoolExecutor(workers) as pool:
+        files = {name: Path(folder) / f"{i}.pickle" for i, name in enumerate(sessions)}
+        for name, file in files.items():
+            file.write_bytes(pickle.dumps(sessions[name], pickle.HIGHEST_PROTOCOL))
+        tasks = [
+            pool.submit(_score_in_worker, entrant, files[name], options) for name, entrant in jobs
+        ]
+        for task in tasks:
+            yield task.result()
 
 
 def run_benchmark(
