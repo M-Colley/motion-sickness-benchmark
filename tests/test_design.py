@@ -504,6 +504,43 @@ def test_g1_thresholds_use_the_rates_of_the_registered_fit(plan, tmp_path):
         wp23.g1_decision(table, plan, thresholds.iloc[:1], seed=1, boots=10)
 
 
+def test_prereg_check_reuses_only_data_of_the_same_seed_and_plan(plan, tmp_path, monkeypatch):
+    from msbench.design import simulate
+    from msbench.design.check import _ensure_data
+
+    monkeypatch.setitem(simulate.QUICK_N, "wp43", 2)
+
+    def ratings(plan, seed: int) -> Path:
+        return _ensure_data("wp43", plan, tmp_path, seed, quick=True) / "ratings.csv"
+
+    table = ratings(plan, 1)
+    first = table.read_text()
+    table.write_text("not simulated again")
+    assert ratings(plan, 1).read_text() == "not simulated again"
+
+    stale = tmp_path / "wp43" / "motion" / "P003__S1.csv"
+    stale.write_text("journey of a larger study")
+    fresh = simulate.simulate_study("wp43", plan, tmp_path / "fresh", seed=2, quick=True)
+    assert ratings(plan, 2).read_text() == (fresh / "ratings.csv").read_text() != first
+    assert not stale.exists()
+
+    measures = dataclasses.replace(plan.measures, rating_interval_s=120.0)
+    other = dataclasses.replace(plan, measures=measures)
+    assert pd.read_csv(ratings(other, 2))["t"].min() == 120.0
+
+
+def test_a_simulation_does_not_replace_a_recorded_study(plan, tmp_path):
+    from msbench.design.check import _ensure_data
+
+    folder = tmp_path / "wp43"
+    folder.mkdir()
+    (folder / "dataset.toml").write_text('id = "road_study"\nnotes = "recorded"\n')
+    (folder / "ratings.csv").write_text("recorded")
+    with pytest.raises(FileExistsError, match="another dataset"):
+        _ensure_data("wp43", plan, tmp_path, seed=1, quick=True)
+    assert (folder / "ratings.csv").read_text() == "recorded"
+
+
 def test_r_gets_the_tables_of_the_study_and_no_journey_table(plan, tmp_path):
     from msbench.design.check import check_wp43
 

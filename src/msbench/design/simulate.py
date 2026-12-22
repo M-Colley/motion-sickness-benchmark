@@ -33,7 +33,10 @@ exist):
 
 from __future__ import annotations
 
+import hashlib
 import json
+import shutil
+import tomllib
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,6 +47,7 @@ from msmodels import Motion, concatenate
 from msmodels.accumulators import OmanPower
 from msmodels.synth import planar_drive, urban_drive
 
+from .. import __version__
 from ..population import individual_oman_entrant, usable_fit_table
 from ..schema import Ratings, Session
 from . import g1
@@ -56,6 +60,7 @@ FS_MOTION = 10.0
 RATING_NOISE = 0.5
 PAGE_WORDS = 150
 QUICK_N = {"wp13": 8, "wp23": 8, "wp43": 12}
+JOURNEY_FOLDERS = ("motion", "task", "cue")
 CALM = {"turn_every": 70.0, "lateral": 1.2, "stop_every": 120.0, "v_cruise": 13.0}
 PROVOKING = {"turn_every": 14.0, "lateral": 3.0, "stop_every": 35.0, "v_cruise": 10.0}
 
@@ -415,6 +420,41 @@ def _motion_lines(motion: Motion) -> list[str]:
     return frame.to_csv(index=False, lineterminator="\n").splitlines(keepends=True)
 
 
+def dataset_stamp(plan: Planning, seed: int, quick: bool) -> str:
+    """Everything that determines a simulated dataset. ``prereg-check`` reuses only equal ones."""
+    values = json.dumps(plan.as_dict(), sort_keys=True)
+    digest = hashlib.sha256(values.encode()).hexdigest()[:12]
+    return f"seed {seed}; quick {quick}; planning {digest}; msbench {__version__}"
+
+
+def _write_manifest(study: str, plan: Planning, out: Path, notes: str) -> None:
+    lines = [
+        f'id = "sim_{study}"',
+        f'title = "Simulated {study.upper()} dataset (CALM-RIDE design analysis)"',
+        'citation = "Simulated by msbench design simulate-data"',
+        'url = "https://github.com/M-Colley/motion-sickness-benchmark"',
+        'licence = "CC BY 4.0"',
+        'rating_scale = "misc"',
+        'setting = "simulated passenger car journeys with a reading task"',
+        f'notes = "{notes}"',
+        f"stop_rating = {plan.safety.stop_misc:g}",
+        f"sim_step = {plan.measures.rating_interval_s:g}",
+    ]
+    (out / "dataset.toml").write_text("\n".join(lines) + "\n")
+
+
+def _clear(study: str, out: Path) -> None:
+    """Remove the journeys of an earlier simulation, because the new one can lack some of them."""
+    manifest = out / "dataset.toml"
+    if not manifest.exists():
+        return
+    if tomllib.loads(manifest.read_text(encoding="utf-8")).get("id") != f"sim_{study}":
+        raise FileExistsError(f"{out} holds another dataset")
+    for sub in JOURNEY_FOLDERS:
+        if (out / sub).exists():
+            shutil.rmtree(out / sub)
+
+
 def simulate_study(
     study: str,
     plan: Planning,
@@ -426,10 +466,13 @@ def simulate_study(
     """Write the simulated dataset of one study and return its folder.
 
     WP4.3 lacks one reactive journey, so that the checks cover an incomplete participant.
+    The function replaces an earlier simulation of the study in ``out`` and refuses a folder
+    with another dataset.
     """
-    out.mkdir(parents=True, exist_ok=True)
-    for sub in ("motion", "task", "cue"):
-        (out / sub).mkdir(exist_ok=True)
+    _clear(study, out)
+    for sub in JOURNEY_FOLDERS:
+        (out / sub).mkdir(parents=True, exist_ok=True)
+    _write_manifest(study, plan, out, "incomplete")
     ratings, exposure, sessions, tasks, truth = [], [], [], [], []
     motion: dict[str, list[str]] = {}  # journeys on the same route share their rows
     journeys = list(simulate_journeys(study, plan, seed, quick, profiles))
@@ -483,21 +526,6 @@ def simulate_study(
         ("truth", truth),
     ):
         pd.DataFrame(table).to_csv(out / f"{name}.csv", index=False, float_format="%.6g")
-    (out / "dataset.toml").write_text(
-        "\n".join(
-            [
-                f'id = "sim_{study}"',
-                f'title = "Simulated {study.upper()} dataset (CALM-RIDE design analysis)"',
-                'citation = "Simulated by msbench design simulate-data"',
-                'url = "https://github.com/M-Colley/motion-sickness-benchmark"',
-                'licence = "CC BY 4.0"',
-                'rating_scale = "misc"',
-                'setting = "simulated passenger car journeys with a reading task"',
-                f'notes = "seed {seed}; quick {quick}"',
-                f"stop_rating = {plan.safety.stop_misc:g}",
-                f"sim_step = {plan.measures.rating_interval_s:g}",
-                "",
-            ]
-        )
-    )
+    routes = f"; routes {', '.join(profiles)}" if profiles else ""
+    _write_manifest(study, plan, out, dataset_stamp(plan, seed, quick) + routes)
     return out

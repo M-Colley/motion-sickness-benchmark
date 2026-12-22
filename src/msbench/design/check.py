@@ -21,15 +21,16 @@ import pandas as pd
 
 from ._common import write_csv
 from .planning import Planning
-from .simulate import QUICK_N, simulate_study
+from .simulate import QUICK_N, dataset_stamp, simulate_study
 
 STUDY_FILE = {"wp13": "WP1.3", "wp23": "WP2.3", "wp43": "WP4.3"}
 
 
 def _ensure_data(study: str, plan: Planning, data: Path, seed: int, quick: bool) -> Path:
     folder = data / study
-    stamp = folder / "dataset.toml"
-    if not stamp.exists() or f"quick {quick}" not in stamp.read_text():
+    manifest = folder / "dataset.toml"
+    notes = f'notes = "{dataset_stamp(plan, seed, quick)}"'
+    if not manifest.exists() or notes not in manifest.read_text(encoding="utf-8").splitlines():
         simulate_study(study, plan, folder, seed, quick=quick)
     return folder
 
