@@ -136,11 +136,18 @@ def day_to_day_variation(n_boot: int = 10_000, seed: int = 0) -> pd.DataFrame:
     Every participant had two control sessions on different days, one per cue
     modality. ``sd_day`` is the SD of the difference of their log rates divided by the
     square root of 2, and describes one session. ``rank_correlation`` compares the
-    rates of the two sessions. ``sd_person_by_cue_p95`` is the 95th percentile, over
-    bootstrap samples of participants, of the SD of the person-by-cue effect: half the
-    variance of the difference between the two cue effects, minus the variance that
-    ``sd_day`` explains, truncated at zero. Participants with a zero rate in any session
-    are left out of the log rates.
+    rates of the two sessions.
+
+    ``sd_person_by_cue`` is the SD of the person-by-cue effect. Both sessions of a
+    modality took place on the same day, so the effect of the day cancels in the cue
+    effect of that modality, and ``sd_day`` overstates its noise. The estimate uses the
+    difference between the modalities, that is between the days, under each condition.
+    Its variance holds the same day and session noise with the anticipatory as with the
+    control cue, and the anticipatory cue adds twice the person-by-cue variance. Half the
+    difference of the two variances, truncated at zero, is the squared SD.
+    ``sd_person_by_cue_p95`` is the 95th percentile of the estimate over bootstrap
+    samples of participants. Participants with a zero rate in any session are left out
+    of the log rates.
     """
     effects = cue_effects()
     control = effects.pivot(index="participant", columns="modality", values="rate_control")
@@ -148,16 +155,15 @@ def day_to_day_variation(n_boot: int = 10_000, seed: int = 0) -> pd.DataFrame:
     log_control = np.log(control.where(control > 0))
     log_cue = np.log(cue.where(cue > 0))
     d_control = (log_control["audio"] - log_control["vibrotactile"]).dropna()
-    effect = log_cue - log_control
-    d_effect = (effect["audio"] - effect["vibrotactile"]).dropna()
+    d_cue = (log_cue["audio"] - log_cue["vibrotactile"]).dropna()
 
-    def person_by_cue(d_eff: np.ndarray, d_ctl: np.ndarray) -> float:
-        # Var(d_effect) = 2 sd_pc^2 + 4 sd_day^2 and Var(d_control) = 2 sd_day^2
-        return max((np.var(d_eff, ddof=1) - 2.0 * np.var(d_ctl, ddof=1)) / 2.0, 0.0) ** 0.5
+    def person_by_cue(cue_diff: np.ndarray, control_diff: np.ndarray) -> float:
+        # Var(d_cue) = Var(d_control) + 2 sd_person_by_cue^2
+        return max((np.var(cue_diff, ddof=1) - np.var(control_diff, ddof=1)) / 2.0, 0.0) ** 0.5
 
     rng = np.random.default_rng(seed)
-    both = d_control.index.intersection(d_effect.index)
-    a, b = d_effect.loc[both].to_numpy(), d_control.loc[both].to_numpy()
+    both = d_control.index.intersection(d_cue.index)
+    a, b = d_cue.loc[both].to_numpy(), d_control.loc[both].to_numpy()
     index = rng.integers(0, both.size, size=(n_boot, both.size))
     boot = [person_by_cue(a[i], b[i]) for i in index]
     return pd.DataFrame(
