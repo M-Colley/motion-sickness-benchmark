@@ -9,7 +9,8 @@ Co-primary outcomes, each tested one-sided at ``alpha_one_sided``:
    arm: paired t test, alternative "greater".
 
 H3 holds if both tests reject. Symptom-related stops count as outcomes: after
-a stop, the remaining rating times of the journey carry the stop rating.
+a stop, the remaining planned rating times carry the last rating. The planned
+length of a journey is ``wp43.journey_min``.
 
 Sensitivity: linear mixed models with arm, period, sequence and site as fixed
 effects and a random intercept per participant (statsmodels ``MixedLM``,
@@ -30,7 +31,7 @@ from scipy import stats
 
 from .._common import fit_reml
 from ..planning import Planning
-from .journeys import ID_TYPES, read_sessions
+from .journeys import ID_TYPES, KEYS, read_sessions
 
 CONTROL, TREATED = "always_on", "forecast_driven"
 
@@ -41,35 +42,44 @@ def journey_table(folder: Path, plan: Planning) -> pd.DataFrame:
         read_sessions(folder),
         pd.read_csv(folder / "ratings.csv", dtype=ID_TYPES),
         pd.read_csv(folder / "task_summary.csv", dtype=ID_TYPES),
-        float(pd.read_csv(folder / "exposure.csv")["stop"].max()),
         plan,
     )
 
 
 def build_table(
-    sessions: pd.DataFrame,
-    ratings: pd.DataFrame,
-    task: pd.DataFrame,
-    journey_s: float,
-    plan: Planning,
+    sessions: pd.DataFrame, ratings: pd.DataFrame, task: pd.DataFrame, plan: Planning
 ) -> pd.DataFrame:
-    """Journey table from the tables of a study folder. ``journey_s`` is the planned length."""
-    step = plan.measures.rating_interval_s
-    planned = np.arange(step, journey_s + step / 2, step)
-    rows = []
-    for (pid, sid), g in ratings.groupby(["participant", "session"]):
-        values = g.sort_values("t")["value"].to_numpy(dtype=float)
-        full = np.full(planned.size, values[-1] if values.size else np.nan)
-        full[: min(values.size, planned.size)] = values[: planned.size]
-        stopped = bool(values.size and values[-1] >= plan.safety.stop_misc)
-        if not stopped:
-            full = full[: values.size]
-        rows.append(
-            {"participant": pid, "session": sid, "misc": float(np.mean(full)), "stopped": stopped}
-        )
-    table = pd.DataFrame(rows).merge(sessions, on=["participant", "session"])
-    table = table.merge(task, on=["participant", "session"], how="left")
+    """Journey table from the tables of a study folder."""
+    table = sessions.drop(columns="stopped", errors="ignore")
+    table = table.merge(journey_means(sessions, ratings, plan), on=KEYS)
+    table = table.merge(task, on=KEYS, how="left")
     return table.rename(columns={"condition": "arm"})
+
+
+def journey_means(sessions: pd.DataFrame, ratings: pd.DataFrame, plan: Planning) -> pd.DataFrame:
+    """Mean MISC over the planned rating times and the stop flag of every journey.
+
+    A rating belongs to the nearest planned time, and a planned time takes its nearest
+    rating. A planned time without a rating is left out. A journey stopped because of
+    symptoms if the kit says so in ``stopped`` or if the last rating is ``stop_misc`` or
+    more. Folders of older kit versions have no column ``stopped``.
+    """
+    step = plan.measures.rating_interval_s
+    planned = int(60.0 * plan.wp43.journey_min // step)
+    r = ratings.dropna(subset=["value"]).sort_values("t", kind="stable")
+    r["slot"] = np.floor(r["t"] / step + 0.5)
+    r["distance"] = (r["t"] - step * r["slot"]).abs()
+    last = r.groupby(KEYS)[["slot", "value"]].last()
+    r = r[r["slot"].between(1, planned)].sort_values("distance", kind="stable")
+    rated = r.drop_duplicates([*KEYS, "slot"]).groupby(KEYS)["value"].agg(["sum", "size"])
+    rated = rated.reindex(last.index, fill_value=0)
+    stopped = last["value"] >= plan.safety.stop_misc
+    if "stopped" in sessions:
+        flag = sessions.set_index(KEYS)["stopped"].reindex(last.index)
+        stopped |= flag.fillna(0).astype(bool)
+    carried = stopped * (planned - last["slot"].clip(0, planned))
+    misc = (rated["sum"] + carried * last["value"]) / (rated["size"] + carried)
+    return pd.DataFrame({"misc": misc, "stopped": stopped}).reset_index()
 
 
 def paired_tests(table: pd.DataFrame, plan: Planning) -> dict[str, float]:

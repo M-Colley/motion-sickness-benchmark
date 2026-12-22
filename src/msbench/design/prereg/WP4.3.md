@@ -86,7 +86,7 @@ Cue control arm: `always_on`, `reactive`, `forecast_driven`.
 - Secondary: rated distraction (the subjective measure of disruption), gaze-off-task time, NASA-TLX, annoyance, willingness to use.
 
 ### Indices
-- Journey-mean MISC: mean over all planned rating times. After a symptom-related stop, the remaining planned rating times carry the stop rating.
+- Journey-mean MISC: mean over the 30 planned rating times (one per minute). A rating belongs to the nearest planned time. A planned time without a rating is left out. After a symptom-related stop, the remaining planned rating times carry the last rating. A stop is symptom-related if the rating reaches 7, if the controller asks for it, or if the participant asks for it (column `stopped` of `sessions.csv`).
 - Comprehension-weighted reading speed: words per minute on completed pages times the share of embedded questions answered correctly.
 - Productive travel time (for reading; columns `usable_time_s` and `usable_event`): time from exposure start until the accuracy of the last five answers falls below 0.70, or until symptoms stop the exposure. It is censored at the exposure end. `TODO(PI)`: replace this definition. A reader who answers 92 % of the questions correctly throughout falls below 0.70 in some run of five answers with a probability of 0.46 over 35 questions (`msbench.design.reading.chance_of_early_end`), so the time ends by chance in almost half of the journeys without symptoms. The time before the first MISC rating of 4 or more has no such error.
 

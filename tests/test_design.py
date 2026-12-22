@@ -420,6 +420,45 @@ def test_analyses_read_the_tables_of_the_kit(plan, tmp_path):
     assert (dates.groupby("participant").date.rank() == dates.period).all()
 
 
+def test_journey_mean_uses_the_planned_rating_times(plan, tmp_path):
+    from msbench.design.analysis import wp43
+
+    def journey(*args):
+        return ("reactive", "2028-03-01", *args)
+
+    stop_at_7 = {**dict.fromkeys(range(1, 10), 1), 10: 7}
+    gap = {m: v for m, v in stop_at_7.items() if m != 5}
+    request = {**dict.fromkeys(range(1, 12), 0), 12: 5}
+    late = {**dict.fromkeys(range(1, 31), 1), **dict.fromkeys(range(31, 41), 6)}
+    # The rating at 5.4 min lies nearer to minute 5 than the one at 4.55 min.
+    off_grid = {**dict.fromkeys((1, 2, 3, 4, 6), 0), 4.55: 9, 5.4: 3}
+    folder = _kit_folder(
+        tmp_path / "kit",
+        {
+            ("P1", "S1"): journey(10, 1, stop_at_7),
+            ("P2", "S1"): journey(10, 1, gap),
+            ("P3", "S1"): journey(12, 1, request),
+            ("P4", "S1"): journey(12, 0, request),
+            ("P5", "S1"): journey(40, 0, late),
+            ("P6", "S1"): journey(6, 0, off_grid),
+        },
+    )
+    means = wp43.journey_table(folder, plan).set_index("participant").misc
+    assert means["P1"] == pytest.approx((9 * 1 + 21 * 7) / 30)
+    assert means["P2"] == pytest.approx((8 * 1 + 21 * 7) / 29)
+    assert means["P3"] == pytest.approx((11 * 0 + 19 * 5) / 30)  # stop at the own request
+    assert means["P4"] == pytest.approx(5 / 12)  # stop for another reason
+    assert means["P5"] == pytest.approx(1.0)  # ratings after the planned 30 min
+    assert means["P6"] == pytest.approx(3 / 6)
+
+    # An older kit has no stop flag. Then only a rating of 7 marks a stop.
+    sessions = pd.read_csv(folder / "sessions.csv").drop(columns="stopped")
+    sessions.to_csv(folder / "sessions.csv", index=False)
+    table = wp43.journey_table(folder, plan).set_index("participant")
+    assert table.misc["P1"] == means["P1"] and table.misc["P3"] == means["P4"]
+    assert table.index[table.stopped].tolist() == ["P1", "P2"]
+
+
 def test_an_unclear_order_of_journeys_is_an_error():
     from msbench.design.analysis.journeys import add_order
 

@@ -41,7 +41,7 @@ from scipy import stats
 from ..schema import Ratings, Session
 from .analysis import wp13, wp43
 from .planning import Planning
-from .simulate import SimulatedJourney, journey_s, simulate_journeys
+from .simulate import SimulatedJourney, simulate_journeys
 
 ARMS = ("no_cue", "always_on", "reactive", "forecast_driven")
 OUTCOMES = ("misc", "crs", "wpm", "words", "productive_min", "symptom_free_min")
@@ -70,7 +70,7 @@ def _tables(journeys: list[SimulatedJourney], plan: Planning) -> pd.DataFrame:
     )
     ratings = pd.DataFrame([r for j in journeys for r in j.ratings()])
     task = pd.DataFrame([j.task(plan) for j in journeys])
-    return wp43.build_table(sessions, ratings, task, journey_s("wp43", plan), plan)
+    return wp43.build_table(sessions, ratings, task, plan)
 
 
 def _onset_min(journey: SimulatedJourney, plan: Planning) -> float:
