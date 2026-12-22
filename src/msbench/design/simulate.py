@@ -419,16 +419,23 @@ def simulate_study(
     quick: bool = False,
     profiles: dict[str, Path] | None = None,
 ) -> Path:
-    """Write the simulated dataset of one study and return its folder."""
+    """Write the simulated dataset of one study and return its folder.
+
+    WP4.3 lacks one reactive journey, so that the checks cover an incomplete participant.
+    """
     out.mkdir(parents=True, exist_ok=True)
     for sub in ("motion", "task", "cue"):
         (out / sub).mkdir(exist_ok=True)
     ratings, exposure, sessions, tasks, truth = [], [], [], [], []
     motion: dict[str, list[str]] = {}  # journeys on the same route share their rows
-    for journey in simulate_journeys(study, plan, seed, quick, profiles):
+    journeys = list(simulate_journeys(study, plan, seed, quick, profiles))
+    last = journeys[-1].participant
+    for journey in journeys:
         pid, sid, row, route, res = (
             journey.participant, journey.session, journey.row, journey.route, journey.result
         )  # fmt: skip
+        if (study, pid, row["condition"]) == ("wp43", last, "reactive"):
+            continue
         ratings += journey.ratings()
         exposure.append({"participant": pid, "session": sid, "start": 0.0, "stop": res["stop"]})
         sessions.append(

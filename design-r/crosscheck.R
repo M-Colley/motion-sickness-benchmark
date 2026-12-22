@@ -345,19 +345,20 @@ g1_reps <- function(plan) {
 
 # ---------------------------------------------------------------- WP4.3
 
-# wp43.paired_tests
+# wp43.paired_tests: each test uses the participants with its outcome in both arms.
 wp43_paired <- function(tab, plan) {
   p <- plan$wp43
   tr <- tab[tab$arm == "forecast_driven", ]
   ct <- tab[tab$arm == "always_on", ]
   m <- merge(tr, ct, by = "participant", suffixes = c(".t", ".c"))
-  d_misc <- m$misc.t - m$misc.c
-  d_crs <- m$crs.t - m$crs.c
+  d_misc <- na.omit(m$misc.t - m$misc.c)
+  d_crs <- na.omit(m$crs.t - m$crs.c)
   ni <- t.test(d_misc - p$margin, mu = 0, alternative = "less")
   sup <- t.test(d_crs, mu = 0, alternative = "greater")
   a <- p$alpha_one_sided
   list(n_pairs = length(d_misc), misc_diff_mean = mean(d_misc), misc_diff_sd = sd(d_misc),
        ni_t = unname(ni$statistic), ni_p = ni$p.value, ni_reject = ni$p.value < a,
+       n_pairs_crs = length(d_crs),
        crs_diff_mean = mean(d_crs), crs_dz = mean(d_crs) / sd(d_crs),
        sup_t = unname(sup$statistic), sup_p = sup$p.value, sup_reject = sup$p.value < a,
        h3 = ni$p.value < a && sup$p.value < a)

@@ -85,10 +85,15 @@ def check_wp43(plan: Planning, data: Path, out: Path, seed: int, quick: bool) ->
         ("analysis runs", True, ""),
         ("quantities finite", not bad, ", ".join(bad) or "all finite"),
         ("participants", res["n_participants"] == n, f"{res['n_participants']} of {n}"),
-        ("three journeys each", res["n_journeys"] == 3 * n, f"{res['n_journeys']} journeys"),
         (
-            "paired test equals mixed model estimate",
-            abs(res["misc_diff_mean"] - res["lmm_misc_est"]) < 1e-6,
+            "three journeys each, except the one that the simulation leaves out",
+            res["n_journeys"] == 3 * n - 1,
+            f"{res['n_journeys']} journeys",
+        ),
+        ("all participants in the paired tests", res["n_pairs"] == n, f"{res['n_pairs']} pairs"),
+        (  # equal without the missing journey
+            "paired difference within half a standard error of the mixed model estimate",
+            abs(res["misc_diff_mean"] - res["lmm_misc_est"]) < 0.5 * res["lmm_misc_se"],
             f"{res['misc_diff_mean']:.4f} vs {res['lmm_misc_est']:.4f}",
         ),
     ]

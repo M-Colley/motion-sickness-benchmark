@@ -360,7 +360,7 @@ def test_simulated_folder_loads(plan, tmp_path):
 
     folder = simulate_study("wp43", plan, tmp_path / "wp43", seed=3, quick=True)
     sessions = FolderDataset(folder).sessions
-    assert len(sessions) == 36
+    assert len(sessions) == 35  # three journeys of 12 participants, less a missing one
     assert all(s.motion is not None and s.ratings.n >= 1 for s in sessions)
     assert {p.name for p in folder.glob("*.csv")} == {
         *(name for name in KIT_COLUMNS if "/" not in name), "truth.csv"
@@ -457,6 +457,33 @@ def test_journey_mean_uses_the_planned_rating_times(plan, tmp_path):
     table = wp43.journey_table(folder, plan).set_index("participant")
     assert table.misc["P1"] == means["P1"] and table.misc["P3"] == means["P4"]
     assert table.index[table.stopped].tolist() == ["P1", "P2"]
+
+
+def test_a_missing_journey_removes_only_its_own_pairs(plan, tmp_path):
+    from scipy import stats
+
+    from msbench.design.analysis import wp43
+    from msbench.design.simulate import simulate_study
+
+    # The last participant of the simulated trial has no reactive journey.
+    folder = simulate_study("wp43", plan, tmp_path / "wp43", seed=3, quick=True)
+    table = wp43.journey_table(folder, plan)
+    assert table.groupby("participant").size().tolist() == [3] * 11 + [2]
+    arms = {arm: g.set_index("participant") for arm, g in table.groupby("arm")}
+    difference = arms["forecast_driven"].misc - arms["always_on"].misc
+    margin = stats.ttest_1samp(difference, plan.wp43.margin, alternative="less")
+
+    # One always-on journey has no answered question, so it has no reading speed.
+    summary = pd.read_csv(folder / "task_summary.csv")
+    first = table[(table.participant == "P001") & (table.arm == "always_on")].session.item()
+    summary.loc[(summary.participant == "P001") & (summary.session == first), "crs"] = np.nan
+    summary.to_csv(folder / "task_summary.csv", index=False)
+    result = wp43.analyse(folder, plan)
+    assert (result["n_pairs"], result["n_pairs_crs"]) == (12, 11)
+    assert result["ni_t"] == pytest.approx(margin.statistic)
+    reading = arms["forecast_driven"].crs - arms["always_on"].crs
+    assert result["crs_diff_mean"] == pytest.approx(reading.drop("P001").mean())
+    assert np.isfinite([result["lmm_misc_est"], result["lmm_crs_est"]]).all()
 
 
 def test_an_unclear_order_of_journeys_is_an_error():

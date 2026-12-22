@@ -8,13 +8,14 @@ Co-primary outcomes, each tested one-sided at ``alpha_one_sided``:
 2. Comprehension-weighted reading speed, superiority of the forecast-driven
    arm: paired t test, alternative "greater".
 
-H3 holds if both tests reject. Symptom-related stops count as outcomes: after
+H3 holds if both tests reject. Each test uses the participants with its outcome
+in both arms. Symptom-related stops count as outcomes: after
 a stop, the remaining planned rating times carry the last rating. The planned
 length of a journey is ``wp43.journey_min``.
 
 Sensitivity: linear mixed models with arm, period, sequence and site as fixed
 effects and a random intercept per participant (statsmodels ``MixedLM``,
-REML). Secondary: usable reading time (the proposal's productive
+REML) on all journeys with the outcome. Secondary: usable reading time (the proposal's productive
 travel time for reading) as time to event, censored at the
 exposure end, in a Cox model stratified by participant (statsmodels
 ``PHReg``) and Kaplan–Meier medians per arm (``SurvfuncRight``).
@@ -82,11 +83,15 @@ def journey_means(sessions: pd.DataFrame, ratings: pd.DataFrame, plan: Planning)
     return pd.DataFrame({"misc": misc, "stopped": stopped}).reset_index()
 
 
+def paired_differences(table: pd.DataFrame, outcome: str) -> np.ndarray:
+    """Forecast-driven minus always-on for participants with the outcome in both arms."""
+    wide = table.pivot(index="participant", columns="arm", values=outcome)
+    return (wide[TREATED] - wide[CONTROL]).dropna().to_numpy()
+
+
 def paired_tests(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     p = plan.wp43
-    wide = table.pivot(index="participant", columns="arm", values=["misc", "crs"]).dropna()
-    d_misc = (wide[("misc", TREATED)] - wide[("misc", CONTROL)]).to_numpy()
-    d_crs = (wide[("crs", TREATED)] - wide[("crs", CONTROL)]).to_numpy()
+    d_misc, d_crs = paired_differences(table, "misc"), paired_differences(table, "crs")
     ni = stats.ttest_1samp(d_misc - p.margin, 0.0, alternative="less")
     sup = stats.ttest_1samp(d_crs, 0.0, alternative="greater")
     return {
@@ -96,6 +101,7 @@ def paired_tests(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
         "ni_t": float(ni.statistic),
         "ni_p": float(ni.pvalue),
         "ni_reject": bool(ni.pvalue < p.alpha_one_sided),
+        "n_pairs_crs": int(d_crs.size),
         "crs_diff_mean": float(d_crs.mean()),
         "crs_dz": float(d_crs.mean() / d_crs.std(ddof=1)),
         "sup_t": float(sup.statistic),
@@ -113,12 +119,13 @@ def mixed_models(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     frame["arm"] = pd.Categorical(frame["arm"], categories=list(p.arms))
     out = {}
     for outcome, null, side in (("misc", p.margin, "less"), ("crs", 0.0, "greater")):
+        known = frame.dropna(subset=[outcome])
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model = smf.mixedlm(
                 f"{outcome} ~ C(arm) + C(period) + C(sequence) + C(site)",
-                frame,
-                groups=frame["participant"],
+                known,
+                groups=known["participant"],
             )
         fit = fit_reml(model)
         name = f"C(arm)[T.{TREATED}]"
@@ -142,7 +149,7 @@ def usable_time(table: pd.DataFrame) -> dict[str, float]:
     from statsmodels.duration.hazard_regression import PHReg
     from statsmodels.duration.survfunc import SurvfuncRight
 
-    frame = table.copy()
+    frame = table.dropna(subset=["usable_time_s"]).copy()
     frame["treated"] = (frame["arm"] == TREATED).astype(float)
     frame["reactive"] = (frame["arm"] == "reactive").astype(float)
     fit = PHReg(
