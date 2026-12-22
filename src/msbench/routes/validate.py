@@ -161,10 +161,10 @@ def validate_drive(
     vehicle = ""
     sessions = Path(drive) / "sessions.csv"
     if sessions.exists():
-        table = pd.read_csv(sessions)
-        mine = table[(table["participant"].astype(str) == p) & (table["session"].astype(str) == s)]
+        table = pd.read_csv(sessions, dtype=str, keep_default_na=False)
+        mine = table[(table["participant"] == p) & (table["session"] == s)]
         if len(mine) and "vehicle" in mine:
-            vehicle = str(mine["vehicle"].iloc[0])
+            vehicle = mine["vehicle"].iloc[0]
 
     frame = route.frame
     to_m = pyproj.Transformer.from_crs("EPSG:4326", cfg.osm["crs"], always_xy=True)

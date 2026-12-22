@@ -367,6 +367,13 @@ def test_synthetic_drive_validates(tmp_path, result):
     assert (tmp_path / "routes" / "validation" / "T1.md").exists()
 
 
+def test_validation_finds_the_vehicle_of_ids_with_leading_zeros(tmp_path, result):
+    report.write_csv(result.frame, tmp_path / "T1.csv", CFG)
+    route = load_route(tmp_path / "T1.csv")
+    drive = synthetic_drive(route, tmp_path / "drive", CFG, participant="01", session="02")
+    assert validate_drive(route, drive, None, None, CFG).vehicle == "synthetic"
+
+
 @pytest.mark.parametrize(("participant", "session"), [("P02", None), (None, "S2")])
 def test_pick_session_with_one_argument(tmp_path, participant, session):
     (tmp_path / "gps").mkdir()
