@@ -8,7 +8,8 @@ from an existing ``journeys.csv``:
     Paired differences in cost per trial between policies on the same
     passengers, with bootstrap intervals.
 ``alpha.csv``
-    Drift rates fitted by dbo-torch at the end of each journey.
+    Decay rates from the last fit of dbo-torch in each journey, which precedes
+    the last trial.
 ``identification.csv``
     How well the mechanistic learner recovers each passenger's susceptibility
     gain and cue efficacy after a given number of trials.
@@ -68,6 +69,8 @@ def paired_differences(journeys: pd.DataFrame, pairs=PAIRS) -> pd.DataFrame:
 
 
 def alpha_table(journeys: pd.DataFrame) -> pd.DataFrame:
+    if "alpha_final" not in journeys:  # only the dbo-torch policies add this column
+        return pd.DataFrame()
     rows = []
     dbo = journeys[journeys.policy.str.startswith("dbo") & journeys.alpha_final.notna()]
     for (scenario, policy), g in dbo.groupby(["scenario", "policy"], sort=False):

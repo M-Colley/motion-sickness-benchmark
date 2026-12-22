@@ -365,12 +365,13 @@ def main(argv: list[str] | None = None) -> None:
     journeys.to_csv(out / "journeys.csv", index=False, float_format="%.6g")
     summary = summarise(journeys)
     summary.to_csv(out / "summary.csv", index=False, float_format="%.6g")
-    from .analysis import write_tables
-
-    write_tables(out, journeys)
+    # The record comes before the secondary tables, which can be rebuilt from journeys.csv.
     info = run_info(args.scenarios, args.n, args.policies, args.seed)
     info["cpu_minutes_by_policy"] = cpu_minutes
     (out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
+    from .analysis import write_tables
+
+    write_tables(out, journeys)
     cols = ["scenario", "policy", "cost_per_trial", "regret_per_trial", "gap_closed",
             "final_misc", "mean_x", "stopped", "worse_than_none"]  # fmt: skip
     print(summary[cols].round(3).to_string(index=False))

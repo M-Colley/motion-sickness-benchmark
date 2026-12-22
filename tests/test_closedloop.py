@@ -205,6 +205,31 @@ def test_run_info_names_the_optimiser_packages():
     assert "motion-sickness-benchmark" in info["packages"]
 
 
+def test_a_run_without_an_optimiser_policy_writes_every_table(tmp_path):
+    """Only the dbo-torch policies add the decay rate that ``alpha.csv`` summarises."""
+    pytest.importorskip("torch")
+    from msbench.closedloop.experiment import main
+
+    main(["--n", "2", "--workers", "1", "--policies", "none", "half", "--out", str(tmp_path)])
+    tables = {"journeys.csv", "summary.csv", "paired.csv", "alpha.csv", "identification.csv"}
+    assert {p.name for p in tmp_path.iterdir()} == {*tables, "run_info.json"}
+
+
+def test_the_record_of_a_run_is_written_before_the_secondary_tables(tmp_path, monkeypatch):
+    """A failure in a secondary table must not lose the versions behind the journeys."""
+    pytest.importorskip("torch")
+    from msbench.closedloop import analysis
+    from msbench.closedloop.experiment import main
+
+    def fail(out, journeys):
+        raise RuntimeError("no table")
+
+    monkeypatch.setattr(analysis, "write_tables", fail)
+    with pytest.raises(RuntimeError, match="no table"):
+        main(["--n", "2", "--workers", "1", "--policies", "none", "--out", str(tmp_path)])
+    assert {p.name for p in tmp_path.iterdir()} == {"journeys.csv", "summary.csv", "run_info.json"}
+
+
 def test_experiment_reads_the_passengers_from_the_committed_table(monkeypatch):
     """A run needs no raw data, and its passengers do not depend on a new fit."""
     pytest.importorskip("torch")
