@@ -65,25 +65,70 @@ def test_trial_map_equals_the_filters():
         assert (slow + 30.0 * fast) ** 0.4 == pytest.approx(out[-1], rel=1e-8)
 
 
+def test_the_day_deviation_of_a_belief_is_the_day_effect_of_the_passengers():
+    """The deviation of the day multiplies MISC by exp(N(0, sigma_day)), as ``sample_day`` does.
+
+    All particles are the same person here. At a large gain the slow path is negligible and
+    MISC = (k1 u_f) ** p, so the spread of log MISC over the particles is that of the day.
+    """
+    one_person = (np.log(1e5), 0.0)
+    belief = cm.Belief(np.random.default_rng(1), 4000, one_person, 55.0, 650.0, sigma_day=0.3)
+    misc, _, _ = belief._trial(1.5, belief.zs, belief.zf, np.exp(belief.logk1))
+    assert np.log(misc).std() == pytest.approx(0.3, rel=0.05)
+
+
+def test_the_level_of_a_person_does_not_drift_between_journeys():
+    """Without ratings, a new day adds only the jitter (SD 0.05) to the spread of the level."""
+    belief = cm.Belief(np.random.default_rng(2), 4000, (3.0, 0.8), 55.0, 650.0, sigma_day=0.3)
+    for _ in range(9):
+        belief.new_journey()
+    assert belief.person.std() == pytest.approx(np.hypot(0.8, 0.05 * 3), rel=0.05)
+    assert belief.logk1.std() == pytest.approx(np.hypot(belief.person.std(), 0.3 / 0.4), rel=0.05)
+
+
+def test_every_controller_starts_a_journey_with_the_same_model(monkeypatch):
+    """No journey gives a rating here, so all beliefs keep the spread of persons and days."""
+    spread = []
+
+    def no_ratings(truth, day, policy):
+        if hasattr(policy, "b"):
+            spread.append(policy.b.logk1.std())
+        return 0.0
+
+    def no_ratings_detail(truth, day, policy):
+        no_ratings(truth, day, policy)
+        return {"misc": 0.0, "dose": 0.0, "disruption": 0.0, "stopped": False}
+
+    monkeypatch.setattr(cm, "run_journey", no_ratings)
+    monkeypatch.setattr(arms, "run_detail", no_ratings_detail)
+    head = (3, "oman", 0.1, 0.3, FIT, (3.0, 0.8), 55.0, 650.0, 0.5, 1.0, 4)
+    cm.simulate((*head, 3, 4000, "default"))
+    # Calibration, three journeys of two learners, two evaluation journeys of six controllers.
+    assert len(spread) == 1 + 3 * 2 + 2 * 6
+    arms.simulate_arms((*head, 4000, 0.4, "default", 6.0, 0.05))
+    assert len(spread) == 19 + 2 * 4
+    assert spread == pytest.approx([np.hypot(0.8, 0.3 / 0.4)] * 27, rel=0.05)
+
+
 def test_rating_likelihood_sums_to_one():
     """Ratings of 0 and 10 collect the tails that the scale clips."""
     amp, total = 1.8, np.zeros(50)
     for rating in range(11):
-        belief = cm.Belief(np.random.default_rng(4), 50, PRIOR, 55.0, 650.0)
+        belief = cm.Belief(np.random.default_rng(4), 50, PRIOR, 55.0, 650.0, sigma_day=0.3)
         belief.observe(0, 0.0, amp, float(rating), 0.0)
         total += np.exp(belief.logw)
     assert total == pytest.approx(np.ones(50), abs=1e-6)
 
 
 def test_planner_returns_a_valid_action():
-    belief = cm.Belief(np.random.default_rng(4), 50, PRIOR, 55.0, 650.0)
+    belief = cm.Belief(np.random.default_rng(4), 50, PRIOR, 55.0, 650.0, sigma_day=0.3)
     family, x = belief.plan(np.full(5, 1.5), (0, 1), n_draws=2)
     assert family in (0, 1) and x in cm.GRID
 
 
 def test_planner_saves_the_cue_on_a_calm_stretch():
     """With route preview, no cue is the cheapest plan while the road stays calm."""
-    belief = cm.Belief(np.random.default_rng(5), 50, PRIOR, 55.0, 650.0, d_prior=1.0)
+    belief = cm.Belief(np.random.default_rng(5), 50, PRIOR, 55.0, 650.0, d_prior=1.0, sigma_day=0.3)
     _, x = belief.plan(np.full(5, 0.05), (0,), eff=0.3, n_draws=2)
     assert x == 0.0
 
@@ -131,7 +176,7 @@ def test_matched_arm_has_the_disruption_cost_of_the_controller():
 
 def test_on_off_arm_uses_only_two_levels():
     """With levels 0 and 1, the mean intensity equals the mean squared intensity."""
-    belief = cm.Belief(np.random.default_rng(5), 50, PRIOR, 55.0, 650.0)
+    belief = cm.Belief(np.random.default_rng(5), 50, PRIOR, 55.0, 650.0, sigma_day=0.3)
     belief.now = belief.later = np.array([0.0, 1.0])
     policy = cm.Controller(belief, 0, 0.3)
     assert {policy.suggest(0, np.full(5, a))[1] for a in (0.05, 0.5, 1.0, 2.0)} <= {0.0, 1.0}
@@ -141,7 +186,7 @@ def test_risk_rule_uses_the_lowest_intensity_that_keeps_the_limit():
     """No cue on a calm road, full intensity where no intensity is safe, and the reason why."""
 
     def rule(epsilon):
-        belief = cm.Belief(np.random.default_rng(6), 200, PRIOR, 55.0, 650.0)
+        belief = cm.Belief(np.random.default_rng(6), 200, PRIOR, 55.0, 650.0, sigma_day=0.3)
         return arms.RiskRule(belief, 0, 0.6, 6.0, epsilon)
 
     calm, rough = np.full(10, 0.1), np.full(10, 2.0)

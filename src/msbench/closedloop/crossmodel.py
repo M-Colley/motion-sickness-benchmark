@@ -26,11 +26,19 @@ Virtual passengers
     rating. A day effect multiplies each journey's sickness by
     ``exp(N(0, sigma_day))``.
 
+Learner
+    Weighted parameter samples of the Oman model (``Belief``). Its ``log k1`` is
+    a constant level of the person plus an independent deviation of the day,
+    which stands for the day effect. Every controller starts from this model,
+    so the controllers differ in the journeys that they have seen.
+
 Policies on the evaluation journeys (same routes, day effects and noise)
     ``population``  family A at the population-optimal constant intensity.
-    ``personal_dose``  family A at the population efficacy; the intensity of
-        each trial is planned from the passenger's own susceptibility, which is
-        learned in the calibration journey and tracked online from the ratings.
+    ``pop_controller``  family A at the population efficacy; the intensity of
+        each trial is planned from the susceptibility of the passenger, which
+        starts at the population prior and is tracked online from the ratings.
+    ``personal_dose``  as pop_controller, with the level of the person learned
+        in the calibration journey and the learning journeys.
     ``learned_choice``  as personal_dose, with the family and efficacy that the
         learner estimated in the learning journeys (frozen).
     ``oracle_choice``  as learned_choice, with the true better family and its
@@ -202,28 +210,35 @@ def run_journey(truth: Truth, day: Day, policy) -> float:
 
 # ---------------------------------------------------------------- learner and controllers
 class Belief:
-    """Particles over log k1 (per journey) and the efficacy of both families.
+    """Particles over the log k1 of a person and of the day, and the efficacy of both families.
 
     The internal model is the Oman two-path structure with population time
-    constants, linear cue response and no day effect, so it is misspecified
-    for every generator except in the k1 dimension of ``oman``.
+    constants and linear cue response, so it is misspecified for every
+    generator except in the k1 dimension of ``oman``.
+
+    On the day of a journey, ``log k1`` is the level of the person plus an
+    independent deviation of that day. The level carries over to the next
+    journey, and every day gets a new deviation. ``sigma_day`` is the SD of the
+    day effect on log MISC, as in ``sample_day``. MISC grows with ``k1 ** p``,
+    so the deviation has the SD ``sigma_day / p`` in log k1.
     """
 
     now, later = GRID, LATER
     """Intensities that a plan may set for the coming trial and for the rest of the horizon."""
 
     def __init__(self, rng, n, prior_log_k1, tau1, tau2, p=0.4, sd_pc_prior=0.15, rating_sd=0.8,
-                 scale_e=1.0, d_prior=0.85, learn_disruption=False):  # fmt: skip
+                 scale_e=1.0, d_prior=0.85, learn_disruption=False, *, sigma_day):  # fmt: skip
         self.learn_disruption = learn_disruption
         self.rng, self.n, self.p, self.rating_sd = rng, n, p, rating_sd
-        self.logk1 = rng.normal(*prior_log_k1, n)
+        self.sigma_day = sigma_day
+        self.person = rng.normal(*prior_log_k1, n)
         var = SD_PERSON_E**2
         cov = np.array([[var + sd_pc_prior**2, var], [var, var + sd_pc_prior**2]])
         self.e = rng.multivariate_normal(scale_e * np.asarray(MU_E), scale_e**2 * cov, n)
         self.logw = np.zeros(n)
         self.map = trial_map(tau2, tau1, FS, N_T)
         self.d_num, self.d_den = d_prior * 0.25, 0.25
-        self.reset_state()
+        self._start_day()
 
     def copy(self) -> Belief:
         b = object.__new__(Belief)
@@ -241,14 +256,20 @@ class Belief:
         w = np.exp(self.logw - self.logw.max())
         return w / w.sum()
 
-    def new_journey(self, sd_k1: float) -> None:
-        """Resample, let susceptibility vary between days, and reset the state."""
+    def _start_day(self) -> None:
+        """Draw the deviation of the day around the level of the person, and reset the state."""
+        self.logk1 = self.person + self.rng.normal(0.0, self.sigma_day / self.p, self.n)
+        self.reset_state()
+
+    def new_journey(self) -> None:
+        """Resample, keep the level of the person, and start a new day."""
         u = (self.rng.uniform() + np.arange(self.n)) / self.n
         idx = np.minimum(np.searchsorted(np.cumsum(self.w), u), self.n - 1)
-        self.logk1 = self.logk1[idx] + self.rng.normal(0.0, sd_k1, self.n)
+        # The jitter keeps the copies of a resampled particle distinct.
+        self.person = self.person[idx] + self.rng.normal(0.0, 0.05, self.n)
+        self._start_day()
         self.e = self.e[idx] + self.rng.normal(0.0, 0.01, self.e[idx].shape)
         self.logw = np.zeros(self.n)
-        self.reset_state()
 
     def _trial(self, drive, zs, zf, k1):
         """Predicted MISC at the end of one trial of constant drive, and the new states."""
@@ -346,18 +367,18 @@ def simulate(args) -> dict:
     calib = sample_day(rng, n_trials, sigma_day, route)
     learn = [sample_day(rng, n_trials, sigma_day, route) for _ in range(n_learn)]
     evals = [sample_day(rng, n_trials, sigma_day, route) for _ in range(2)]
-    sd_k1 = max(sigma_day, 0.05)
 
-    belief = Belief(np.random.default_rng(seed + 1), n_particles, prior, tau1, tau2, scale_e=r)
+    belief = Belief(np.random.default_rng(seed + 1), n_particles, prior, tau1, tau2, scale_e=r,
+                    sigma_day=sigma_day)  # fmt: skip
     run_journey(truth, calib, _Calibration(belief))
     after_calib = belief.copy()
 
     learner, p1 = after_calib.copy(), after_calib.copy()
     learn_cost, p1_learn_cost = [], []
     for day in learn:
-        learner.new_journey(sd_k1)
+        learner.new_journey()
         learn_cost.append(run_journey(truth, day, Learner(learner)))
-        p1.new_journey(sd_k1)
+        p1.new_journey()
         p1_learn_cost.append(run_journey(truth, day, Controller(p1, 0, r * MU_E[0])))
 
     w = learner.w
@@ -380,12 +401,11 @@ def simulate(args) -> dict:
             ("oracle_choice", learner, f_true, r * truth.eff[f_true]),
         ):
             if base is None:  # starts every journey from the population prior
-                b = Belief(
-                    np.random.default_rng(seed + 2), n_particles, prior, tau1, tau2, scale_e=r
-                )
+                b = Belief(np.random.default_rng(seed + 2), n_particles, prior, tau1, tau2,
+                           scale_e=r, sigma_day=sigma_day)  # fmt: skip
             else:
                 b = base.copy()
-                b.new_journey(sd_k1)
+                b.new_journey()
             costs[name].append(run_journey(truth, day, Controller(b, fam, eff)))
 
     row = {
@@ -455,7 +475,8 @@ def calibrate_cell(args) -> tuple[float, float]:
     for r in SCALES:
         total = 0.0
         for i, (truth, day) in enumerate(sample):
-            b = Belief(np.random.default_rng(i), 200, prior, tau1, tau2, scale_e=r)
+            b = Belief(np.random.default_rng(i), 200, prior, tau1, tau2, scale_e=r,
+                       sigma_day=sigma_day)  # fmt: skip
             total += run_journey(truth, day, Controller(b, 0, r * MU_E[0], n_draws=4))
         totals.append(total)
     return x_pop, SCALES[int(np.argmin(totals))]

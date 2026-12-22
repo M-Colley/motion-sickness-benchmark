@@ -7,10 +7,10 @@ The virtual passengers, journeys and calibration are those of
 ``full``        the cue always on at full intensity.
 ``tuned``       the cue always on at the population-optimal constant intensity.
 ``reactive``    full intensity from the first rating of 4 on.
-``controller``  forecast-driven intensity: the population prior, updated within
-                the journey from the ratings, planned over the route preview. It
-                minimises predicted sickness plus ``--d-prior`` times the squared
-                intensity.
+``controller``  forecast-driven intensity: the population prior over persons and
+                days (``crossmodel.Belief``), updated within the journey from the
+                ratings, planned over the route preview. It minimises predicted
+                sickness plus ``--d-prior`` times the squared intensity.
 ``no_preview``  as controller, with the provocation of the last trial in place of
                 the route preview.
 ``on_off``      as controller, with the cue either off or at full intensity.
@@ -163,9 +163,8 @@ def simulate_arms(args) -> list[dict]:
     for j, day in enumerate(days):
 
         def belief(seed=seed + 7 + j):
-            return Belief(
-                np.random.default_rng(seed), n_part, prior, tau1, tau2, scale_e=r, d_prior=d_w
-            )
+            return Belief(np.random.default_rng(seed), n_part, prior, tau1, tau2, scale_e=r,
+                          d_prior=d_w, sigma_day=sigma_day)  # fmt: skip
 
         switch = belief()
         switch.now = switch.later = np.array([0.0, 1.0])
