@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import warnings
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, fields, replace
 
 import numpy as np
 import pandas as pd
@@ -148,6 +148,9 @@ class Moments:
     inv_counts: np.ndarray
     """1 / r_iA + 1 / r_iB per person."""
 
+    def take(self, rows: slice) -> Moments:
+        return Moments(*(getattr(self, f.name)[rows] for f in fields(self)))
+
 
 def moments(y: np.ndarray, cond: np.ndarray) -> Moments:
     """Method-of-moments estimate of the person-by-cue variance for every replicate."""
@@ -185,37 +188,46 @@ def bootstrap_base(boots: int, n: int, rng: np.random.Generator) -> dict[str, np
 
 
 def benefit_upper_bound(
-    mom: Moments, base: dict[str, np.ndarray], level: float = 0.95, chunk: int = 200
+    mom: Moments, base: dict[str, np.ndarray], level: float = 0.95
 ) -> np.ndarray:
     """Parametric-bootstrap upper bound of G for every replicate.
 
     Every bootstrap draw regenerates the per-person differences from the fitted
     mean, person-by-cue variance (truncated at zero) and day-to-day variance, and
-    the within-cell variance from its scaled chi-square distribution. The base
-    draws are shared by all replicates, so the bound is a deterministic function
-    of the data and of ``base``.
+    the within-cell variance from its scaled chi-square distribution. The bound is
+    a deterministic function of the data and of ``base``.
     """
-    reps = mom.var_pc.size
-    out = np.empty(reps)
-    z_all, u = base["z"], base["u"]
-    for start in range(0, reps, chunk):
-        sl = slice(start, start + chunk)
-        inv = mom.inv_counts[sl]  # (r, n)
-        valid = ~np.isnan(inv)
-        vpc = np.clip(mom.var_pc[sl], 0.0, None)
-        vday = mom.var_day[sl]
-        df = mom.df_day[sl]
-        z = z_all[None, :, : inv.shape[1]]  # (1, B, n)
-        sd_i = np.sqrt(2.0 * vpc[:, None] + vday[:, None] * np.where(valid, inv, 0.0))
-        d_star = mom.delta[sl, None, None] + sd_i[:, None, :] * z
-        d_star = np.where(valid[:, None, :], d_star, np.nan)
-        vday_star = vday[:, None] * stats.chi2.ppf(u[None, :], df[:, None]) / df[:, None]
-        var_d = np.nanvar(d_star, axis=2, ddof=1)
-        mean_inv = np.nanmean(np.where(valid, inv, np.nan), axis=1)
-        vpc_star = np.clip((var_d - vday_star * mean_inv[:, None]) / 2.0, 0.0, None)
-        g_star = expected_benefit(np.nanmean(d_star, axis=2), np.sqrt(vpc_star))
-        out[sl] = np.quantile(g_star, level, axis=1)
-    return out
+    valid = ~np.isnan(mom.inv_counts)
+    inv = np.where(valid, mom.inv_counts, 0.0)
+    n = valid.sum(axis=1)[:, None]
+    var_i = 2.0 * np.clip(mom.var_pc, 0.0, None)[:, None] + mom.var_day[:, None] * inv
+    var_i = np.where(valid, var_i, 0.0)
+    # The sums over the persons are matrix products of their SDs with the draws.
+    z = base["z"][:, : inv.shape[1]]
+    total = np.sqrt(var_i) @ z.T
+    var_d = (var_i @ (z**2).T - total**2 / n) / (n - 1)
+    df, row = np.unique(mom.df_day, return_inverse=True)
+    vday_star = stats.chi2.ppf(base["u"], df[:, None])[row] * (mom.var_day / mom.df_day)[:, None]
+    mean_inv = inv.sum(axis=1)[:, None] / n
+    vpc_star = np.clip((var_d - vday_star * mean_inv) / 2.0, 0.0, None)
+    g_star = expected_benefit(mom.delta[:, None] + total / n, np.sqrt(vpc_star))
+    return np.quantile(g_star, level, axis=1)
+
+
+def simulated_bounds(
+    mom: Moments, boots: int, rng: np.random.Generator, chunk: int = 50
+) -> np.ndarray:
+    """``benefit_upper_bound`` of many simulated studies with new draws for every chunk.
+
+    One set of draws for all studies would add an error that no number of studies reduces.
+    """
+    n = mom.d.shape[1]
+    return np.concatenate(
+        [
+            benefit_upper_bound(mom.take(slice(k, k + chunk)), bootstrap_base(boots, n, rng))
+            for k in range(0, mom.var_pc.size, chunk)
+        ]
+    )
 
 
 def delta_grid(plan: Planning, step: float = 0.02) -> np.ndarray:
@@ -243,15 +255,14 @@ def decisions(
     t_pass: float,
     reps: int,
     boot_reps: int,
-    base: dict[str, np.ndarray],
+    boots: int,
     rng: np.random.Generator,
 ) -> dict[str, float]:
     """Pass power, no-benefit power and the n-of-1 share for one cell."""
     sim = simulate(design, reps, rng)
     mom = moments(sim["y"], sim["cond"])
     passed = mom.var_pc > t_pass
-    sub = Moments(*(getattr(mom, f)[:boot_reps] for f in Moments.__dataclass_fields__))
-    ub = benefit_upper_bound(sub, base)
+    ub = simulated_bounds(mom.take(slice(boot_reps)), boots, rng)
     no_benefit = ub < plan.wp23.smallest_worthwhile
     return {
         "p_pass": float(passed.mean()),
@@ -327,7 +338,6 @@ def power_table(
         designs = {"proposed": base_design(plan)}
     thresholds, rows = [], []
     for label, design in designs.items():
-        base = bootstrap_base(boots, design.n, rng)
         for sd_day in sorted({w.sd_day_log_rate, w.sd_day_alternative}):
             dsg = replace(design, sd_day=sd_day)
             t_pass, cal = calibrate(plan, dsg, reps, rng)
@@ -338,7 +348,7 @@ def power_table(
             for sd_pc in sd_pc_grid(plan) if sd_pcs is None else sd_pcs:
                 for delta in (0.0, w.pop_diff_log_rate_range[1] / 2, w.pop_diff_log_rate_range[1]):
                     cell = replace(dsg, sd_pc=sd_pc, delta=float(delta))
-                    res = decisions(plan, cell, t_pass, reps, boot_reps, base, rng)
+                    res = decisions(plan, cell, t_pass, reps, boot_reps, boots, rng)
                     rows.append(
                         {
                             "design": label,

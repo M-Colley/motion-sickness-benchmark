@@ -251,6 +251,39 @@ def test_bootstrap_bound_is_deterministic(plan):
     assert np.array_equal(a, b) and np.all(a >= 0)
 
 
+def test_bootstrap_bound_follows_its_definition(plan):
+    from scipy import stats
+
+    # With 40 % missing journeys, some persons have no journey with one of the cues.
+    design = g1.base_design(plan, sd_pc=0.2, delta=0.06, missing_rate=0.4)
+    sim = g1.simulate(design, 3, np.random.default_rng(5))
+    mom = g1.moments(sim["y"], sim["cond"])
+    assert np.isnan(mom.inv_counts).any(axis=1).all()
+    base = g1.bootstrap_base(40, design.n, np.random.default_rng(6))
+    bound = g1.benefit_upper_bound(mom, base)
+    for r in range(3):
+        known = np.isfinite(mom.inv_counts[r])
+        inv, df = mom.inv_counts[r][known], mom.df_day[r]
+        sd = np.sqrt(2 * max(mom.var_pc[r], 0.0) + mom.var_day[r] * inv)
+        benefit = []
+        for z, u in zip(base["z"], base["u"], strict=True):
+            d = mom.delta[r] + sd * z[known]
+            var_day = mom.var_day[r] * stats.chi2.ppf(u, df) / df
+            var_pc = max((d.var(ddof=1) - var_day * inv.mean()) / 2, 0.0)
+            benefit.append(float(g1.expected_benefit(d.mean(), np.sqrt(var_pc))))
+        assert bound[r] == pytest.approx(np.quantile(benefit, 0.95))
+
+
+def test_simulated_bounds_do_not_share_one_set_of_draws(plan):
+    sim = g1.simulate(g1.base_design(plan, sd_pc=0.2), 1, np.random.default_rng(5))
+    mom = g1.moments(sim["y"], sim["cond"])
+    fields = [f.name for f in dataclasses.fields(mom)]
+    copies = g1.Moments(*(np.repeat(getattr(mom, f), 120, axis=0) for f in fields))
+    bounds = g1.simulated_bounds(copies, 200, np.random.default_rng(6), chunk=50)
+    # 120 copies of one study differ only by the draws of the three chunks.
+    assert np.unique(bounds.round(12)).size == 3
+
+
 def test_numbers_tex_macro_names(plan, tmp_path):
     values = {f"h3.{k}": v for k, v in h3.key_values(plan).items()}
     values |= {f"h1.{k}": v for k, v in h1.key_values(plan).items()}
