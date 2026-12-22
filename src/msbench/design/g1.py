@@ -39,6 +39,7 @@ instead of the cue that is better in the population.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -303,6 +304,13 @@ def nof1_share(
     }
 
 
+def sd_pc_grid(plan: Planning, step: float = 0.1) -> list[float]:
+    """SD_pc values of the power table: 0, the planned range and the design value."""
+    lo, hi = plan.wp23.sd_person_by_cue_range
+    values = [0.0, *np.arange(lo, hi + step / 2, step), hi, plan.wp23.sd_person_by_cue_design]
+    return np.unique(np.round(values, 4)).tolist()
+
+
 def power_table(
     plan: Planning,
     reps: int,
@@ -310,7 +318,7 @@ def power_table(
     boots: int,
     seed: int,
     designs: dict[str, Design] | None = None,
-    sd_pcs: tuple[float, ...] = (0.0, 0.1, 0.2, 0.3, 0.4),
+    sd_pcs: Sequence[float] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Thresholds and decision probabilities for each design, SD_day, SD_pc and delta."""
     rng = np.random.default_rng(seed)
@@ -327,7 +335,7 @@ def power_table(
             cal.insert(0, "design", label)
             cal["t_pass"] = t_pass
             thresholds.append(cal)
-            for sd_pc in sd_pcs:
+            for sd_pc in sd_pc_grid(plan) if sd_pcs is None else sd_pcs:
                 for delta in (0.0, w.pop_diff_log_rate_range[1] / 2, w.pop_diff_log_rate_range[1]):
                     cell = replace(dsg, sd_pc=sd_pc, delta=float(delta))
                     res = decisions(plan, cell, t_pass, reps, boot_reps, base, rng)

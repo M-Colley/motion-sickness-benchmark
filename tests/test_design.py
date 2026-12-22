@@ -7,6 +7,7 @@ import itertools
 import json
 import re
 import tomllib
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -38,6 +39,19 @@ def test_planning_validates(plan, tmp_path):
     bad.write_text(text + "\n[extra]\nx = 1\n")
     with pytest.raises(ValueError, match="unknown"):
         load_planning(bad)
+
+
+def test_every_planning_key_is_read_or_marked_as_recorded_only():
+    package = Path(h3.__file__).parents[1]
+    code = "\n".join(
+        p.read_text(encoding="utf-8") for p in package.rglob("*.py") if p.name != "planning.py"
+    )
+    marked = {}
+    for line in PLANNING_FILE.read_text(encoding="utf-8").splitlines():
+        if key := re.match(r"(\w+) = ", line):
+            marked[key[1]] = "# recorded only" in line
+    unread = {key for key in marked if not re.search(rf"\.{key}\b", code)}
+    assert unread == {key for key, only in marked.items() if only}
 
 
 def test_h3_values_reproduce(plan):
@@ -219,6 +233,15 @@ def test_calibration_controls_wrong_pass(plan):
     assert size <= plan.wp23.false_pass_max + 0.015
 
 
+def test_g1_values_exist_for_a_design_sd_between_the_grid_points(plan):
+    other = dataclasses.replace(
+        plan, wp23=dataclasses.replace(plan.wp23, sd_person_by_cue_design=0.35)
+    )
+    _, power = g1.power_table(other, 200, 20, 20, seed=1)
+    assert sorted(set(power.sd_pc)) == pytest.approx([0.0, 0.1, 0.2, 0.3, 0.35, 0.4])
+    assert g1.key_values(power, other)["pass_power"] > 0.9
+
+
 def test_bootstrap_bound_is_deterministic(plan):
     design = g1.base_design(plan, sd_pc=0.2)
     sim = g1.simulate(design, 5, np.random.default_rng(5))
@@ -252,8 +275,6 @@ def test_numbers_tex_macro_names(plan, tmp_path):
 
 
 def test_expected_values_file_is_never_an_input():
-    from pathlib import Path
-
     src = Path(h3.__file__).parent
     readers = [p.name for p in src.rglob("*.py") if "expected.toml" in p.read_text()]
     assert readers == ["cli.py"]
@@ -295,11 +316,31 @@ def test_simulated_folder_loads(plan, tmp_path):
     assert set(pd.read_csv(folder / "task.csv").columns) >= {"crs", "usable_time_s"}
 
 
+def test_simulated_studies_follow_the_planning_file(plan):
+    from msbench.design.simulate import simulate_journeys
+
+    short = dataclasses.replace(plan, h1=dataclasses.replace(plan.h1, journey_min=12.0))
+    stops = [j.result["stop"] for j in simulate_journeys("wp13", short, 1, quick=True)]
+    assert max(stops) == 12 * 60
+
+    # Without any other variation, the log rates of the two cues differ by the planned amount.
+    exact = {"sd_day_log_rate": 0.0, "sim_sd_person_by_cue": 0.0, "period_slope_log_rate": 0.0}
+    w = dataclasses.replace(
+        plan.wp23, **exact, sim_pop_diff_log_rate=0.5, sd_between_person_override=0.0
+    )
+    plan = dataclasses.replace(short, wp23=w)
+    rates = {
+        j.row["condition"]: j.truth["log_rate"]
+        for j in simulate_journeys("wp23", plan, 1, quick=True)
+    }
+    assert rates["vibrotactile"] - rates["visual"] == pytest.approx(0.5)
+
+
 def test_every_simulated_journey_uses_the_motion_of_its_own_route(plan):
     """The rating model once took the drive of the first route for every later study."""
     from msbench.design.simulate import amplitude_drive, study_routes
 
-    calm_first, provoking_first = study_routes("wp13", 1)
+    calm_first, provoking_first = study_routes("wp13", plan, 1)
     a, b = amplitude_drive(calm_first.motion), amplitude_drive(provoking_first.motion)
     half = a.size // 2
     assert a[:half].mean() < 0.7 * a[half:].mean()

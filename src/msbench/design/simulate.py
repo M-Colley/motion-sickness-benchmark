@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import json
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
@@ -51,8 +51,6 @@ from .reading import summarise_task
 
 STUDIES = ("wp13", "wp23", "wp43")
 FS_MOTION = 10.0
-JOURNEY_S = 1800.0
-SEGMENT_S = 300.0
 RATING_NOISE = 0.5
 PAGE_WORDS = 150
 QUICK_N = {"wp13": 8, "wp23": 8, "wp43": 12}
@@ -87,41 +85,49 @@ class Route:
     """Provoking indicator per second."""
 
 
+def journey_s(study: str, plan: Planning) -> float:
+    """Planned exposure of one journey in seconds."""
+    return 60.0 * (plan.wp43 if study == "wp43" else plan.h1).journey_min
+
+
 def _segment(kind: str, seed: int, duration: float) -> Motion:
     return urban_drive(FS_MOTION, duration, seed=seed, **(PROVOKING if kind == "p" else CALM))
 
 
-def synthetic_route(name: str, pattern: str, seed: int) -> Route:
-    """Route of segments of ``SEGMENT_S`` seconds; ``pattern`` is a string of c and p."""
-    seg_s = JOURNEY_S / len(pattern)
+def synthetic_route(name: str, pattern: str, seed: int, duration: float) -> Route:
+    """Route of equally long segments; ``pattern`` is a string of c (calm) and p (provoking)."""
+    seg_s = duration / len(pattern)
     parts = [_segment(k, seed + 31 * i, seg_s) for i, k in enumerate(pattern)]
     flags = np.repeat([k == "p" for k in pattern], round(seg_s))
     return Route(name, concatenate(parts), flags)
 
 
-def route_from_profile(name: str, csv: Path, theta: float = 0.7) -> Route:
-    """Route from a profile of the route library, looped or cut to the journey length."""
+def route_from_profile(name: str, csv: Path, duration: float, theta: float = 0.7) -> Route:
+    """Route from a profile of the route library, looped or cut to ``duration`` seconds."""
     prof = pd.read_csv(csv)
-    t = np.arange(0.0, JOURNEY_S, 1.0 / FS_MOTION)
+    t = np.arange(0.0, duration, 1.0 / FS_MOTION)
     tt = np.mod(t, prof["t_s"].iloc[-1])
     v = np.interp(tt, prof["t_s"], prof["v_mps"])
     kappa = np.interp(tt, prof["t_s"], prof["kappa_1pm"])
     prov = prof["provoking"].astype(float) if "provoking" in prof else prof["rms_h"] >= theta
-    flags = np.interp(np.arange(JOURNEY_S), prof["t_s"], prov.to_numpy(dtype=float)) > 0.5
+    flags = np.interp(np.arange(duration), prof["t_s"], prov.to_numpy(dtype=float)) > 0.5
     return Route(name, planar_drive(FS_MOTION, v, kappa), flags)
 
 
-def study_routes(study: str, seed: int, profiles: dict[str, Path] | None = None) -> list[Route]:
+def study_routes(
+    study: str, plan: Planning, seed: int, profiles: dict[str, Path] | None = None
+) -> list[Route]:
+    duration = journey_s(study, plan)
     if profiles:
-        return [route_from_profile(n, p) for n, p in profiles.items()]
+        return [route_from_profile(n, p, duration) for n, p in profiles.items()]
     if study == "wp13":  # two routes that change road type within the journey
         return [
-            synthetic_route("sim_mixed_a", "cccppp", seed),
-            synthetic_route("sim_mixed_b", "pppccc", seed + 1),
+            synthetic_route("sim_mixed_a", "cccppp", seed, duration),
+            synthetic_route("sim_mixed_b", "pppccc", seed + 1, duration),
         ]
     if study == "wp23":  # one provoking route
-        return [synthetic_route("sim_provoking", "pppppp", seed)]
-    return [synthetic_route("sim_alternating", "cpcpcp", seed)]
+        return [synthetic_route("sim_provoking", "pppppp", seed, duration)]
+    return [synthetic_route("sim_alternating", "cpcpcp", seed, duration)]
 
 
 def amplitude_drive(motion: Motion) -> np.ndarray:
@@ -136,7 +142,7 @@ def amplitude_drive(motion: Motion) -> np.ndarray:
         duration=motion.duration,
         motion=motion,
     )
-    return entrant.source.signal(stub, 1.0)[: round(JOURNEY_S)]
+    return entrant.source.signal(stub, 1.0)[: round(motion.duration)]
 
 
 def run_journey(
@@ -243,7 +249,10 @@ def _journey_plan(
                     {"i": i, "period": j + 1, "condition": "no_cue", "cue": "none", "route": r}
                 )
     elif study == "wp23":
-        design = replace(g1.base_design(plan), n=n, sd_pc=0.2, delta=0.06)
+        w = plan.wp23
+        design = g1.base_design(
+            plan, n=n, sd_pc=w.sim_sd_person_by_cue, delta=w.sim_pop_diff_log_rate
+        )
         sim = g1.simulate(design, 1, rng)
         names = ("control", "vibrotactile", "visual")
         for i in range(n):
@@ -336,7 +345,7 @@ def simulate_journeys(
         else {"wp13": plan.wp13.n, "wp23": plan.wp23.n}.get(study, plan.wp43.n)
     )
     pop = population_model()
-    routes = study_routes(study, seed, profiles)
+    routes = study_routes(study, plan, seed, profiles)
     drives = [amplitude_drive(r.motion) for r in routes]
     people = {
         i: {

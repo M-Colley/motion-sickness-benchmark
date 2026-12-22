@@ -80,7 +80,7 @@ def precision_table(plan: Planning) -> pd.DataFrame:
 
 
 def false_alarm_table(plan: Planning) -> pd.DataFrame:
-    """Exact Poisson 95 % intervals of the false-alarm rate per 30-min journey."""
+    """Exact Poisson 95 % intervals of the false-alarm rate per journey."""
     h = plan.h1
     j = journeys(plan)
     rows = []
@@ -97,7 +97,7 @@ def false_alarm_table(plan: Planning) -> pd.DataFrame:
                     "count": count,
                     "rate_lo": float(lo),
                     "rate_hi": float(hi),
-                    "limit": h.max_false_alarms_per_30min,
+                    "limit": h.max_false_alarms_per_30min * h.journey_min / 30.0,
                 }
             )
     return pd.DataFrame(rows)

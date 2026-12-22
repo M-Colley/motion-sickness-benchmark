@@ -1,12 +1,14 @@
 # Planning values of the CALM-RIDE road studies (plan of 5 December 2026, Section 4.1).
 # Schedule: proposal revision of 17 December 2026 (30 months, 10 quarters).
-# Every msbench design command reads its numbers from this file. Values marked
-# "assumption" are our picks and are documented in the README.
+# The msbench design commands read their numbers from this file. Values marked
+# "assumption" are our picks and are documented in the README. Keys marked
+# "recorded only" document the plan, and no code reads them.
 
 [wp43]
 n = 72
 arms = ["always_on", "reactive", "forecast_driven"]
-n_sequences = 6                          # Williams design for three arms
+n_sequences = 6                          # recorded only: Williams design for three arms
+journey_min = 30                         # planned exposure
 sd_paired_misc = 1.0                     # SD of the paired journey-mean MISC difference (sled data)
 sd_paired_misc_range = [0.84, 1.29]
 margin = 0.4                             # non-inferiority margin in MISC points
@@ -31,19 +33,21 @@ replicates_alternative = 4
 n_alternative = 60
 sd_day_log_rate = 0.44                   # sled data, 7.5-min sessions
 sd_day_alternative = 0.3
-sd_person_by_cue_range = [0.0, 0.4]
+sd_person_by_cue_range = [0.0, 0.4]      # SDs of the power table, in steps of 0.1
 sd_person_by_cue_design = 0.4            # SD at which the pass power is reported
-sd_person_by_cue_sled_p95 = 0.11
+sd_person_by_cue_sled_p95 = 0.11         # recorded only: 95th percentile in the sled data
 pop_diff_log_rate_range = [0.0, 0.12]
 smallest_worthwhile = 0.105              # log ratio of a 10 % lower build-up rate
 false_pass_max = 0.05
 missing_rate = 0.05                      # assumption
 interim_n = 20
 nof1_replicates = 2                      # replicates per cue before the personal choice (D3.3)
-nominal_log_rate = 0.0                   # assumption: log build-up rate under the control journey
+nominal_log_rate = 0.0                   # recorded only: log build-up rate under the control journey
 cue_effect_log_rate = -0.117             # cue A against control: 11 % lower rate (sled data)
 period_slope_log_rate = -0.03            # assumption: habituation per journey
 sd_between_person_override = -1.0        # negative: take p * SD(log k1) of the individual Oman fits
+sim_sd_person_by_cue = 0.2               # assumption: only enters the simulated datasets
+sim_pop_diff_log_rate = 0.06             # assumption: only enters the simulated datasets
 
 [h1]
 onset_misc = 4
@@ -53,8 +57,8 @@ p_onset = 0.5                            # probability that a journey has an ons
 hit_rates = [0.5, 0.7]                   # shares of warned onsets in the precision table
 icc = [0.1, 0.3, 0.5]
 heldout_journeys = 40                    # WP2.3 control journeys
-journey_min = 30
-false_alarm_rates = [0.5, 1.0]           # per 30-min journey, for the Poisson intervals
+journey_min = 30                         # planned exposure of the WP1.3 and WP2.3 journeys
+false_alarm_rates = [0.5, 1.0]           # per journey, for the Poisson intervals
 alpha_one_sided = 0.05                   # TODO(PI): level of each comparison with a baseline
 alarm_window_min = 10.0                  # TODO(PI): earliest alarm before onset that counts as a warning
 
@@ -81,8 +85,8 @@ windows = { wp13 = [3, 5], wp23 = [3, 5], wp43 = [8, 9] }
 # Sites that run each study.
 sites = { wp13 = ["ucl"], wp23 = ["ucl", "glasgow"], wp43 = ["ucl", "glasgow"] }
 # Quarter of each milestone and gate.
-milestones = { M1 = 2, M2 = 6, G1 = 6, M3 = 7, G2 = 7 }
-model_decision_quarter = 6
+milestones = { M1 = 2, M2 = 6, G1 = 6, M3 = 7, G2 = 7 }  # recorded only
+model_decision_quarter = 6               # recorded only
 
 [controller]
 s_crit_misc = 6

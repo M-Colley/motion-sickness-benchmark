@@ -160,7 +160,7 @@ h1_false_alarms <- function(plan) {
         set = label, journeys = n, rate_per_journey = rate, count = k,
         rate_lo = if (k > 0) qchisq(0.025, 2 * k) / 2 / n else 0,
         rate_hi = qchisq(0.975, 2 * k + 2) / 2 / n,
-        limit = h$max_false_alarms_per_30min)
+        limit = h$max_false_alarms_per_30min * h$journey_min / 30)
     }
   }
   do.call(rbind, rows)

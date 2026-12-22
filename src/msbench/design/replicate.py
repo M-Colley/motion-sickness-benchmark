@@ -41,7 +41,7 @@ from scipy import stats
 from ..schema import Ratings, Session
 from .analysis import wp13, wp43
 from .planning import Planning
-from .simulate import JOURNEY_S, SimulatedJourney, simulate_journeys
+from .simulate import SimulatedJourney, journey_s, simulate_journeys
 
 ARMS = ("no_cue", "always_on", "reactive", "forecast_driven")
 OUTCOMES = ("misc", "crs", "wpm", "words", "productive_min", "symptom_free_min")
@@ -70,7 +70,7 @@ def _tables(journeys: list[SimulatedJourney], plan: Planning) -> pd.DataFrame:
     )
     ratings = pd.DataFrame([r for j in journeys for r in j.ratings()])
     task = pd.DataFrame([j.task(plan) for j in journeys])
-    return wp43.build_table(sessions, ratings, task, JOURNEY_S, plan)
+    return wp43.build_table(sessions, ratings, task, journey_s("wp43", plan), plan)
 
 
 def _onset_min(journey: SimulatedJourney, plan: Planning) -> float:
@@ -98,7 +98,7 @@ def trial_replicate(
     table["onset"] = np.isfinite(minutes)
     peak = pd.Series({(j.participant, j.session): j.result["value"].max() for j in journeys})
     table["strong"] = peak.reindex(index).to_numpy() >= plan.controller.s_crit_misc
-    table["symptom_free_min"] = np.where(table["onset"], minutes, JOURNEY_S / 60.0)
+    table["symptom_free_min"] = np.where(table["onset"], minutes, plan.wp43.journey_min)
     out: dict[str, float] = {"seed": seed}
     tests = wp43.paired_tests(table, plan)
     out |= {k: tests[k] for k in ("ni_reject", "sup_reject", "h3")}
