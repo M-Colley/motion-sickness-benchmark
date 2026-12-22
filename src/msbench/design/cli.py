@@ -24,7 +24,7 @@ REPO = Path(__file__).resolve().parents[3]
 SETTINGS = {
     "quick": {"h3_reps": 2000, "h3_mixedlm": 5, "h3_export": 200, "g1_reps": 1000,
               "g1_boot_reps": 200, "g1_boots": 200, "g1_reml": 20, "g1_interim_reps": 400},
-    "full": {"h3_reps": 20000, "h3_mixedlm": 200, "h3_export": 500, "g1_reps": 20000,
+    "full": {"h3_reps": 20000, "h3_mixedlm": 10, "h3_export": 500, "g1_reps": 20000,
              "g1_boot_reps": 4000, "g1_boots": 1000, "g1_reml": 200, "g1_interim_reps": 4000},
 }  # fmt: skip
 
