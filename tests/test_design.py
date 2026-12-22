@@ -361,3 +361,18 @@ def test_replicate_records_sample_size_and_rate_shift(tmp_path):
     assert info["trial_n"] == info["test_n"] == 84
     assert info["log_rate_shift"] == -0.3
     assert info["studies"] == ["trial_alternating", "forecast"]
+
+
+def test_replicate_runs_the_chosen_studies_with_another_preview(tmp_path):
+    from msbench.cli import main
+
+    options = "--quick --reps 2 --workers 1 --studies trial_alternating --preview-s"
+    words = {}
+    for preview in ("40", "160"):
+        out = tmp_path / preview
+        main(["design", "replicate", *options.split(), preview, "--out", str(out)])
+        assert not (out / "replicates_forecast.csv").exists()
+        words[preview] = pd.read_csv(out / "replicates_trial_alternating.csv")
+    # a longer preview keeps the cue on for longer, which slows reading
+    wpm = {k: v["forecast_driven_vs_always_on_wpm_diff"].mean() for k, v in words.items()}
+    assert wpm["160"] < wpm["40"]

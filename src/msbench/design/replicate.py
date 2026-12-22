@@ -27,7 +27,7 @@ class of the ``conflict`` forecaster, so the results for H1 are the best case.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -191,8 +191,9 @@ def run(
     routes: Path | None,
     quick: bool = False,
     log_rate_shift: float = 0.0,
+    studies: Sequence[str] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
-    """Summary table and per-replicate tables of both studies."""
+    """Summary table and per-replicate tables of all studies, or of those in ``studies``."""
     profiles = {p.stem: p for p in sorted(routes.glob("*/*.csv"))} if routes else {}
     common = {"plan": plan, "quick": quick, "log_rate_shift": log_rate_shift}
     jobs = {
@@ -201,6 +202,8 @@ def run(
     }
     if profiles:
         jobs["trial_planned"] = partial(trial_replicate, profiles=profiles, **common)
+    if studies:
+        jobs = {name: jobs[name] for name in studies}
     frames = {name: replicate(one, reps, seed, workers) for name, one in jobs.items()}
     summary = pd.concat([summarise(f, name) for name, f in frames.items()], ignore_index=True)
     return summary, frames

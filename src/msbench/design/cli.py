@@ -47,6 +47,17 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--trial-n", type=int, help="participants of WP4.3, if not planned (replicate)")
     p.add_argument("--test-n", type=int, help="cue-free test journeys of H1 (replicate)")
     p.add_argument(
+        "--preview-s",
+        type=float,
+        help="preview of the forecast-driven arm, if not planned (replicate)",
+    )
+    p.add_argument(
+        "--studies",
+        nargs="+",
+        choices=("trial_alternating", "forecast", "trial_planned"),
+        help="simulated studies to run, all by default (replicate)",
+    )
+    p.add_argument(
         "--log-rate-shift",
         type=float,
         default=0.0,
@@ -246,6 +257,8 @@ def step_replicate(plan: Planning, out: Path, args) -> None:
         plan = replace(plan, wp43=replace(plan.wp43, n=args.trial_n))
     if args.test_n:  # one control journey per participant of WP2.3
         plan = replace(plan, wp23=replace(plan.wp23, n=args.test_n))
+    if args.preview_s is not None:
+        plan = replace(plan, controller=replace(plan.controller, preview_s=args.preview_s))
     summary, frames = run(
         plan,
         args.reps,
@@ -254,6 +267,7 @@ def step_replicate(plan: Planning, out: Path, args) -> None:
         None if args.routes == "none" else Path(args.routes),
         quick=args.quick,
         log_rate_shift=args.log_rate_shift,
+        studies=args.studies,
     )
     write_csv(summary, out / "replicates_summary.csv")
     for name, frame in frames.items():
@@ -265,6 +279,7 @@ def step_replicate(plan: Planning, out: Path, args) -> None:
         "trial_n": plan.wp43.n,
         "test_n": plan.wp23.n,
         "log_rate_shift": args.log_rate_shift,
+        "preview_s": plan.controller.preview_s,
     }
     write_run_info(out, {"replicate": run_info("design replicate", params, args.seed)})
     decisions = summary[summary.quantity.str.contains("reject|^h1$|^h3$")]
