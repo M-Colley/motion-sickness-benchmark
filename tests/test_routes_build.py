@@ -24,6 +24,7 @@ from msbench.routes.config import RouteConfig  # noqa: E402
 from msbench.routes.dose import trial_amplitudes  # noqa: E402
 from msbench.routes.osm import load_graph, parse_maxspeed, path_from_nodes, snap_waypoint  # noqa: E402
 from msbench.routes.preview import load_route  # noqa: E402
+from msbench.routes.profile import PathData, build_profile  # noqa: E402
 from msbench.routes.validate import (  # noqa: E402
     map_match,
     synthetic_drive,
@@ -138,6 +139,25 @@ def test_simplified_graph_is_rejected(tmp_path):
     ox.save_graphml(ox.graph_from_xml(MINI, simplify=True), f)
     with pytest.raises(ValueError, match="simplified"):
         load_graph(CANDIDATE["waypoints"], CFG, f)
+
+
+@pytest.mark.parametrize("position", [1.4, 398.7])
+def test_stop_next_to_an_end_of_the_route_is_ignored(position):
+    node_s = np.array(sorted([0.0, position, 100.0, 400.0]))
+    path = PathData(
+        xy=np.array([[0.0, 0.0], [400.0, 0.0]]),
+        edge_s=np.array([0.0, 400.0]),
+        edge_highway=["residential"],
+        edge_name=[""],
+        edge_maxspeed_mps=np.array([np.nan]),
+        node_s=node_s,
+        node_tag=[None if s in (0.0, 400.0) else "traffic_signals" for s in node_s],
+    )
+    cfg = RouteConfig.load()
+    cfg.profile["fs_hz"] = 1.0  # keeps the arrays small if the drive time has no bound
+    prof = build_profile(path, "Glasgow", cfg)
+    assert [s for s, _ in prof.stops] == [100.0]
+    assert prof.frame["t_s"].iloc[-1] < 120.0
 
 
 def _expected_length() -> float:

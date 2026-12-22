@@ -126,8 +126,13 @@ def limit_speed(v_cap: np.ndarray, ds: float, a_acc: float, a_brake: float) -> n
     return np.sqrt(v2)
 
 
-def find_stops(path: PathData, cfg: RouteConfig, length: float) -> tuple[list, list]:
-    """Stops ``(s_m, dwell_s)`` and give-way positions ``s_m`` along the path."""
+def find_stops(
+    path: PathData, cfg: RouteConfig, length: float, margin: float = 0.0
+) -> tuple[list, list]:
+    """Stops ``(s_m, dwell_s)`` and give-way positions ``s_m`` along the path.
+
+    A stop within ``margin`` metres of either end is ignored.
+    """
     sc = cfg.stops
     if sc["mode"] == "none":
         return [], []
@@ -137,6 +142,8 @@ def find_stops(path: PathData, cfg: RouteConfig, length: float) -> tuple[list, l
         if tag is None or s <= 0.0 or s >= length:
             continue
         if tag in sc["stop_tags"]:
+            if s <= margin or s >= length - margin:
+                continue
             if sc["mode"] == "random" and rng.random() >= sc["probability"][tag]:
                 continue
             stops.append((float(s), float(sc["dwell_s"][tag])))
@@ -171,7 +178,9 @@ def build_profile(path: PathData, site: str, cfg: RouteConfig) -> Profile:
     lateral = np.sqrt(pc["a_lat_max"] / np.maximum(np.abs(kappa), 1e-9))
     v_cap = np.minimum(v_cap, np.maximum(lateral, pc["v_floor"]))
 
-    stops, yields = find_stops(path, cfg, s[-1])
+    # The drive is at rest at both ends. A stop that rounds to the neighbouring grid point
+    # would give two points at zero speed, and the time between them has no bound.
+    stops, yields = find_stops(path, cfg, s[-1], margin=2.0 * ds)
     dwell = np.zeros(s.size)
     for pos, seconds in stops:
         i = int(np.clip(round(pos / ds), 1, s.size - 2))
