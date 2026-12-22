@@ -14,6 +14,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from .report import ranked
+
 SURFACE = "#fcfcfb"
 INK = "#0b0b0b"
 INK_2 = "#52514e"
@@ -84,12 +86,12 @@ def plot_leaderboard(
     import matplotlib.pyplot as plt
 
     _style()
-    g = summary[(summary.dataset == dataset) & (summary.protocol == protocol)].sort_values("rmse")
+    g = ranked(summary[(summary.dataset == dataset) & (summary.protocol == protocol)], "rmse")
     if "same_as" in g:
         g = g[g.same_as.fillna("") == ""]  # one dot per set of identical predictions
     always = g[g.family.isin(["baseline", "automl"])]
     keep = pd.concat([g.head(top), always]).drop_duplicates("entrant")
-    keep = keep.sort_values("rmse", ascending=False)
+    keep = ranked(keep, "rmse").iloc[::-1]
     fig, ax = plt.subplots(figsize=(6.6, 0.3 * len(keep) + 1.1))
     y = np.arange(len(keep))
     is_base = (keep.family == "baseline").to_numpy()
@@ -97,7 +99,9 @@ def plot_leaderboard(
     colours = np.where(is_base, NEUTRAL, np.where(is_automl, ORANGE, BLUE))
     ax.hlines(y, keep.rmse_lo, keep.rmse_hi, color=colours, linewidth=1.6)
     ax.scatter(keep.rmse, y, s=42, c=colours, zorder=3, edgecolor=SURFACE, linewidth=1.2)
-    ax.set_yticks(y, [e.replace("|", "  |  ") for e in keep.entrant])
+    names = keep.entrant.str.replace("|", "  |  ", regex=False)
+    partial = "  (n = " + keep.n_participants.astype(str) + ")"
+    ax.set_yticks(y, names.where(~keep.partial, names + partial))
     for yi, value in zip(y, keep.rmse, strict=True):
         ax.annotate(f"{value:.2f}", (keep.rmse_hi.max(), yi), xytext=(8, 0),
                     textcoords="offset points", va="center", color=INK_2)  # fmt: skip
@@ -130,15 +134,14 @@ def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path | None:
         if clock.empty or clock_personal.empty:
             continue
         ref = float(clock.iloc[0])
-        best = lopo.sort_values("rmse").iloc[0]
-        best_personal = personal.sort_values("rmse")
+        best, best_personal = (ranked(t, "rmse").iloc[0] for t in (lopo, personal))
         rows.append(
             {
                 "dataset": dataset,
                 "clock": 1.0,
                 "best_model": best.rmse / ref,
                 "clock_personal": float(clock_personal.iloc[0]) / ref,
-                "best_personal": float(best_personal.rmse.iloc[0]) / ref,
+                "best_personal": best_personal.rmse / ref,
             }
         )
     if not rows:

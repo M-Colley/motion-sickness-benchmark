@@ -6,6 +6,7 @@ import time
 import pandas as pd
 import pytest
 
+from msbench import plots
 from msbench.figures import vision_journey as vj
 from msbench.plots import make_figures
 
@@ -32,7 +33,7 @@ def test_vision_journey(tmp_path):
 
 def write_results(root, protocols: tuple[str, ...], entrants: tuple[str, ...]) -> None:
     """Result tables of a dataset that the plots have no label for."""
-    interval = {"rmse": 1.0, "rmse_lo": 0.9, "rmse_hi": 1.1}
+    interval = {"n_participants": 3, "rmse": 1.0, "rmse_lo": 0.9, "rmse_hi": 1.1}
     summary = [
         {"dataset": "own", "protocol": p, "entrant": e, "family": "structure", **interval}
         for p in protocols
@@ -55,6 +56,25 @@ def test_figures_without_their_reference_are_left_out(tmp_path, capsys):
     ]
     write_results(tmp_path / "personal", ("personal",), ("baseline_clock",))
     assert make_figures(tmp_path / "personal") == []
+
+
+def test_figures_rank_partial_entrants_like_the_leaderboard(tmp_path, monkeypatch):
+    entrants = {"baseline_clock": (3, 1.0), "complete": (3, 0.8), "partial": (2, 0.5)}
+    summary = pd.DataFrame(
+        [
+            {"dataset": "own", "protocol": p, "entrant": e, "family": "structure"}
+            | {"n_participants": n, "rmse": v, "rmse_lo": v, "rmse_hi": v}
+            for p in ("lopo", "personal")
+            for e, (n, v) in entrants.items()
+        ]
+    )
+    drawn = {}
+    monkeypatch.setattr(plots, "_save", lambda fig, path: drawn.update({path.name: fig.axes[0]}))
+    plots.plot_leaderboard(summary, "own", "lopo", tmp_path / "leaderboard")
+    from_top = [label.get_text() for label in drawn["leaderboard"].get_yticklabels()][::-1]
+    assert from_top == ["complete", "baseline_clock", "partial  (n = 2)"]
+    plots.plot_personalisation(summary, tmp_path / "personalisation")
+    assert [text.get_text() for text in drawn["personalisation"].texts] == ["0.80", "0.80"]
 
 
 def test_figures_of_a_dataset_without_a_label(tmp_path):

@@ -22,7 +22,7 @@ PROTOCOL_TEXT = {
 }
 
 
-def _ranked(g: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
+def ranked(g: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
     """Entrants in the order of ``col``, those that cover all participants first.
 
     An entrant covers fewer participants if its input was not recorded for all of them.
@@ -71,7 +71,7 @@ def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     rows, without_clock = [], []
     for dataset, g in summary.groupby("dataset", sort=False):
         row = {"dataset": dataset, "n_participants": int(g.n_participants.max())}
-        row |= _clock_and_best(_ranked(g[g.protocol == "lopo"], "rmse"), "lopo")
+        row |= _clock_and_best(ranked(g[g.protocol == "lopo"], "rmse"), "lopo")
         if "clock_lopo" in row:
             row["model_gain"] = 1.0 - row["best_lopo"] / row["clock_lopo"]
         else:
@@ -80,7 +80,7 @@ def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
             a = automl[(automl.dataset == dataset) & (automl.protocol == protocol)]
             if not a.empty:
                 row[f"automl_{protocol}"] = float(a.rmse.iloc[0])
-        row |= _clock_and_best(_ranked(g[g.protocol == "personal"], "rmse"), "personal")
+        row |= _clock_and_best(ranked(g[g.protocol == "personal"], "rmse"), "personal")
         if "best_personal" in row and "best_lopo" in row:
             row["personal_gain"] = 1.0 - row["best_personal"] / row["best_lopo"]
         if forecast is not None:
@@ -91,8 +91,8 @@ def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
                     error=fh[["mae", "mae_anchored"]].min(axis=1),
                     auc=fh[["onset_auc", "onset_auc_anchored"]].max(axis=1),
                 )
-                best = _ranked(fh, "error").iloc[0]
-                detector = _ranked(fh, "auc", ascending=False).iloc[0]
+                best = ranked(fh, "error").iloc[0]
+                detector = ranked(fh, "auc", ascending=False).iloc[0]
                 row |= {
                     f"forecast_mae_{tag}": best.error,
                     f"persistence_mae_{tag}": best.mae_persistence,
@@ -142,7 +142,7 @@ def _span(values: pd.Series) -> str:
 
 def _merged(g: pd.DataFrame, sort: str) -> list[tuple[pd.Series, list[str]]]:
     """Rows in rank order, entrants with identical predictions folded into one row."""
-    g = _ranked(g, sort)
+    g = ranked(g, sort)
     same = g["same_as"].fillna("") if "same_as" in g else pd.Series("", index=g.index)
     out = []
     for _, r in g[same == ""].iterrows():
