@@ -10,7 +10,6 @@ from __future__ import annotations
 import json
 import platform
 import re
-import subprocess
 import sys
 from datetime import UTC, datetime
 from importlib import metadata
@@ -19,6 +18,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..provenance import source_commit
 from .config import RouteConfig
 from .dose import provoking_mask, stretches
 from .preview import COLUMNS
@@ -290,17 +290,6 @@ def compare_with_screen(summary: pd.DataFrame, screen_csv: Path) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def _git(*args: str) -> str | None:
-    try:
-        root = Path(__file__).resolve().parents[3]
-        out = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, check=True, timeout=20
-        )
-        return out.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return None
-
-
 def osm_snapshot_times(cache_folder: str | Path, since: float) -> list[str]:
     """Overpass ``timestamp_osm_base`` values of cache files written or read since ``since``."""
     found = set()
@@ -322,11 +311,11 @@ def run_info(cfg: RouteConfig, **extra) -> dict:
             packages[name] = metadata.version(name)
         except metadata.PackageNotFoundError:
             packages[name] = None
-    status = _git("status", "--porcelain", "--untracked-files=no")
+    commit, dirty = source_commit("src", "routes")
     return {
         "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-        "git_commit": _git("rev-parse", "HEAD"),
-        "git_dirty": None if status is None else bool(status),
+        "git_commit": commit,
+        "git_dirty": dirty,
         "python": sys.version.split()[0],
         "platform": platform.system(),
         "packages": packages,

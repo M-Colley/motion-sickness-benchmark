@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import platform
-import subprocess
 import warnings
 from importlib import metadata
 from pathlib import Path
 from typing import Any
 
 import pandas as pd
+
+from ..provenance import source_commit
 
 _PACKAGES = (
     "motion-sickness-benchmark",
@@ -24,24 +25,9 @@ _PACKAGES = (
 
 
 def git_commit() -> str | None:
-    """Commit of the checkout that holds this file, with ``-dirty`` for local changes."""
-    root = Path(__file__).resolve().parents[3]
-    try:
-        commit = subprocess.run(
-            ["git", "-C", str(root), "rev-parse", "HEAD"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-        dirty = subprocess.run(
-            ["git", "-C", str(root), "status", "--porcelain", "--", "src"],
-            capture_output=True,
-            text=True,
-            check=True,
-        ).stdout.strip()
-    except (OSError, subprocess.CalledProcessError):
-        return None
-    return commit + ("-dirty" if dirty else "")
+    """Commit of the source code, with ``-dirty`` for local changes."""
+    commit, dirty = source_commit("src")
+    return f"{commit}-dirty" if dirty else commit
 
 
 def versions() -> dict[str, str]:
