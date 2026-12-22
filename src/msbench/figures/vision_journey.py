@@ -99,7 +99,11 @@ def simulate(seed: int = 0, fits_csv: Path = FITS_CSV) -> dict:
             "rating_controller": [r.rating for r in results_c],
             "misc_end_always_on": [r.true_misc for r in results_a],
             "misc_end_controller": [r.true_misc for r in results_c],
+            # The level at forecast_t_min, which the figure shows, and the maximum up to then.
             "forecast_t_min": (k + horizon) * trial_min,
+            "forecast_end_mean": [f["end_mean"] for f in ctrl.forecasts],
+            "forecast_end_q05": [f["end_q05"] for f in ctrl.forecasts],
+            "forecast_end_q95": [f["end_q95"] for f in ctrl.forecasts],
             "forecast_mean": [f["mean"] for f in ctrl.forecasts],
             "forecast_q05": [f["q05"] for f in ctrl.forecasts],
             "forecast_q95": [f["q95"] for f in ctrl.forecasts],
@@ -205,10 +209,11 @@ def draw(sim: dict, path_stem: Path, decision_trial: int = 9) -> None:
     c.plot(trace.t_min, trace.misc_controller, color=ctrl_c, lw=1.5)
     c.plot(table.t_end_min, table.rating_always_on, "o", color=on_c, ms=3, mfc="white", mew=0.8)
     c.plot(table.t_end_min, table.rating_controller, "o", color=ctrl_c, ms=3, mew=0.8)
+    mean = table.forecast_end_mean
     c.errorbar(
         table.forecast_t_min,
-        table.forecast_mean,
-        yerr=[table.forecast_mean - table.forecast_q05, table.forecast_q95 - table.forecast_mean],
+        mean,
+        yerr=[mean - table.forecast_end_q05, table.forecast_end_q95 - mean],
         fmt="D",
         color=fc_c,
         ms=3,
@@ -247,7 +252,7 @@ def draw(sim: dict, path_stem: Path, decision_trial: int = 9) -> None:
         "Latent, controller",
         "Rating, always on",
         "Rating, controller",
-        "Forecast, mean and 90 %",
+        "Trial-end forecast, 90 %",
     ]
     c.legend(
         handles, labels, loc="upper left", ncol=3, borderaxespad=0.1, handlelength=1.6,

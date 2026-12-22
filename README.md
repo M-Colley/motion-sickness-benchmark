@@ -213,7 +213,7 @@ Versions before 0.3.0 gave the saving as 29 to 83 %. That range included the con
 
 ![Vision figure](results/figures/vision_journey.png)
 
-We simulated one passenger over 24 trials of 2 min. The controller switches the cue on when the forecast probability of MISC above 6 exceeds 0.05. Against an always-on cue, it saves 58 % of the cue at a mean MISC 0.58 higher. These numbers come from one passenger. The table above gives the results over 500 passengers.
+We simulated one passenger over 24 trials of 2 min. The controller switches the cue on when the forecast probability of MISC above 6 exceeds 0.05. The markers show the forecast of the level at the end of each trial, as mean and 90 % interval. Against an always-on cue, it saves 58 % of the cue at a mean MISC 0.58 higher. These numbers come from one passenger. The table above gives the results over 500 passengers.
 
 `msbench figures vision` redraws it in under 10 s. The plotted data are in [vision_journey.csv](results/figures/vision_journey.csv), the settings in [run_info.json](results/figures/run_info.json). The controller is `risk_bounded` in `closedloop/policies.py`. It is not part of the default policy set.
 

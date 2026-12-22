@@ -3,6 +3,7 @@
 import json
 import time
 
+import numpy as np
 import pandas as pd
 import pytest
 
@@ -102,3 +103,31 @@ def test_figures_cli_keeps_all_default():
     finally:
         argparse.ArgumentParser.parse_args = orig
     assert parser_args["ns"].which == "all"
+
+
+def test_a_forecast_marker_shows_the_level_at_its_time(tmp_path, monkeypatch):
+    """The markers of a controller that knows the passenger lie on the latent line.
+
+    The road is gentle enough to keep the cue off, so the efficacy, which the controller does
+    not know, has no effect.
+    """
+    from matplotlib.axes import Axes
+    from matplotlib.figure import Figure
+
+    passenger, _, n_fits = vj.median_passenger()
+    known, road = (float(np.log(passenger.k1)), 1e-6), 0.3 * vj.route()
+    monkeypatch.setattr(vj, "median_passenger", lambda fits: (passenger, known, n_fits))
+    monkeypatch.setattr(vj, "route", lambda: road)
+    drawn, errorbar = {}, Axes.errorbar
+
+    def keep(self, x, y, **kwargs):
+        drawn.update(t=np.asarray(x), level=np.asarray(y))
+        return errorbar(self, x, y, **kwargs)
+
+    monkeypatch.setattr(Axes, "errorbar", keep)
+    monkeypatch.setattr(Figure, "savefig", lambda self, path, **kwargs: None)
+    sim = vj.simulate()
+    vj.draw(sim, tmp_path / "figure")
+    assert not sim["table"].x_controller.any()
+    latent = np.interp(drawn["t"], sim["trace"].t_min, sim["trace"].misc_controller)
+    assert drawn["level"] == pytest.approx(latent, abs=1e-4)

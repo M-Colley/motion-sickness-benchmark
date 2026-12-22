@@ -370,6 +370,10 @@ class RiskBoundedPolicy(GreyBoxPolicy):
     ``s_crit``, ``epsilon`` and the horizon (``preview_s`` divided by the trial
     length, rounded up, at least one trial) default to ``[controller]`` in
     ``msbench/design/planning.toml``. ``forecasts`` holds one record per trial.
+    Its ``mean``, ``q05`` and ``q95`` describe the maximum within the horizon,
+    on which the decision rests. ``end_mean``, ``end_q05`` and ``end_q95``
+    describe the level at the end of the horizon. The two differ in a calm trial
+    after a provoking stretch, because its maximum lies near its start.
     """
 
     s_crit: float | None = None
@@ -395,21 +399,25 @@ class RiskBoundedPolicy(GreyBoxPolicy):
 
     def forecast(self, ctx: Context) -> np.ndarray:
         """Maximum predicted MISC within the horizon, shape (intensity, particle)."""
+        return self._forecast(ctx)[0]
+
+    def _forecast(self, ctx: Context) -> tuple[np.ndarray, np.ndarray]:
+        """Maximum within the horizon and level at its end, each of shape (intensity, particle)."""
         n_t = round(ctx.trial_s * self.fs)
         n_h = max(int(np.ceil(self.preview_s / ctx.trial_s)), 1)
         amps = np.asarray(ctx.preview[:n_h] or (ctx.amplitude,), dtype=float)
         xs = np.asarray(self.intensities, dtype=float)
-        out = np.empty((xs.size, self.n_particles))
+        peak, end = np.empty((2, xs.size, self.n_particles))
         for i, x in enumerate(xs):
             remaining = np.maximum(1.0 - self._eff * x, 0.0)
             drive = np.repeat(remaining[:, None] * amps[None, :], n_t, axis=1)
             u_s, u_f, _, _ = self._advance(drive, self._zi_slow, self._zi_fast)
             misc = np.maximum(u_s + self._k1[:, None] * u_f, 0.0) ** self.p
-            out[i] = misc.max(axis=1)
-        return out
+            peak[i], end[i] = misc.max(axis=1), misc[:, -1]
+        return peak, end
 
     def suggest(self, ctx: Context) -> float:
-        peak = self.forecast(ctx)
+        peak, end = self._forecast(ctx)
         w = self.weights
         exceed = (peak > self.s_crit) @ w
         ok = np.flatnonzero(exceed <= self.epsilon)
@@ -417,6 +425,7 @@ class RiskBoundedPolicy(GreyBoxPolicy):
         self.pause_task = ok.size == 0
         x = float(self.intensities[k]) if ok.size else 1.0
         q05, q95 = _weighted_quantiles(peak[k], w, (0.05, 0.95))
+        end_q05, end_q95 = _weighted_quantiles(end[k], w, (0.05, 0.95))
         self.forecasts.append(
             {
                 "trial": ctx.trial,
@@ -425,6 +434,9 @@ class RiskBoundedPolicy(GreyBoxPolicy):
                 "mean": float(peak[k] @ w),
                 "q05": float(q05),
                 "q95": float(q95),
+                "end_mean": float(end[k] @ w),
+                "end_q05": float(end_q05),
+                "end_q95": float(end_q95),
                 "pause_task": self.pause_task,
             }
         )

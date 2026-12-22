@@ -326,6 +326,22 @@ def test_risk_bounded_exceedance_falls_with_intensity():
         assert f["q05"] <= f["mean"] <= f["q95"]
 
 
+def test_risk_bounded_records_the_level_at_the_end_of_the_trial():
+    """A learner that knows the passenger predicts every trial end. The maximum differs from it.
+
+    The cue stays off on this road, so the efficacy, which the particles do not share, has no
+    effect. The last trial is calm, and the level falls from its start on.
+    """
+    own = (np.log(PASSENGER.k1), 0.0)
+    policy = RiskBoundedPolicy(tau1=50.0, tau2=600.0, prior_log_k1=own, n_particles=20)
+    _, results = run(policy, journey=Journey(amplitude=np.array([1.5, 1.5, 1.5, 0.1])))
+    level = [r.true_misc for r in results]
+    assert [r.x for r in results] == [0.0] * 4
+    for key in ("end_mean", "end_q05", "end_q95"):
+        assert [f[key] for f in policy.forecasts] == pytest.approx(level)
+    assert policy.forecasts[-1]["mean"] >= level[-2] > level[-1]
+
+
 def test_weighted_quantiles_treat_both_tails_alike():
     values, equal = np.arange(5.0), np.full(5, 0.2)
     assert _weighted_quantiles(values, equal, (0.5,)) == pytest.approx([2.0])
