@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+- `msbench design replicate` reports the share of journeys in which an arm reaches MISC 6 (`<arm>_strong`). `results/design/two_studies` is rerun with it, and no other value changes.
+- `msbench.design.published`: the SD of a paired difference from published condition means and an F statistic, and the gain that the best of several equal conditions shows by chance. The README checks the planning values of the two-study design against two road studies with them.
+
 ### Changed
 - The benchmark needs Python 3.12 or newer. NumPy 2.5, SciPy 1.18, pyproj 3.8 and osmnx 2.2 dropped Python 3.11, so a 3.11 environment got older releases than every other one.
 - The minimum versions are the newest release lines of all dependencies. pandas stays at 2.3 or newer, because AutoGluon 1.6 requires pandas below 2.4. The R lockfile moves to Matrix 1.7-8 and nlme 3.1-173.

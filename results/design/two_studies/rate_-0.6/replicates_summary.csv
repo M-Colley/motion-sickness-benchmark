@@ -9,6 +9,7 @@ trial_alternating,no_cue_words,5453.72,6.60806,200
 trial_alternating,no_cue_productive_min,16.7604,0.0764502,200
 trial_alternating,no_cue_symptom_free_min,28.3025,0.0401205,200
 trial_alternating,no_cue_stopped,0.00958333,0.000729369,200
+trial_alternating,no_cue_strong,0.0252381,0.00120404,200
 trial_alternating,no_cue_onset,0.191905,0.00350557,200
 trial_alternating,always_on_misc,0.996831,0.00529703,200
 trial_alternating,always_on_crs,166.344,0.257156,200
@@ -17,6 +18,7 @@ trial_alternating,always_on_words,5130.93,6.16969,200
 trial_alternating,always_on_productive_min,18.2383,0.0761533,200
 trial_alternating,always_on_symptom_free_min,29.4143,0.0240391,200
 trial_alternating,always_on_stopped,0.0022619,0.000371606,200
+trial_alternating,always_on_strong,0.00654762,0.000652324,200
 trial_alternating,always_on_onset,0.0758929,0.00256308,200
 trial_alternating,reactive_misc,1.2542,0.00638332,200
 trial_alternating,reactive_crs,174.915,0.275827,200
@@ -25,6 +27,7 @@ trial_alternating,reactive_words,5449.04,6.67997,200
 trial_alternating,reactive_productive_min,16.7476,0.0732728,200
 trial_alternating,reactive_symptom_free_min,28.3376,0.0430085,200
 trial_alternating,reactive_stopped,0.00339286,0.000441561,200
+trial_alternating,reactive_strong,0.00928571,0.000774189,200
 trial_alternating,reactive_onset,0.19006,0.00382223,200
 trial_alternating,forecast_driven_misc,1.08084,0.00599214,200
 trial_alternating,forecast_driven_crs,170.659,0.251638,200
@@ -33,6 +36,7 @@ trial_alternating,forecast_driven_words,5272.39,6.30053,200
 trial_alternating,forecast_driven_productive_min,17.6505,0.0709132,200
 trial_alternating,forecast_driven_symptom_free_min,29.196,0.0275672,200
 trial_alternating,forecast_driven_stopped,0.00321429,0.000410923,200
+trial_alternating,forecast_driven_strong,0.00904762,0.000727132,200
 trial_alternating,forecast_driven_onset,0.0910714,0.00241916,200
 trial_alternating,forecast_driven_vs_always_on_misc_diff,0.0840099,0.00461472,200
 trial_alternating,forecast_driven_vs_always_on_misc_sd,0.560199,0.00600188,200
