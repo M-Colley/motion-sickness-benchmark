@@ -117,17 +117,20 @@ def _generator(name: str, fit: pd.Series, rng: np.random.Generator):
     raise ValueError(name)
 
 
+def _reference_level(acc) -> float:
+    """Output of an accumulator at the end of the cue-free reference journey."""
+    return float(acc.run(np.full(REF_TRIALS * N_T, REF_AMP), FS)[0][-1])
+
+
 def sample_truth(name: str, fit: pd.Series, sigma_pc: float, rng: np.random.Generator) -> Truth:
     acc = _generator(name, fit, rng)
-    ref = np.full(REF_TRIALS * N_T, REF_AMP)
     if name == "oman":
         scale = 1.0
     else:
         oman = OmanPower(
             k1=float(fit.k1), tau1=float(fit.tau1), tau2=float(fit.tau2), p=float(fit.p)
         )
-        target = float(np.clip(oman.run(ref, FS)[0][-1], 0.5, 9.0))
-        scale = target / float(acc.run(ref, FS)[0][-1])
+        scale = float(np.clip(_reference_level(oman), 0.5, 9.0)) / _reference_level(acc)
     s = rng.normal(0.0, SD_PERSON_E)
     eff = tuple(float(np.clip(m + s + rng.normal(0.0, sigma_pc), -0.2, 0.8)) for m in MU_E)
     return Truth(name, acc, scale, eff, float(rng.uniform(0.5, 1.5)), float(rng.uniform(0.2, 1.5)))
@@ -419,7 +422,7 @@ def simulate(args) -> dict:
         "eff_b_hat": float(e_hat[1]),
         "family_true": f_true,
         "family_hat": f_hat,
-        "cue_free_misc_ref": truth.scale,
+        "cue_free_misc_ref": truth.scale * _reference_level(truth.acc),
     }
     for k, v in costs.items():
         row[f"cost_{k}"] = float(np.mean(v)) / n_trials

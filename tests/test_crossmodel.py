@@ -24,6 +24,17 @@ def test_generators_share_the_cue_free_severity(generator):
     assert all(-0.2 <= e <= 0.8 for e in truth.eff)
 
 
+@pytest.mark.parametrize("generator", cm.GENERATORS)
+def test_the_table_gives_the_cue_free_misc_of_the_reference_journey(generator):
+    """All generators are scaled to the fitted Oman passenger, so the column holds that level."""
+    ref = np.full(cm.REF_TRIALS * cm.N_T, cm.REF_AMP)
+    oman = OmanPower(k1=FIT.k1, tau1=FIT.tau1, tau2=FIT.tau2, p=FIT.p).run(ref, cm.FS)[0][-1]
+    row = cm.simulate(
+        (7, generator, 0.1, 0.3, FIT, PRIOR, 55.0, 650.0, 0.5, 1.0, 1, 1, 10, "default")
+    )
+    assert row["cue_free_misc_ref"] == pytest.approx(oman)
+
+
 def test_cue_lowers_sickness_and_adds_disruption():
     truth = cm.Truth("oman", OmanPower(k1=30.0, tau1=55.0, tau2=650.0), 1.0, (0.5, 0.3), 1.0, 0.5)
     day = cm.sample_day(np.random.default_rng(1), 8, 0.0)
