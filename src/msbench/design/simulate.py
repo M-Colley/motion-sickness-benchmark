@@ -116,12 +116,13 @@ def synthetic_route(name: str, pattern: str, rng: np.random.Generator, duration:
 def route_from_profile(name: str, csv: Path, duration: float, theta: float = 0.7) -> Route:
     """Route from a profile of the route library, looped or cut to ``duration`` seconds."""
     prof = pd.read_csv(csv)
-    t = np.arange(0.0, duration, 1.0 / FS_MOTION)
-    tt = np.mod(t, prof["t_s"].iloc[-1])
+    length = prof["t_s"].iloc[-1]
+    tt = np.mod(np.arange(0.0, duration, 1.0 / FS_MOTION), length)
     v = np.interp(tt, prof["t_s"], prof["v_mps"])
     kappa = np.interp(tt, prof["t_s"], prof["kappa_1pm"])
     prov = prof["provoking"].astype(float) if "provoking" in prof else prof["rms_h"] >= theta
-    flags = np.interp(np.arange(duration), prof["t_s"], prov.to_numpy(dtype=float)) > 0.5
+    seconds = np.mod(np.arange(duration), length)
+    flags = np.interp(seconds, prof["t_s"], prov.to_numpy(dtype=float)) > 0.5
     return Route(name, planar_drive(FS_MOTION, v, kappa), flags)
 
 

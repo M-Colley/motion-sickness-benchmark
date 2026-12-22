@@ -350,6 +350,19 @@ def test_simulated_studies_share_no_stretch_of_road(plan):
     assert len(set(stretches)) == len(stretches)
 
 
+def test_a_short_planned_route_repeats_its_provoking_stretches(plan, tmp_path):
+    from msbench.design.simulate import simulate_journeys
+
+    t = np.arange(1001.0)
+    profile = {"t_s": t, "v_mps": 10.0, "kappa_1pm": 0.0, "provoking": (t < 400).astype(int)}
+    pd.DataFrame(profile).to_csv(tmp_path / "loop.csv", index=False)
+    journeys = simulate_journeys("wp43", plan, 1, True, {"loop": tmp_path / "loop.csv"})
+    flags = next(journeys).route.provoking
+    # The second lap starts after 1000 s.
+    assert flags[:400].all() and not flags[400:1000].any()
+    assert flags[1000:1400].all() and not flags[1400:].any()
+
+
 def test_every_simulated_journey_uses_the_motion_of_its_own_route(plan):
     """The rating model once took the drive of the first route for every later study."""
     from msbench.design.simulate import amplitude_drive, study_routes
