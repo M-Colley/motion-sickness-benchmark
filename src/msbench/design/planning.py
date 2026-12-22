@@ -147,7 +147,7 @@ class H1(_Section):
     warning_min: float
     max_false_alarms_per_30min: float
     p_onset: float
-    p_onset_alternative: float
+    hit_rates: tuple[float, float]
     icc: tuple[float, ...]
     heldout_journeys: int
     journey_min: float
@@ -157,7 +157,8 @@ class H1(_Section):
 
     def __post_init__(self) -> None:
         _check_range("h1.p_onset", self.p_onset, 0.0, 1.0)
-        _check_range("h1.p_onset_alternative", self.p_onset_alternative, 0.0, 1.0)
+        for rate in self.hit_rates:
+            _check_range("h1.hit_rates", rate, 0.0, 1.0)
         for icc in self.icc:
             _check_range("h1.icc", icc, 0.0, 1.0)
 

@@ -126,7 +126,7 @@ h1_precision <- function(plan) {
   for (label in c("pooled", "held_out")) {
     nj <- j[[label]]
     onsets <- nj * h$p_onset
-    for (p in c(h$p_onset, h$p_onset_alternative)) {
+    for (p in h$hit_rates) {
       ci <- wilson(round(p * onsets), round(onsets))  # round(): half to even, as Python
       base <- data.frame(set = label, journeys = nj, onsets = onsets, hit_rate = p,
                          half_width_normal = half_width_normal(p, onsets),

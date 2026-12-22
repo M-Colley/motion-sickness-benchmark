@@ -94,6 +94,16 @@ def test_h1_values_reproduce(plan):
     assert pooled.half_width_normal.is_monotonic_increasing  # larger ICC, wider interval
 
 
+def test_onset_probability_changes_the_onsets_and_no_hit_rate(plan):
+    fewer = dataclasses.replace(plan, h1=dataclasses.replace(plan.h1, p_onset=0.3))
+    table = h1.precision_table(fewer)
+    assert set(table.hit_rate) == {0.5, 0.7}
+    pooled = table[(table.set == "pooled") & (table.hit_rate == 0.5) & (table.icc == 0.0)].iloc[0]
+    # 32 * 2 + 40 journeys with an onset in 30 % of them
+    assert pooled.onsets == pytest.approx(31.2)
+    assert pooled.half_width_normal == pytest.approx(1.959964 * np.sqrt(0.25 / 31.2), abs=1e-6)
+
+
 def test_load_values_reproduce(plan):
     t = load.totals(plan)
     assert (t["journeys"], t["participants"], t["sessions"]) == (560, 144, 672)
