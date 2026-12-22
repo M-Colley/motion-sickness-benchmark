@@ -305,9 +305,13 @@ for shift in 0 -0.3 -0.6; do
   msbench design replicate --trial-n 84 --test-n 84 --log-rate-shift $shift --routes none \
     --out results/design/two_studies/rate_$shift     # about 10 min each on two cores
 done
+for preview in 100 160; do
+  msbench design replicate --trial-n 84 --studies trial_alternating --preview-s $preview \
+    --out results/design/two_studies/preview_$preview
+done
 ```
 
-`--log-rate-shift` moves the mean log build-up rate of the passengers, so fewer of them become sick. The table gives the share of 200 simulated studies in which each test succeeds (`results/design/two_studies/*/replicates_summary.csv`, alternating route).
+`--log-rate-shift` moves the mean log build-up rate of the passengers, so fewer of them become sick. The table gives the share of 200 simulated studies in which each test succeeds (`results/design/two_studies/*/replicates_summary.csv`, alternating route). The Monte Carlo error of a share is at most 0.04.
 
 | Test | as fitted (0) | -0.3 | -0.6 |
 |---|---|---|---|
@@ -320,8 +324,16 @@ done
 
 - **H2 depends on how many passengers become sick, and journey-mean MISC does not.** Study 1 measures this share. If it is below one half, journey-mean MISC should be the primary outcome of H2.
 - H2 and H3 both succeed in a share of 0.77 at the fitted rate. The adaptive cue adds 2.9 min before the first rating of 4.
-- The forecast-driven arm is the preview rule of `msbench.design.simulate`: the cue is on shortly before and during provoking stretches. The planner of the closed-loop track saves less of the cue, so its advantage in reading speed is smaller.
+- The forecast-driven arm is the preview rule of `msbench.design.simulate`: the cue is on shortly before and during provoking stretches. A longer preview saves less of the cue, and H3 loses power (second table). The planner of the closed-loop track saves 20 to 36 % on alternating routes with on/off switching, so its weight of disruption needs a value before the registration.
 - The simulated passengers follow the model class of the conflict forecaster, so the values for H1 are the best case. The forecasters are trained on 64 journeys without a cue. Study 1 provides 48 such journeys and 144 with a cue.
+
+| Preview of the rule | 40 s | 100 s | 160 s |
+|---|---|---|---|
+| Cue saved against always on | 40 % | 30 % | 20 % |
+| H2: time before the first MISC rating of 4 above no cue | 0.78 | 0.87 | 0.78 |
+| Journey-mean MISC below no cue | 0.82 | 0.89 | 0.87 |
+| H3: words per minute above the always-on cue | 0.99 | 0.96 | 0.68 |
+| H2 and H3 together | 0.77 | 0.83 | 0.58 |
 
 `planning.toml`, the pre-registration drafts, the macros and the other tables of this section still describe the plan with three road studies.
 
