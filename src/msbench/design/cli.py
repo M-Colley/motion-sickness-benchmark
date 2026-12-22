@@ -43,6 +43,7 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="for replicate")
     p.add_argument("--routes", default="results/routes", help="planned routes (replicate)")
     p.add_argument("--trial-n", type=int, help="participants of WP4.3, if not planned (replicate)")
+    p.add_argument("--test-n", type=int, help="cue-free test journeys of H1 (replicate)")
     p.add_argument(
         "--log-rate-shift",
         type=float,
@@ -241,6 +242,8 @@ def step_replicate(plan: Planning, out: Path, args) -> None:
 
     if args.trial_n:
         plan = replace(plan, wp43=replace(plan.wp43, n=args.trial_n))
+    if args.test_n:  # one control journey per participant of WP2.3
+        plan = replace(plan, wp23=replace(plan.wp23, n=args.test_n))
     summary, frames = run(
         plan,
         args.reps,
@@ -258,6 +261,7 @@ def step_replicate(plan: Planning, out: Path, args) -> None:
         "quick": args.quick,
         "studies": list(frames),
         "trial_n": plan.wp43.n,
+        "test_n": plan.wp23.n,
         "log_rate_shift": args.log_rate_shift,
     }
     write_run_info(out, {"replicate": run_info("design replicate", params, args.seed)})
