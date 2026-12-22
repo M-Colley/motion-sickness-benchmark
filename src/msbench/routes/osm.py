@@ -133,7 +133,10 @@ def load_graph(waypoints: list[dict], cfg: RouteConfig, offline: str | Path | No
         x0, x1, y0, y1 = min(x) - pad, max(x) + pad, min(y) - pad, max(y) + pad
         lons, lats = to_ll.transform([x0, x1, x0, x1], [y0, y0, y1, y1])
         bbox = (min(lons), min(lats), max(lons), max(lats))
-        graph = ox.graph_from_bbox(bbox, network_type=cfg.osm["network_type"], simplify=False)
+        # retain_all skips a component search that the one below repeats
+        graph = ox.graph_from_bbox(
+            bbox, network_type=cfg.osm["network_type"], simplify=False, retain_all=True
+        )
     graph = ox.truncate.largest_component(graph, strongly=True)
     return ox.projection.project_graph(graph, to_crs=crs)
 
@@ -146,7 +149,7 @@ def _bearing(geometry, point) -> float:
     return math.degrees(math.atan2(p2.x - p1.x, p2.y - p1.y)) % 360.0
 
 
-def snap_waypoint(graph, waypoint: dict, cfg: RouteConfig, edges=None) -> int:
+def snap_waypoint(graph, waypoint: dict, cfg: RouteConfig, edges=None, node=None) -> int:
     """Network node for a waypoint.
 
     Without a bearing this is the nearest node. With an OSRM style ``bearing`` ("180,60":
@@ -159,7 +162,8 @@ def snap_waypoint(graph, waypoint: dict, cfg: RouteConfig, edges=None) -> int:
 
     to_m = pyproj.Transformer.from_crs("EPSG:4326", graph.graph["crs"], always_xy=True)
     x, y = to_m.transform(waypoint["lon"], waypoint["lat"])
-    node = int(ox.distance.nearest_nodes(graph, x, y))
+    if node is None:
+        node = int(ox.distance.nearest_nodes(graph, x, y))
     limit = cfg.osm["snap_max_m"]
     too_far = f"waypoint {waypoint['name']!r} is more than {limit:g} m from the network"
     if "bearing" not in waypoint:
@@ -204,8 +208,16 @@ def _edge_coords(graph, u: int, v: int) -> tuple[np.ndarray, dict]:
 
 def route_nodes(graph, waypoints: list[dict], cfg: RouteConfig) -> list[int]:
     """Node sequence of the shortest path through the waypoints in order."""
-    edges = ox.convert.graph_to_gdfs(graph, nodes=False)
-    snapped = [snap_waypoint(graph, w, cfg, edges) for w in waypoints]
+    # one edge table and one nearest node search for all waypoints, both are slow to set up
+    edges = None
+    if any("bearing" in w for w in waypoints):
+        edges = ox.convert.graph_to_gdfs(graph, nodes=False)
+    to_m = pyproj.Transformer.from_crs("EPSG:4326", graph.graph["crs"], always_xy=True)
+    x, y = to_m.transform([w["lon"] for w in waypoints], [w["lat"] for w in waypoints])
+    nearest = ox.distance.nearest_nodes(graph, x, y)
+    snapped = [
+        snap_waypoint(graph, w, cfg, edges, int(n)) for w, n in zip(waypoints, nearest, strict=True)
+    ]
     nodes: list[int] = [snapped[0]]
     for i, (a, b) in enumerate(itertools.pairwise(snapped)):
         if a == b:

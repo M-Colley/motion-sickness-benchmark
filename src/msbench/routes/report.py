@@ -201,10 +201,14 @@ def plot_route(frame: pd.DataFrame, cfg: RouteConfig, path: Path) -> None:
     grid = fig.add_gridspec(2, 2, width_ratios=[1.0, 1.25], height_ratios=[1.0, 1.0])
     m = fig.add_subplot(grid[:, 0])
     pts = frame[["lon", "lat"]].to_numpy()
-    segs = np.stack([pts[:-1], pts[1:]], axis=1)
     prov = frame["provoking"].to_numpy(dtype=bool)
-    colours = np.where(prov[:-1], c["vermillion"], c["blue"])
-    m.add_collection(LineCollection(segs, colors=colours, linewidths=1.8))
+    # one polyline per run of one colour is much faster to draw than one line per sample
+    cuts = np.flatnonzero(np.diff(prov[:-1])) + 1
+    starts = np.concatenate([[0], cuts])
+    ends = np.concatenate([cuts, [len(pts) - 1]])
+    lines = [pts[i0 : i1 + 1] for i0, i1 in zip(starts, ends, strict=True)]
+    colours = [c["vermillion"] if prov[i] else c["blue"] for i in starts]
+    m.add_collection(LineCollection(lines, colors=colours, linewidths=1.8))
     m.autoscale()
     m.set_aspect(1.0 / np.cos(np.deg2rad(frame["lat"].mean())))
     m.plot(*pts[0], "o", color=c["black"], ms=6)
