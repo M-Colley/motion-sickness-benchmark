@@ -115,18 +115,16 @@ def step_h3(plan: Planning, out: Path, args) -> None:
 
 def step_g1(plan: Planning, out: Path, args) -> None:
     from . import g1
+    from .analysis import wp23
 
     s = _mode(args)
+    designs = g1.alternative_designs(plan)
+    designs[wp23.DESIGN] = g1.base_design(plan, fit=wp23.FittedRates(plan, args.seed))
     thresholds, power = g1.power_table(
-        plan,
-        s["g1_reps"],
-        s["g1_boot_reps"],
-        s["g1_boots"],
-        args.seed,
-        designs=g1.alternative_designs(plan),
+        plan, s["g1_reps"], s["g1_boot_reps"], s["g1_boots"], args.seed, designs=designs
     )
     write_csv(thresholds, out / "g1_thresholds.csv")
-    write_csv(power[power.design == "proposed"], out / "g1_power.csv")
+    write_csv(power[power.design.isin(["proposed", wp23.DESIGN])], out / "g1_power.csv")
     write_csv(power, out / "g1_alternatives.csv")
     check, sim = g1.reml_check(plan, s["g1_reml"], args.seed + 2)
     mom = g1.moments(sim["y"], sim["cond"])

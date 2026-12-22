@@ -145,10 +145,9 @@ def study_routes(
     return [synthetic_route("sim_alternating", "cpcpcp", rng, duration)]
 
 
-def amplitude_drive(motion: Motion) -> np.ndarray:
-    """Drive of the individual Oman entrant (acceleration envelope) at 1 Hz."""
-    entrant = individual_oman_entrant()
-    stub = Session(
+def motion_session(motion: Motion) -> Session:
+    """Session with one meaningless rating, for functions that read the motion of a session."""
+    return Session(
         dataset="sim",
         participant="x",
         session="x",
@@ -157,7 +156,12 @@ def amplitude_drive(motion: Motion) -> np.ndarray:
         duration=motion.duration,
         motion=motion,
     )
-    return entrant.source.signal(stub, 1.0)[: round(motion.duration)]
+
+
+def amplitude_drive(motion: Motion) -> np.ndarray:
+    """Drive of the individual Oman entrant (acceleration envelope) at 1 Hz."""
+    source = individual_oman_entrant().source
+    return source.signal(motion_session(motion), 1.0)[: round(motion.duration)]
 
 
 def run_journey(

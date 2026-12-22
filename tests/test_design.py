@@ -234,6 +234,17 @@ def test_calibration_controls_wrong_pass(plan):
     assert size <= plan.wp23.false_pass_max + 0.015
 
 
+def test_a_fit_acts_on_the_rates_and_keeps_the_largest_quantile(plan):
+    design = g1.base_design(plan)
+    halved = dataclasses.replace(design, fit=lambda y, rng: y / 2)
+    _, table = g1.calibrate(plan, design, 500, np.random.default_rng(1))
+    t_pass, half = g1.calibrate(plan, halved, 500, np.random.default_rng(1))
+    # Half the log rates have a quarter of the variance.
+    assert half["quantile"].to_numpy() == pytest.approx(table["quantile"].to_numpy() / 4)
+    # The estimate of a fit may depend on delta, so the threshold must hold for every delta.
+    assert t_pass == half["quantile"].max()
+
+
 def test_no_benefit_decision_keeps_its_error_probability(plan):
     w = dataclasses.replace(plan.wp23, sd_day_alternative=plan.wp23.sd_day_log_rate)
     one_sd_day = dataclasses.replace(plan, wp23=w)
@@ -464,6 +475,33 @@ def test_analyses_read_the_tables_of_the_kit(plan, tmp_path):
     dates = pd.read_csv(simulated / "sessions.csv").merge(rates, on=["participant", "session"])
     assert len(dates) == len(rates)
     assert (dates.groupby("participant").date.rank() == dates.period).all()
+
+
+def test_g1_thresholds_use_the_rates_of_the_registered_fit(plan, tmp_path):
+    from msbench.design.analysis import wp23
+    from msbench.design.simulate import simulate_study
+
+    folder = simulate_study("wp23", plan, tmp_path, seed=1, quick=True)
+    table = wp23.journey_rates(folder)
+    keys = ["participant", "session"]
+    ratings = pd.read_csv(folder / "ratings.csv").pivot(index=keys, columns="t", values="value")
+    rates = table.set_index(keys)["log_rate"].loc[ratings.index]
+    fit = wp23.FittedRates(plan, seed=1)
+    # A journey ends at the first rating of 7, and the fit uses no rating after it.
+    assert fit.estimate(ratings.fillna(7.0).to_numpy()) == pytest.approx(rates.to_numpy(), abs=1e-4)
+
+    truth = pd.read_csv(folder / "truth.csv").set_index(keys)["log_rate"].loc[ratings.index]
+    simulated = fit.ratings(truth.to_numpy(), np.random.default_rng(2))
+    # The mean of about 2500 ratings with a noise SD of 0.5 has a standard error near 0.01.
+    rated = ratings.notna().to_numpy()
+    assert simulated[rated].mean() == pytest.approx(ratings.to_numpy()[rated].mean(), abs=0.05)
+
+    designs = pd.DataFrame({"design": ["proposed", "registered_fit"], "sd_day": 0.44})
+    thresholds = designs.assign(t_pass=[1.0, 2.0], benefit_cutoff=[3.0, 4.0])
+    result, _ = wp23.g1_decision(table, plan, thresholds, seed=1, boots=10)
+    assert (result["t_pass"], result["benefit_cutoff"]) == (2.0, 4.0)
+    with pytest.raises(ValueError, match="design g1"):
+        wp23.g1_decision(table, plan, thresholds.iloc[:1], seed=1, boots=10)
 
 
 def test_journey_mean_uses_the_planned_rating_times(plan, tmp_path):

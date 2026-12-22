@@ -14,6 +14,12 @@ lower than cue A by the population difference ``delta``. Every participant
 has one control journey and ``r`` journeys per cue in random order, and each
 journey is missing at random with probability ``missing_rate``.
 
+The design ``proposed`` has log rates without error, as the proposal assumes. The
+study estimates each rate from about 30 integer ratings. In the design
+``registered_fit``, the rates therefore pass through the rating model and the
+registered fit (``analysis.wp23.FittedRates``). The WP2.3 analysis uses the
+thresholds of this design.
+
 Estimator. The method of moments uses the per-person difference of the cue
 means ``d_i = mean_A - mean_B``. Its variance is ``2 sd_pc^2 + sd_day^2 (1 /
 r_iA + 1 / r_iB)``. The pooled within-cell variance estimates ``sd_day^2``.
@@ -33,9 +39,9 @@ Decision rules (plan, Section 5, B1.3, with a calibrated cut-off):
 The bound is below the true ``G`` in more than 5 % of the studies: ``G`` is
 largest at ``delta = 0``, so every error of the estimated ``delta`` lowers it.
 With ``smallest_worthwhile`` as cut-off, the second rule would be wrong in 8 to
-28 % of the studies with ``G = smallest_worthwhile``. Both rules are therefore
-calibrated by simulation, so that each is wrong with a probability of at most
-``false_pass_max`` for every ``delta`` in [0, 0.12].
+28 % of the studies with ``G = smallest_worthwhile`` (14 to 43 % with fitted
+rates). Both rules are therefore calibrated by simulation, so that each is wrong
+with a probability of at most ``false_pass_max`` for every ``delta`` in [0, 0.12].
 
 ``G = E[max(d, 0)] - max(delta, 0)`` with ``d ~ N(delta, 2 sd_pc^2)`` is the
 expected reduction in log rate when every person uses their own better cue
@@ -45,7 +51,7 @@ instead of the cue that is better in the population.
 from __future__ import annotations
 
 import warnings
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, fields, replace
 
 import numpy as np
@@ -70,6 +76,8 @@ class Design:
     sd_between: float
     cue_effect: float
     period_slope: float
+    fit: Callable[[np.ndarray, np.random.Generator], np.ndarray] | None = None
+    """Turns true log rates into the rates that the analysis estimates. None: free of error."""
 
     @property
     def journeys(self) -> int:
@@ -118,6 +126,8 @@ def simulate(design: Design, reps: int, rng: np.random.Generator) -> dict[str, n
     period = d.period_slope * np.arange(d.journeys)
     e = rng.normal(0.0, d.sd_day, size=(reps, d.n, d.journeys))
     y = mu[order] + b + np.take_along_axis(u, order, axis=2) + period + e
+    if d.fit is not None:
+        y = d.fit(y, rng)
     y[rng.random(y.shape) < d.missing_rate] = np.nan
     return {"y": y, "cond": order}
 
@@ -241,7 +251,7 @@ def delta_grid(plan: Planning, step: float = 0.02) -> np.ndarray:
     return np.round(np.arange(lo, hi + step / 2, step), 4)
 
 
-def estimates(design: Design, reps: int, rng: np.random.Generator, chunk: int = 500) -> Moments:
+def estimates(design: Design, reps: int, rng: np.random.Generator, chunk: int = 250) -> Moments:
     """Method-of-moments estimates of ``reps`` simulated studies. The chunks limit the memory."""
     parts = []
     for start in range(0, reps, chunk):
@@ -255,21 +265,20 @@ def calibrate(
 ) -> tuple[float, pd.DataFrame]:
     """T_pass: the (1 - false_pass_max) quantile of var_pc under sd_pc = 0.
 
-    The estimate does not depend on delta, so the replicates of all deltas enter one
-    quantile. The largest of the quantiles per delta would be too high by its Monte Carlo
-    error. ``t_pass_se`` is the Monte Carlo error of the threshold.
+    Without a ``fit``, the estimate does not depend on delta, and the replicates of all
+    deltas enter one quantile. The largest of the quantiles per delta would be too high by
+    its Monte Carlo error. A ``fit`` is not linear, so its estimate depends on delta, and
+    the largest quantile is the threshold. ``t_pass_se`` is the Monte Carlo error.
     """
     q = 1.0 - plan.wp23.false_pass_max
     grid = delta_grid(plan)
-    var_pc = [
-        estimates(replace(design, sd_pc=0.0, delta=float(delta)), reps, rng).var_pc
-        for delta in grid
-    ]
+    null = [replace(design, sd_pc=0.0, delta=float(delta)) for delta in grid]
+    var_pc = np.array([estimates(d, reps, rng).var_pc for d in null])
     table = pd.DataFrame({"delta": grid, "quantile": np.quantile(var_pc, q, axis=1)})
-    pooled = np.concatenate(var_pc)
+    sample = var_pc.ravel() if design.fit is None else var_pc[table["quantile"].idxmax()]
     # Half the distance of the quantiles one binomial standard error below and above q.
-    step = np.sqrt(q * (1.0 - q) / pooled.size)
-    below, t_pass, above = np.quantile(pooled, [q - step, q, q + step])
+    step = np.sqrt(q * (1.0 - q) / sample.size)
+    below, t_pass, above = np.quantile(sample, [q - step, q, q + step])
     table["t_pass"], table["t_pass_se"] = t_pass, (above - below) / 2.0
     return float(t_pass), table
 
@@ -339,18 +348,19 @@ def nof1_share(
     """
     k = plan.wp23.nof1_replicates
     d = design
-    # Person effects and period effects cancel in the comparison of the two cue
-    # means of one person, so only the cue cells are drawn.
+    # Period effects cancel in the comparison of the two cue means of one person, so only
+    # the cue cells are drawn. Person effects cancel too, except in a fit that is not linear.
     u = rng.normal(0.0, d.sd_pc, size=(reps, d.n, 2))
     d_true = d.delta + u[..., 0] - u[..., 1]
     e = rng.normal(0.0, d.sd_day, size=(reps, d.n, 2, k))
-    obs_a = d.cue_effect + u[..., 0, None] + e[..., 0, :]
-    obs_b = d.cue_effect - d.delta + u[..., 1, None] + e[..., 1, :]
+    rates = np.array([[d.cue_effect], [d.cue_effect - d.delta]]) + u[..., None] + e
+    if d.fit is not None:
+        rates = d.fit(rates + rng.normal(0.0, d.sd_between, size=(reps, d.n, 1, 1)), rng)
     missing = rng.random((reps, d.n, 2, k)) < d.missing_rate
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)  # a cue with all journeys missing
-        mean_a = np.nanmean(np.where(missing[..., 0, :], np.nan, obs_a), axis=2)
-        mean_b = np.nanmean(np.where(missing[..., 1, :], np.nan, obs_b), axis=2)
+        means = np.nanmean(np.where(missing, np.nan, rates), axis=3)
+    mean_a, mean_b = means[..., 0], means[..., 1]
     population_b = d.delta >= 0
     choose_b = np.where(np.isnan(mean_a) | np.isnan(mean_b), population_b, mean_b < mean_a)
     floor = max(d.delta, 0.0)

@@ -437,7 +437,7 @@ wp23_all <- function(plan, out) {
   mom <- moments(y, cond)
 
   th <- read.csv(file.path(out, "g1_thresholds.csv"), stringsAsFactors = FALSE)
-  th <- th[th$design == "proposed" & is_close(th$sd_day, w$sd_day_log_rate), ]
+  th <- th[th$design == "registered_fit" & is_close(th$sd_day, w$sd_day_log_rate), ]
   t_pass <- th$t_pass[1]
   cutoff <- th$benefit_cutoff[1]
   z <- as.matrix(read_data("wp23_bootstrap_z.csv"))

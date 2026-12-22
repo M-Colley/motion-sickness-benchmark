@@ -11,7 +11,8 @@
    linear mixed model (statsmodels ``MixedLM``, REML) with condition, period
    and site as fixed effects, a random intercept per participant and a
    person-by-cue variance component shared by the two cues.
-3. G1 decision with the thresholds of ``g1_thresholds.csv``: pass if the
+3. G1 decision with the thresholds of ``g1_thresholds.csv`` for fitted rates
+   (design ``registered_fit``, planned day-to-day SD): pass if the
    person-by-cue variance exceeds ``t_pass``; "no worthwhile benefit" if the
    bootstrap bound of the expected benefit of a personal cue choice lies below
    ``benefit_cutoff``.
@@ -24,6 +25,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from msmodels.accumulators import OmanPower
 
 from ...datasets.folder import FolderDataset
 from ...fitting import fit_gain
@@ -31,10 +33,18 @@ from ...population import individual_oman_entrant
 from .. import g1
 from .._common import fit_reml
 from ..planning import Planning
-from ..simulate import population_model
+from ..simulate import (
+    RATING_NOISE,
+    amplitude_drive,
+    motion_session,
+    population_model,
+    study_routes,
+)
 from .journeys import ID_TYPES, KEYS, read_sessions
 
 GAIN_PRIOR_WEIGHT = 4.0
+DESIGN = "registered_fit"
+"""Design in ``g1_thresholds.csv`` whose log rates pass through ``FittedRates``."""
 CONDITIONS = {"control": g1.CONTROL, "vibrotactile": g1.CUE_A, "visual": g1.CUE_B}
 
 
@@ -60,6 +70,53 @@ def journey_rates(folder: Path) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+class FittedRates:
+    """Log build-up rates of simulated journeys as ``journey_rates`` would estimate them.
+
+    The G1 thresholds need the rates of millions of journeys. They share one simulated
+    route, so the model output is computed once, and the least squares fit is a ratio of two
+    sums. The ratings follow ``simulate.run_journey``: the model output at the gain of the
+    journey, noise, integers from 0 to 10 and the stop at ``stop_misc``.
+    """
+
+    def __init__(self, plan: Planning, seed: int) -> None:
+        pop = population_model()
+        motion = study_routes("wp23", plan, seed)[0].motion
+        step = round(plan.measures.rating_interval_s)
+        drive = amplitude_drive(motion)
+        times = np.arange(step, drive.size + 1, step)
+        self.k1, self.p, self.stop_misc = float(np.exp(pop.log_k1[0])), pop.p, plan.safety.stop_misc
+
+        def linear_output(k1: float) -> np.ndarray:
+            model = OmanPower(k1=k1, k2=1.0, tau1=pop.tau1, tau2=pop.tau2, p=pop.p)
+            return model.run(drive, 1.0)[0][times - 1] ** (1.0 / pop.p)
+
+        # Without its exponent, the output is linear in the gain k1. Single precision halves
+        # the run time and has no effect on ratings that are rounded to integers.
+        self.slow = linear_output(0.0).astype(np.float32)
+        self.fast = (linear_output(1.0) - linear_output(0.0)).astype(np.float32)
+        theta = {"k1": self.k1, "tau1": pop.tau1, "tau2": pop.tau2}
+        entrant = individual_oman_entrant(pop.p)
+        self.expected = entrant.raw_at(motion_session(motion), times, theta)
+
+    def ratings(self, log_rate: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        """Ratings of complete journeys, one more axis than ``log_rate``."""
+        k1 = (self.k1 * np.exp(log_rate / self.p)).astype(np.float32)
+        misc = (self.slow + k1[..., None] * self.fast) ** self.p
+        misc += RATING_NOISE * rng.standard_normal(misc.shape, dtype=np.float32)
+        return np.clip(np.rint(misc), 0, 10)
+
+    def estimate(self, ratings: np.ndarray) -> np.ndarray:
+        """Log gain of ``fit_gain`` from the ratings up to the first one of ``stop_misc``."""
+        high = ratings >= self.stop_misc
+        used = np.cumsum(high, axis=-1, dtype=np.int16) - high == 0
+        product, square = (ratings * used) @ self.expected, used @ self.expected**2
+        return np.log((product + GAIN_PRIOR_WEIGHT) / (square + GAIN_PRIOR_WEIGHT))
+
+    def __call__(self, log_rate: np.ndarray, rng: np.random.Generator) -> np.ndarray:
+        return self.estimate(self.ratings(log_rate, rng))
 
 
 def to_arrays(table: pd.DataFrame, journeys: int) -> tuple[np.ndarray, np.ndarray]:
@@ -115,10 +172,10 @@ def g1_decision(
     y, cond = to_arrays(table, w.journeys)
     mom = g1.moments(y, cond)
     sel = thresholds[
-        (thresholds.design == "proposed") & np.isclose(thresholds.sd_day, w.sd_day_log_rate)
+        (thresholds.design == DESIGN) & np.isclose(thresholds.sd_day, w.sd_day_log_rate)
     ]
     if sel.empty or "benefit_cutoff" not in sel:
-        raise ValueError("g1_thresholds.csv lacks this design, run `msbench design g1` again")
+        raise ValueError("g1_thresholds.csv is out of date, run `msbench design g1` again")
     t_pass, cutoff = float(sel["t_pass"].iloc[0]), float(sel["benefit_cutoff"].iloc[0])
     base = g1.bootstrap_base(boots, y.shape[1], np.random.default_rng(seed))
     ub = float(g1.benefit_upper_bound(mom, base)[0])
