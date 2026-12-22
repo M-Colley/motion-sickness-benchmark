@@ -126,6 +126,8 @@ def step_g1(plan: Planning, out: Path, args) -> None:
     write_csv(thresholds, out / "g1_thresholds.csv")
     write_csv(power[power.design.isin(["proposed", wp23.DESIGN])], out / "g1_power.csv")
     write_csv(power, out / "g1_alternatives.csv")
+    proposed = thresholds[thresholds.design == "proposed"].drop_duplicates("sd_day")
+    write_csv(proposed[["sd_day", "t_pass", "t_pass_se"]], out / "crosscheck/python/g1_t_pass.csv")
     check, sim = g1.reml_check(plan, s["g1_reml"], args.seed + 2)
     mom = g1.moments(sim["y"], sim["cond"])
     check["delta_mom"] = mom.delta

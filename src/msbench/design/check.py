@@ -13,6 +13,7 @@ simulation defines one.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -97,7 +98,9 @@ def check_wp43(plan: Planning, data: Path, out: Path, seed: int, quick: bool) ->
             f"{res['misc_diff_mean']:.4f} vs {res['lmm_misc_est']:.4f}",
         ),
     ]
-    write_csv(table, out / "crosscheck/data/wp43_journeys.csv", digits=12)
+    for name in ("sessions", "exposure", "ratings", "task_summary"):
+        shutil.copyfile(folder / f"{name}.csv", out / f"crosscheck/data/wp43_{name}.csv")
+    write_csv(table, out / "crosscheck/python/wp43_journeys.csv", digits=12)
     _write_py(out, "wp43", res)
     return _write_md(out / "prereg_check/wp43.md", "wp43", res, checks)
 

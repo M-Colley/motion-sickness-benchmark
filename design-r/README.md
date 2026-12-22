@@ -1,9 +1,9 @@
 # R replication of the design analysis
 
-`crosscheck.R` recomputes the quantities of `msbench design` in R from the data that Python exports.
+`crosscheck.R` repeats a part of `msbench design` in R from the data that Python exports.
 The two implementations exchange data, never seeds.
-The script reads only `<out>/crosscheck/data/*` and `<out>/g1_thresholds.csv`.
-It never reads the Python results.
+The script reads `<out>/crosscheck/data/*` and the thresholds of the WP2.3 decision in `<out>/g1_thresholds.csv`.
+Some of these data are results of Python: the thresholds, the forecast scores and onsets of WP1.3, the log build-up rates of WP2.3 and the reading outcomes of WP4.3.
 
 ## Run
 
@@ -23,16 +23,28 @@ R writes one file per table to `<out>/crosscheck/r/`, with the file names, key c
 | `h1_precision`, `h1_false_alarms` | interval half-widths and Poisson limits | normal and Wilson formulas, design effect, `qchisq` |
 | `load` | road load of the three studies | arithmetic on `planning.json` |
 | `h3_reps_stats`, `h3_reps_power` | paired t statistics and rejection shares on shared replicates | `t.test`-equivalent formulas |
-| `g1_reps` | method-of-moments and REML variance components | own implementation of `g1.moments`, `lme4::lmer` |
-| `wp43` | paired tests, mixed models, Cox model, Kaplan-Meier medians | `t.test`, `lme4`, `survival::coxph` and `survfit` |
+| `g1_reps` | method-of-moments and REML variance components on shared replicates | own implementation of `g1.moments`, `lme4::lmer` |
+| `g1_t_pass` | G1 threshold for error-free rates (design `proposed`) | own simulation of 20000 studies per day-to-day SD |
+| `wp43_journeys` | period, sequence, journey-mean MISC and stop of every journey | built from the tables of the study folder |
+| `wp43` | paired tests, mixed models, Cox model, Kaplan-Meier medians | `t.test`, `lme4`, `survival::coxph` and `survfit` on the journey table of R |
 | `wp23` | moments, bootstrap upper bound, G1 decision, REML | own implementation of `g1.benefit_upper_bound`, `lme4` |
 | `wp13` | threshold choice, warned onsets, false alarms, McNemar test, forecast error | own implementation of `wp13.evaluate` |
 
-Quantities that need the simulation truth (`r_log_rate_truth`) are not replicated.
+## What is not repeated
+
+The comparison cannot find an error in these steps:
+
+- the simulated studies, with their routes, ratings and reading events;
+- the models fitted to ratings, which give the forecast scores of WP1.3 and the log build-up rates of WP2.3;
+- the reading outcomes in `task_summary.csv`;
+- the G1 thresholds for fitted rates (design `registered_fit`), the cut-off `benefit_cutoff`, and the tables of power, interim look and n-of-1 choice;
+- the simulated power of H3 (`h3_simulated.csv`) and `msbench design replicate`;
+- quantities that need the simulation truth (`r_log_rate_truth`).
 
 ## Tolerances
 
 Analytic values must agree within 5e-4 absolute.
+The threshold in `g1_t_pass` comes from a separate simulation in each language. The two values must agree within four standard errors of their difference.
 All other values must agree within 1e-4 relative, with an absolute floor of 1e-6.
 
 ## Choices that matter

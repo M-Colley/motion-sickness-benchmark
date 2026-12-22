@@ -219,7 +219,7 @@ We simulated one passenger over 24 trials of 2 min. The controller switches the 
 
 ## Design analysis
 
-`msbench design` computes the sample sizes, power, gate thresholds and road load of the CALM-RIDE road studies (WP1.3, WP2.3, WP4.3). The commands read the planning values from [`src/msbench/design/planning.toml`](src/msbench/design/planning.toml). Keys with the comment `recorded only` document the plan and enter no calculation. The passenger model of the simulated studies (effect of the cue, reading speed, rating noise) is defined in [`simulate.py`](src/msbench/design/simulate.py). Every computation exists a second time in R ([`design-r/`](design-r/)), and `msbench design crosscheck` compares the two on the same files.
+`msbench design` computes the sample sizes, power, gate thresholds and road load of the CALM-RIDE road studies (WP1.3, WP2.3, WP4.3). The commands read the planning values from [`src/msbench/design/planning.toml`](src/msbench/design/planning.toml). Keys with the comment `recorded only` document the plan and enter no calculation. The passenger model of the simulated studies (effect of the cue, reading speed, rating noise) is defined in [`simulate.py`](src/msbench/design/simulate.py). An R script ([`design-r/`](design-r/)) repeats the analytic values, the G1 threshold for error-free rates and the statistics of the pre-registered analyses, and `msbench design crosscheck` compares the two languages. R does not repeat the simulated studies, the model fits, the reading outcomes and the other G1 tables ([list](design-r/README.md#what-is-not-repeated)).
 
 ```bash
 pip install -e ".[design]"

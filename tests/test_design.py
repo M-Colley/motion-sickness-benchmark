@@ -504,6 +504,35 @@ def test_g1_thresholds_use_the_rates_of_the_registered_fit(plan, tmp_path):
         wp23.g1_decision(table, plan, thresholds.iloc[:1], seed=1, boots=10)
 
 
+def test_r_gets_the_tables_of_the_study_and_no_journey_table(plan, tmp_path):
+    from msbench.design.check import check_wp43
+
+    data = tmp_path / "out" / "crosscheck" / "data"
+    data.mkdir(parents=True)
+    check_wp43(plan, tmp_path / "sim", tmp_path / "out", seed=1, quick=True)
+    tables = ("sessions", "exposure", "ratings", "task_summary")
+    assert {p.name for p in data.iterdir()} == {f"wp43_{name}.csv" for name in tables}
+    for name in tables:
+        source = tmp_path / "sim" / "wp43" / f"{name}.csv"
+        assert (data / f"wp43_{name}.csv").read_bytes() == source.read_bytes()
+
+
+def test_crosscheck_allows_the_monte_carlo_error_of_the_threshold(tmp_path):
+    from msbench.design.crosscheck import compare
+
+    def failures(t_pass_r: float) -> int:
+        for side, t_pass in (("python", 0.0320), ("r", t_pass_r)):
+            folder = tmp_path / "crosscheck" / side
+            folder.mkdir(parents=True, exist_ok=True)
+            row = pd.DataFrame({"sd_day": [0.44], "t_pass": t_pass, "t_pass_se": 0.0002})
+            row.to_csv(folder / "g1_t_pass.csv", index=False)
+        return compare(tmp_path).set_index("table").loc["g1_t_pass", "failed"]
+
+    # Four standard errors of the difference are 4 * sqrt(2) * 0.0002 = 0.00113.
+    assert failures(0.0331) == 0
+    assert failures(0.0332) == 1
+
+
 def test_journey_mean_uses_the_planned_rating_times(plan, tmp_path):
     from msbench.design.analysis import wp43
 
