@@ -23,6 +23,7 @@ Folder layout::
 
 Rules:
 
+* ``msbench run`` needs an ``id`` that no other dataset has.
 * Times are seconds on one clock per session. ``t = 0`` is the start of the
   first motion phase. Ratings taken before the motion have negative times.
 * ``exposure.csv`` lists the intervals during which the motion was on. Without

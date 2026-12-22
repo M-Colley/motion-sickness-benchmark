@@ -14,6 +14,7 @@ from scipy.integrate import trapezoid
 
 import msbench
 from msbench import metrics
+from msbench.cli import main
 from msbench.datasets.folder import FolderDataset
 from msbench.entrants import (
     Entrant,
@@ -528,6 +529,18 @@ def test_folder_dataset_names_motion_files_without_a_session(tmp_path):
         next(FolderDataset(root).load())
 
 
+@pytest.mark.parametrize("ids", [("my_dataset", "my_dataset"), ("atdoms",)])
+def test_run_rejects_a_folder_whose_id_is_taken(tmp_path, monkeypatch, ids):
+    monkeypatch.setattr("msbench.dataset._EXTRA", {})
+    folders = [
+        str(write_folder(tmp_path / str(i), synthetic_sessions(3), dataset_id=name))
+        for i, name in enumerate(ids)
+    ]
+    options = ["--only", "baseline_clock", "--protocols", "lopo", "--out", str(tmp_path / "out")]
+    with pytest.raises(ValueError, match=ids[-1]):
+        main(["run", "--folder", *folders, *options])
+
+
 def test_rating_table_matches_design():
     sessions = synthetic_sessions(3)
     design = Design(structure_entrants(default_sources(sessions))[0], sessions)
@@ -697,8 +710,6 @@ def test_key_numbers_leave_out_the_columns_without_a_reference(capsys):
 
 
 def test_report_of_forecast_scores_alone(tmp_path, capsys):
-    from msbench.cli import main
-
     row = {"dataset": "d", "horizon": 120.0, "entrant": "model", "n_participants": 10}
     columns = ("mae", "mae_anchored", "mae_persistence")
     columns += ("onset_auc_anchored", "onset_auc_persistence")

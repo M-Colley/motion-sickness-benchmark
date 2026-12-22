@@ -39,6 +39,9 @@ def _run(args: argparse.Namespace) -> None:
     folder_names = []
     for folder in args.folder:
         dataset = FolderDataset(Path(folder))
+        # The registry keeps one dataset per id, so a second one would replace the first.
+        if dataset.info.id in available_datasets():
+            raise ValueError(f"{folder}: another dataset has the id {dataset.info.id!r}")
 
         def factory(root=None, _path=Path(folder)):
             return FolderDataset(_path)
