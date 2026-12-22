@@ -32,6 +32,7 @@ from .. import g1
 from .._common import fit_reml
 from ..planning import Planning
 from ..simulate import population_model
+from .journeys import ID_TYPES, KEYS, read_sessions
 
 GAIN_PRIOR_WEIGHT = 4.0
 CONDITIONS = {"control": g1.CONTROL, "vibrotactile": g1.CUE_A, "visual": g1.CUE_B}
@@ -42,6 +43,7 @@ def journey_rates(folder: Path) -> pd.DataFrame:
     pop = population_model()
     entrant = individual_oman_entrant(pop.p)
     theta = {"k1": float(np.exp(pop.log_k1[0])), "tau1": pop.tau1, "tau2": pop.tau2}
+    period = read_sessions(folder).set_index(KEYS)["period"]
     rows = []
     for s in FolderDataset(folder).sessions:
         base = entrant.raw_at(s, s.ratings.t, theta)
@@ -51,7 +53,7 @@ def journey_rates(folder: Path) -> pd.DataFrame:
                 "participant": s.participant,
                 "session": s.session,
                 "condition": s.condition["condition"],
-                "period": int(s.condition["period"]),
+                "period": int(period.loc[(s.participant, s.session)]),
                 "site": s.condition["site"],
                 "log_rate": float(np.log(gain)),
                 "max_rating": float(s.ratings.value.max()),
@@ -145,6 +147,6 @@ def analyse(
     }
     truth = folder / "truth.csv"
     if truth.exists():
-        t = pd.read_csv(truth).merge(table, on=["participant", "session"])
+        t = pd.read_csv(truth, dtype=ID_TYPES).merge(table, on=KEYS)
         out["r_log_rate_truth"] = float(np.corrcoef(t["log_rate_x"], t["log_rate_y"])[0, 1])
     return out, table, base

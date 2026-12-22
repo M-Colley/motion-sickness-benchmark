@@ -30,6 +30,7 @@ from scipy import stats
 
 from .._common import fit_reml
 from ..planning import Planning
+from .journeys import ID_TYPES, read_sessions
 
 CONTROL, TREATED = "always_on", "forecast_driven"
 
@@ -37,9 +38,9 @@ CONTROL, TREATED = "always_on", "forecast_driven"
 def journey_table(folder: Path, plan: Planning) -> pd.DataFrame:
     """One row per journey: arm, period, sequence, site, journey-mean MISC and reading outcomes."""
     return build_table(
-        pd.read_csv(folder / "sessions.csv"),
-        pd.read_csv(folder / "ratings.csv"),
-        pd.read_csv(folder / "task.csv"),
+        read_sessions(folder),
+        pd.read_csv(folder / "ratings.csv", dtype=ID_TYPES),
+        pd.read_csv(folder / "task_summary.csv", dtype=ID_TYPES),
         float(pd.read_csv(folder / "exposure.csv")["stop"].max()),
         plan,
     )

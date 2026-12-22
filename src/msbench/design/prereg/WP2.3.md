@@ -87,7 +87,7 @@ The log gain is the journey's log build-up rate relative to the population.
 Implemented in `msbench.design.analysis.wp23`, replicated in `design-r/`.
 
 1. Method of moments. Period effects are removed from the residuals around the person-by-condition means. The pooled within-cell variance estimates the day-to-day variance. The variance of the per-person difference of the two cue means estimates `2 SD_pc² + SD_day² (1/r_A + 1/r_B)`, which gives the person-by-cue variance.
-2. Linear mixed model (restricted maximum likelihood, REML) with condition, period and site as fixed effects, a random intercept per participant, and a person-by-cue variance component shared by the two cues. This is the reported estimate of the variance components. The G1 decision uses the method-of-moments estimate, because `T_pass` is calibrated for it.
+2. Linear mixed model (restricted maximum likelihood, REML) with condition, period and site as fixed effects, a random intercept per participant, and a person-by-cue variance component shared by the two cues. The period is the rank of a journey by date within a participant, and by session number for journeys of one day. This is the reported estimate of the variance components. The G1 decision uses the method-of-moments estimate, because `T_pass` is calibrated for it.
 3. Expected benefit of a personal cue choice: `G = E[max(d, 0)] − max(Δ, 0)` with `d ~ N(Δ, 2 SD_pc²)`. Its one-sided 95 % upper bound comes from a parametric bootstrap of the per-person differences and the within-cell variance with 2000 draws.
 
 ### Transformations

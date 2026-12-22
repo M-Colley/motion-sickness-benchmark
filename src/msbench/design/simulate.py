@@ -1,11 +1,13 @@
 """Simulated datasets of the three road studies in the plug-in folder format.
 
 ``msbench design simulate-data --study {wp13,wp23,wp43}`` writes a folder that
-loads with ``msbench.datasets.folder.FolderDataset`` and follows the data
-contract of the kit: ``dataset.toml``, ``ratings.csv``, ``exposure.csv``,
-``sessions.csv``, ``motion/``, ``task/`` (event logs) and ``task.csv`` (reading
-outcomes per journey). ``truth.csv`` holds the simulated parameters, so that
-``prereg-check`` can compare estimates with the truth.
+loads with ``msbench.datasets.folder.FolderDataset`` and has the files and columns
+of the kit: ``dataset.toml``, ``ratings.csv``, ``exposure.csv``, ``sessions.csv``,
+``motion/``, ``cue/``, ``task/`` (event logs) and ``task_summary.csv`` (reading
+outcomes per journey). The files of the kit that no analysis reads are left out:
+``gps/``, ``latency/``, ``audio/``, ``meta/``, ``events.csv`` and
+``ratings_meta.csv``. ``truth.csv`` holds the simulated parameters, so that
+``prereg-check`` can compare estimates with the truth. The kit has no such file.
 
 Simulation model (our assumptions, used to exercise the analyses before data
 exist):
@@ -401,6 +403,14 @@ def simulate_journeys(
         yield SimulatedJourney(f"P{i + 1:03d}", f"S{row['period']}", row, route, res, events, truth)
 
 
+def _motion_lines(motion: Motion) -> list[str]:
+    """Header and rows of the motion file of a complete journey."""
+    frame = pd.DataFrame({"t": np.round(motion.t, 2)})
+    frame[["ax", "ay", "az"]] = np.round(motion.acc, 4)
+    frame[["wx", "wy", "wz"]] = np.round(motion.gyro, 5)
+    return frame.to_csv(index=False, lineterminator="\n").splitlines(keepends=True)
+
+
 def simulate_study(
     study: str,
     plan: Planning,
@@ -414,6 +424,7 @@ def simulate_study(
     for sub in ("motion", "task", "cue"):
         (out / sub).mkdir(exist_ok=True)
     ratings, exposure, sessions, tasks, truth = [], [], [], [], []
+    motion: dict[str, list[str]] = {}  # journeys on the same route share their rows
     for journey in simulate_journeys(study, plan, seed, quick, profiles):
         pid, sid, row, route, res = (
             journey.participant, journey.session, journey.row, journey.route, journey.result
@@ -431,8 +442,7 @@ def simulate_study(
                 "date": f"2028-01-{row['period']:02d}",
                 "vehicle": "sim",
                 "notes": "simulated",
-                "period": row["period"],
-                "sequence": row.get("sequence", 0),
+                "stopped": int(res["stopped"]),
             }
         )
         events = journey.events
@@ -450,21 +460,15 @@ def simulate_study(
         ).to_csv(out / "cue" / f"{pid}__{sid}.csv", index=False)
         tasks.append(journey.task(plan))
         truth.append({"participant": pid, "session": sid, **journey.truth})
-        m = route.motion
-        n_m = round(res["stop"] * FS_MOTION)
-        pd.DataFrame(
-            {
-                "t": np.round(m.t[:n_m], 2),
-                "ax": np.round(m.acc[:n_m, 0], 4),
-                "ay": np.round(m.acc[:n_m, 1], 4),
-                "wz": np.round(m.gyro[:n_m, 2], 5),
-            }
-        ).to_csv(out / "motion" / f"{pid}__{sid}.csv", index=False)
+        if route.name not in motion:
+            motion[route.name] = _motion_lines(route.motion)
+        rows = motion[route.name][: 1 + round(res["stop"] * FS_MOTION)]
+        (out / "motion" / f"{pid}__{sid}.csv").write_text("".join(rows), newline="\n")
     for name, table in (
         ("ratings", ratings),
         ("exposure", exposure),
         ("sessions", sessions),
-        ("task", tasks),
+        ("task_summary", tasks),
         ("truth", truth),
     ):
         pd.DataFrame(table).to_csv(out / f"{name}.csv", index=False, float_format="%.6g")

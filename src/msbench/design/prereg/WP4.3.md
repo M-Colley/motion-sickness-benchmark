@@ -98,7 +98,7 @@ Primary (implemented in `msbench.design.analysis.wp43`, replicated in `design-r/
 1. H3a. One-sample t test of the paired difference (forecast_driven minus always_on) in journey-mean MISC minus 0.4, one-sided, alternative "less".
 2. H3b. Paired t test of comprehension-weighted reading speed (forecast_driven minus always_on), one-sided, alternative "greater".
 
-Sensitivity: a linear mixed model per outcome with arm, period, sequence and site as fixed effects and a random intercept per participant, fitted by restricted maximum likelihood (REML). The arm coefficient is tested against the same null values with a Wald test.
+Sensitivity: a linear mixed model per outcome with arm, period, sequence and site as fixed effects and a random intercept per participant, fitted by restricted maximum likelihood (REML). The arm coefficient is tested against the same null values with a Wald test. The period is the rank of a journey by date within a participant, and by session number for journeys of one day. The sequence is the order of the participant's arms.
 
 Secondary: productive travel time in a Cox model stratified by participant, with indicators for the forecast-driven and the reactive arm. Kaplan–Meier medians per arm.
 

@@ -341,6 +341,19 @@ def test_chance_of_early_end_matches_monte_carlo():
     assert chance_of_early_end(0.5, 4) == pytest.approx(0.0)
 
 
+# Files and columns of a study folder in the data format of the kit.
+KIT_COLUMNS = {
+    "ratings.csv": "participant session t value",
+    "exposure.csv": "participant session start stop",
+    "sessions.csv": "participant session condition cue route site date vehicle notes stopped",
+    "task_summary.csv": "participant session words reading_min wpm n_questions n_correct "
+    "accuracy crs usable_time_s usable_event",
+    "motion/P001__S1.csv": "t ax ay az wx wy wz",
+    "cue/P001__S1.csv": "t intensity on params_json",
+    "task/P001__S1.csv": "t event page_id q_id choice correct words read_s",
+}
+
+
 def test_simulated_folder_loads(plan, tmp_path):
     from msbench.datasets.folder import FolderDataset
     from msbench.design.simulate import simulate_study
@@ -349,7 +362,85 @@ def test_simulated_folder_loads(plan, tmp_path):
     sessions = FolderDataset(folder).sessions
     assert len(sessions) == 36
     assert all(s.motion is not None and s.ratings.n >= 1 for s in sessions)
-    assert set(pd.read_csv(folder / "task.csv").columns) >= {"crs", "usable_time_s"}
+    assert {p.name for p in folder.glob("*.csv")} == {
+        *(name for name in KIT_COLUMNS if "/" not in name), "truth.csv"
+    }  # fmt: skip
+    for name, columns in KIT_COLUMNS.items():
+        assert list(pd.read_csv(folder / name).columns) == columns.split(), name
+
+
+def _kit_folder(folder: Path, journeys: dict[tuple[str, str], tuple]) -> Path:
+    """Tables of the kit: condition, date, end of the exposure, stop flag and ratings by minute."""
+    rows = {name: [] for name in KIT_COLUMNS if "/" not in name}
+    for (person, session), (condition, date, stop, stopped, ratings) in journeys.items():
+        ids = {"participant": person, "session": session}
+        rows["ratings.csv"] += [{**ids, "t": 60.0 * m, "value": v} for m, v in ratings.items()]
+        rows["exposure.csv"].append({**ids, "start": 0.0, "stop": 60.0 * stop})
+        rows["sessions.csv"].append(
+            {**ids, "condition": condition, "site": "UCL", "date": date, "stopped": stopped}
+        )
+        rows["task_summary.csv"].append(
+            {**ids, "crs": 180.0, "usable_time_s": 60.0 * stop, "usable_event": stopped}
+        )
+    folder.mkdir()
+    for name, table in rows.items():
+        columns = KIT_COLUMNS[name].split()
+        pd.DataFrame(table).reindex(columns=columns).to_csv(folder / name, index=False)
+    return folder
+
+
+def test_analyses_read_the_tables_of_the_kit(plan, tmp_path):
+    from msbench.design.analysis import wp23, wp43
+    from msbench.design.simulate import simulate_study
+
+    steady = dict.fromkeys(range(1, 31), 2)
+    folder = _kit_folder(
+        tmp_path / "kit",
+        {
+            # Two journeys on one day follow the number of the session: S9 before S10.
+            ("01", "S10"): ("forecast_driven", "2028-03-02", 30, 0, steady),
+            ("01", "S9"): ("always_on", "2028-03-02", 30, 0, steady),
+            ("01", "S11"): ("reactive", "2028-02-28", 30, 0, steady),
+            ("02", "a"): ("reactive", "2028-03-05", 30, 0, steady),
+            ("02", "b"): ("always_on", "2028-03-04", 30, 0, steady),
+        },
+    )
+    table = wp43.journey_table(folder, plan).set_index(["participant", "session"])
+    assert table.period.to_dict() == {
+        ("01", "S11"): 1, ("01", "S9"): 2, ("01", "S10"): 3, ("02", "b"): 1, ("02", "a"): 2
+    }  # fmt: skip
+    assert set(table.loc["01"].sequence) == {"reactive > always_on > forecast_driven"}
+    assert set(table.loc["02"].sequence) == {"always_on > reactive"}
+    assert (table.misc == 2.0).all() and (table.crs == 180.0).all()
+
+    simulated = simulate_study("wp23", plan, tmp_path / "wp23", seed=3, quick=True)
+    rates = wp23.journey_rates(simulated)
+    dates = pd.read_csv(simulated / "sessions.csv").merge(rates, on=["participant", "session"])
+    assert len(dates) == len(rates)
+    assert (dates.groupby("participant").date.rank() == dates.period).all()
+
+
+def test_an_unclear_order_of_journeys_is_an_error():
+    from msbench.design.analysis.journeys import add_order
+
+    def periods(*journeys):
+        table = pd.DataFrame(journeys, columns=["session", "date"])
+        return add_order(table.assign(participant="P1", condition="a")).period.tolist()
+
+    assert periods(("S2", "2028-03-01"), ("S1", "2028-03-01")) == [2, 1]
+    assert periods(("pm", "2028-03-02"), ("am", "2028-03-01")) == [2, 1]
+    assert periods(("S1", None)) == [1]
+    for unclear in (
+        [("am", "2028-03-01"), ("pm", "2028-03-01")],
+        [("A1", "2028-03-01"), ("B2", "2028-03-01")],
+        [("S1", "2028-03-01"), ("S01", "2028-03-01")],
+        [("S1", "2028-03-01"), ("S2", None)],
+    ):
+        with pytest.raises(ValueError, match="journeys of P1"):
+            periods(*unclear)
+    planned = pd.DataFrame({"participant": "P1", "session": ["am", "pm"], "date": "2028-03-01",
+                            "condition": ["b", "a"], "period": [2, 1]})  # fmt: skip
+    assert set(add_order(planned).sequence) == {"a > b"}
 
 
 def test_simulated_studies_follow_the_planning_file(plan):
