@@ -74,8 +74,19 @@ POLICY_NAMES = (
 OPTIONAL_POLICY_NAMES = ("dbo_context", "bo_context", "risk_bounded")
 
 
-def make_policy(name: str, prior_log_k1: tuple[float, float], tau1: float, tau2: float):
+def make_policy(
+    name: str,
+    prior_log_k1: tuple[float, float],
+    tau1: float,
+    tau2: float,
+    prior_disruption: float = 0.85,
+):
+    """Policy by name. The other arguments are population values for the mechanistic learners."""
     from . import policies as P
+
+    population = dict(
+        tau1=tau1, tau2=tau2, prior_log_k1=prior_log_k1, prior_disruption=prior_disruption
+    )
 
     if name == "none":
         return P.FixedPolicy(0.0, name=name)
@@ -89,33 +100,21 @@ def make_policy(name: str, prior_log_k1: tuple[float, float], tau1: float, tau2:
         kind, target = name.split("_")
         return P.DBOPolicy(stationary=kind == "bo", target=target, name=name)
     if name == "risk_bounded":
-        return P.RiskBoundedPolicy(tau1=tau1, tau2=tau2, prior_log_k1=prior_log_k1, name=name)
+        return P.RiskBoundedPolicy(**population, name=name)
     if name in OPTIONAL_POLICY_NAMES:
         # "bo_context" pins alpha = 1 and keeps the context.
         return P.DBOContextPolicy(stationary=name == "bo_context", name=name)
     if name == "state_gp":
         return P.StateGPPolicy(name=name)
     if name in ("greybox", "greybox_no_transfer"):
-        return P.GreyBoxPolicy(
-            tau1=tau1,
-            tau2=tau2,
-            prior_log_k1=prior_log_k1,
-            transfer=name == "greybox",
-            name=name,
-        )
+        return P.GreyBoxPolicy(**population, transfer=name == "greybox", name=name)
     if name in ("greybox_plan", "greybox_design", "greybox_probe"):
         # Plans to the end of the journey and averages eight parameter draws.
         # "design" spends six trials on an on-off contrast first; "probe"
         # keeps the on-off contrast for the whole journey (estimation only).
         design = {"greybox_plan": 0, "greybox_design": 6, "greybox_probe": 10_000}[name]
         return P.GreyBoxPolicy(
-            tau1=tau1,
-            tau2=tau2,
-            prior_log_k1=prior_log_k1,
-            horizon=None,
-            n_draws=8,
-            design_trials=design,
-            name=name,
+            **population, horizon=None, n_draws=8, design_trials=design, name=name
         )
     raise KeyError(name)
 
@@ -173,14 +172,14 @@ def run_journey(policy, passenger: Passenger, journey: Journey, seed: int) -> di
 
 
 def _work(args) -> list[dict]:
-    index, passenger, journey, names, prior, tau1, tau2 = args
+    index, passenger, journey, names, population = args
     import torch
 
     torch.set_num_threads(1)
     refs = reference_costs(CueEnv(passenger, journey, seed=index))
     rows = []
     for name in names:
-        policy = make_policy(name, prior, tau1, tau2)
+        policy = make_policy(name, *population)
         t0 = time.time()
         res = run_journey(policy, passenger, journey, seed=index)
         rows.append(
@@ -250,8 +249,10 @@ def run_experiment(
     log_k1 = np.log(fits.k1.to_numpy())
     prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
     tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    # Like the gain, the disruption starts at its mean in the population of the scenario.
+    population = (prior, tau1, tau2, float(np.mean(cfg["disruption"])))
     jobs = [
-        (seed * 10_000 + i, passengers[i], journeys[i], policies, prior, tau1, tau2)
+        (seed * 10_000 + i, passengers[i], journeys[i], policies, population)
         for i in range(n_passengers)
     ]
     workers = workers or max((os.cpu_count() or 2) - 2, 1)

@@ -84,6 +84,25 @@ def test_greybox_learns_efficacy_and_disruption():
     assert post["ess"] < policy.n_particles
 
 
+@pytest.mark.parametrize("scenario, mean", [("base", 0.85), ("marginal", 1.5)])
+def test_the_learner_starts_at_the_mean_disruption_of_the_scenario(monkeypatch, scenario, mean):
+    """The scenarios draw the disruption uniformly from 0.2 to 1.5 and from 0.5 to 2.5."""
+    pytest.importorskip("torch")
+    from msbench.closedloop import experiment
+
+    made, make_policy = [], experiment.make_policy
+
+    def keep(*args):
+        made.append(make_policy(*args))
+        return made[-1]
+
+    monkeypatch.setattr(experiment, "make_policy", keep)
+    experiment.run_experiment(scenario, 1, ("greybox", "greybox_plan", "risk_bounded"), workers=1)
+    for policy in made:
+        policy.reset(1, 0)
+        assert policy.posterior_mean()["disruption"] == pytest.approx(mean)
+
+
 @pytest.mark.parametrize("target", ["level", "increment"])
 @pytest.mark.parametrize("stationary", [True, False])
 def test_dbo_torch_policies_run_a_journey(stationary, target):

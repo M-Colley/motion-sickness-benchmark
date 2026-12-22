@@ -242,6 +242,12 @@ class GreyBoxPolicy(Policy):
     population. With ``transfer=False`` the standard deviation is tripled,
     which stands for a passenger population the system has no data on.
 
+    ``prior_disruption`` is the mean of the disruption coefficient in the
+    population, and ``prior_disruption_weight`` its weight in the least-squares
+    estimate. A trial at intensity ``x`` adds the weight ``x ** 4``, so the
+    default weight equals one trial at 0.71 or four trials at 0.5. After trials
+    at low intensities the estimate stays near the prior.
+
     ``horizon`` is the number of coming trials that a decision looks ahead;
     ``None`` plans to the end of the journey. ``n_draws`` parameter samples
     are averaged per decision. During the first ``design_trials`` trials the
@@ -253,6 +259,8 @@ class GreyBoxPolicy(Policy):
     tau2: float = 650.0
     p: float = 0.4
     prior_log_k1: tuple[float, float] = (3.3, 0.8)
+    prior_disruption: float = 0.85
+    prior_disruption_weight: float = 0.25
     transfer: bool = True
     n_particles: int = 400
     horizon: int | None = 5
@@ -276,7 +284,8 @@ class GreyBoxPolicy(Policy):
         self._sos_fast = _lag2_sos(self.tau1, self.fs)
         self._zi_slow = np.zeros((self._sos_slow.shape[0], n, 2))
         self._zi_fast = np.zeros((self._sos_fast.shape[0], n, 2))
-        self._d_num, self._d_den = 1.5 * 0.25, 0.25  # prior: disruption 1.5, weak
+        self._d_den = self.prior_disruption_weight
+        self._d_num = self.prior_disruption * self._d_den
         self.trace: list[dict[str, float]] = []
 
     @property
