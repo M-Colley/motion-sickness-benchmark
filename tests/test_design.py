@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import itertools
+import json
 import re
 import tomllib
 
@@ -327,3 +328,27 @@ def test_replicated_studies_report_every_contrast(plan):
 
     summary = replicate.summarise(pd.DataFrame([trial, {**trial, "seed": 6}]), "trial")
     assert summary.set_index("quantity").loc["h3", "reps"] == 2
+
+
+def test_a_lower_build_up_rate_makes_fewer_passengers_sick(plan):
+    from msbench.design import replicate
+
+    for one, onsets in (
+        (replicate.trial_replicate, "no_cue_onset"),
+        (replicate.forecast_replicate, "test_onsets"),
+    ):
+        planned = one(5, plan, quick=True)
+        fewer = one(5, plan, quick=True, log_rate_shift=-0.9)
+        assert fewer[onsets] < planned[onsets]
+
+
+def test_replicate_records_sample_size_and_rate_shift(tmp_path):
+    from msbench.cli import main
+
+    options = "--quick --reps 1 --workers 1 --trial-n 84 --log-rate-shift -0.3"
+    paths = ["--routes", str(tmp_path / "none"), "--out", str(tmp_path)]
+    main(["design", "replicate", *options.split(), *paths])
+    info = json.loads((tmp_path / "run_info.json").read_text())["replicate"]["parameters"]
+    assert info["trial_n"] == 84
+    assert info["log_rate_shift"] == -0.3
+    assert info["studies"] == ["trial_alternating", "forecast"]
