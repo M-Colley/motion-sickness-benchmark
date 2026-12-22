@@ -52,6 +52,10 @@ def _run(args: argparse.Namespace) -> None:
         register_dataset(factory)
         folder_names.append(dataset.info.id)
     names = (args.datasets or ([] if folder_names else list(available_datasets()))) + folder_names
+    if not names:
+        raise SystemExit(
+            "msbench found no dataset. Install the package, so that Python knows them."
+        )
     tables = run_benchmark(
         names,
         Path(args.out),

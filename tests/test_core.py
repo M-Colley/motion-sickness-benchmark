@@ -562,6 +562,13 @@ def test_run_rejects_a_folder_whose_id_is_taken(tmp_path, monkeypatch, ids):
         main(["run", "--folder", *folders, *options])
 
 
+def test_run_without_an_installed_dataset_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr("msbench.dataset._EXTRA", {})
+    monkeypatch.setattr("msbench.dataset.entry_points", lambda group: [])
+    with pytest.raises(SystemExit, match="no dataset"):
+        main(["run", "--out", str(tmp_path)])
+
+
 def test_number_of_workers_does_not_change_the_results(tmp_path, monkeypatch):
     """The dataset is a folder, because a worker process does not find it in its registry."""
     folder = str(write_folder(tmp_path / "data", synthetic_sessions(3)))

@@ -13,7 +13,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ._common import run_info, write_csv, write_run_info
+from ..provenance import run_info, write_run_info
+from ._common import write_csv
 from .planning import Planning, load_planning
 
 STEPS = ("h3", "g1", "h1", "load", "macros", "simulate-data", "prereg-check", "crosscheck",
