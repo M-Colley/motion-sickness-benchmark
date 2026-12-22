@@ -511,6 +511,24 @@ def test_median_time_is_the_first_event_time_below_one_half():
     assert np.isnan(wp43.usable_time(table)["km_median_s_reactive"])
 
 
+def test_an_alarm_shortly_before_the_onset_is_a_false_alarm(plan):
+    from msbench.design.analysis.wp13 import Monitored, evaluate
+
+    # The score crosses 1 upwards at 5, 15 and 19 min. The onset is at 20 min, so the
+    # alarms come 15, 5 and 1 min before it. A warning needs 10 to 2 min.
+    t = 60.0 * np.arange(1, 20)
+    score = np.isin(t, (300.0, 900.0, 1140.0)) * 2.0
+    with_onset = Monitored("P1", "S1", t, score, onset=1200.0, stop=1200.0)
+    without = Monitored("P2", "S1", t, score, onset=np.nan, stop=1800.0)
+    result = evaluate([with_onset, without], 1, 1.0, plan)
+    assert (result["warned"], result["false_alarms"]) == (1, 2 + 3)
+    assert result["fa_per_30min"] == pytest.approx(5 / (50 / 30))
+
+    late = Monitored("P3", "S1", t[-1:], score[-1:], onset=1200.0, stop=1200.0)
+    result = evaluate([late], 1, 1.0, plan)
+    assert (result["warned"], result["false_alarms"]) == (0, 1)
+
+
 def test_an_unclear_order_of_journeys_is_an_error():
     from msbench.design.analysis.journeys import add_order
 

@@ -477,9 +477,10 @@ evaluate <- function(sc, onset, theta, plan) {
     above <- before$score >= theta
     crossing <- above & !c(FALSE, head(above, -1))
     times <- before$t[crossing]
+    in_time <- has_onset & times >= t_on - window_s & times <= t_on - warn_s
     list(onset = has_onset,
-         warned = has_onset && any(times >= t_on - window_s & times <= t_on - warn_s),
-         fa = if (has_onset) sum(times < t_on - window_s) else length(times),
+         warned = any(in_time),
+         fa = sum(!in_time),
          minutes = stop_t / 60)
   })
   pull <- function(field, type) vapply(per, `[[`, type, field)
