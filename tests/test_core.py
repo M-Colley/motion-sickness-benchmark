@@ -23,7 +23,7 @@ from msbench.entrants import (
     structure_entrants,
 )
 from msbench.fitting import Design, _pack, fit_gain, fit_group, spread_points
-from msbench.protocols import run_protocols
+from msbench.protocols import RatingTable, run_protocols, score_folds
 from msbench.run import entrants_for
 from msbench.schema import DatasetInfo, Features, Ratings, Session
 
@@ -232,9 +232,38 @@ def test_forecast_pairs_stay_inside_one_phase():
     res = run_protocols(entrant, sessions, protocols=("forecast",), n_starts=1)["forecast"]
     pairs = res.predictions
     assert set(pairs["horizon"]) == {120.0, 300.0, 600.0}
-    # The motion stops at 900 s: no pair may start before and end after it.
-    assert not ((pairs["t_now"] < 900.0) & (pairs["t_now"] + pairs["horizon"] >= 900.0)).any()
+    # The motion stops at 900 s. No pair may start before and end after the stop, and the
+    # rating at the stop is a target.
+    target = pairs["t_now"] + pairs["horizon"]
+    assert not ((pairs["t_now"] < 900.0) & (target > 900.0)).any()
+    assert (target == 900.0).any()
     assert {"mae", "mae_anchored", "mae_persistence", "onset_auc"} <= set(res.scores.columns)
+
+
+def test_forecast_pairs_have_no_switch_of_the_motion_between_them():
+    """Motion from 0 to 300 s and from 600 to 900 s, one rating per minute, horizon 120 s."""
+    t = np.arange(-60.0, 1201.0, 60.0)
+    session = Session(
+        dataset="d",
+        participant="P",
+        session="S",
+        ratings=Ratings(t=t, value=np.zeros(t.size), scale="misc"),
+        motion_on=((0.0, 300.0), (600.0, 900.0)),
+        duration=1200.0,
+        t0=-60.0,
+    )
+    pairs = score_folds(
+        RatingTable.from_sessions([session]),
+        [session],
+        {"P": (0.0, np.ones(t.size))},
+        pd.DataFrame(),
+        protocols=("forecast",),
+        horizons=(120.0,),
+    )["forecast"].predictions
+    # A rating at a switch is the last target of one phase and the first start of the next one.
+    starts = pairs.groupby("moving")["t_now"].apply(list)
+    assert starts[True] == [0.0, 60.0, 120.0, 180.0, 600.0, 660.0, 720.0, 780.0]
+    assert starts[False] == [300.0, 360.0, 420.0, 480.0, 900.0, 960.0, 1020.0, 1080.0]
 
 
 def test_vertical_only_model_is_not_applicable_to_horizontal_motion():
@@ -446,8 +475,6 @@ def test_folder_dataset_roundtrip(tmp_path):
 
 
 def test_rating_table_matches_design():
-    from msbench.protocols import RatingTable
-
     sessions = synthetic_sessions(3)
     design = Design(structure_entrants(default_sources(sessions))[0], sessions)
     table = RatingTable.from_sessions(sessions)

@@ -13,10 +13,12 @@ person the model has not seen.
 ``forecast``
     As ``lopo``, plus a personal gain that is updated from the ratings of the
     running session up to the present. The prediction target lies a fixed
-    horizon ahead and inside the same motion or rest phase. Three forecasts
-    are scored: the gain-scaled model trajectory, the same trajectory anchored
-    on the current rating (current rating plus the predicted change), and
-    persistence (the current rating).
+    horizon ahead. A pair of current and target rating counts if the motion
+    does not switch on or off between them. A rating at the moment of a switch
+    is thus a target of the phase before it and a start for the phase after
+    it. Three forecasts are scored: the gain-scaled model trajectory, the same
+    trajectory anchored on the current rating (current rating plus the
+    predicted change), and persistence (the current rating).
 """
 
 from __future__ import annotations
@@ -239,10 +241,14 @@ def score_folds(
     return results
 
 
-def _phase_id(session: Session, t: np.ndarray) -> np.ndarray:
-    """Index of the motion or rest phase that each time falls into."""
+def _phase_id(session: Session, t: np.ndarray, side: str) -> np.ndarray:
+    """Index of the motion or rest phase that each time falls into.
+
+    A time at a switch of the motion falls into the phase before it with
+    ``side="left"`` and into the phase after it with ``side="right"``.
+    """
     edges = sorted({e for interval in session.motion_on for e in interval})
-    return np.searchsorted(np.asarray(edges), t, side="right")
+    return np.searchsorted(np.asarray(edges), t, side=side)
 
 
 def _forecast_session(
@@ -254,7 +260,8 @@ def _forecast_session(
     prior_weight: float,
 ) -> list[dict[str, float]]:
     """All (now, now + horizon) rating pairs of a session with causal gain updates."""
-    phase = _phase_id(session, t)
+    phase_now = _phase_id(session, t, side="right")
+    phase_target = _phase_id(session, t, side="left")
     rows = []
     for i in range(t.size):
         if t[i] < 0:
@@ -263,7 +270,7 @@ def _forecast_session(
         gain = fit_gain(base[past], obs[past], prior_weight=prior_weight)
         for h in horizons:
             j = np.flatnonzero(np.isclose(t, t[i] + h, atol=1.0))
-            if j.size == 0 or phase[j[0]] != phase[i]:
+            if j.size == 0 or phase_target[j[0]] != phase_now[i]:
                 continue
             j = int(j[0])
             rows.append(
@@ -272,7 +279,7 @@ def _forecast_session(
                     "session": session.session,
                     "t_now": float(t[i]),
                     "horizon": float(h),
-                    "moving": bool(phase[i] % 2 == 1),
+                    "moving": bool(phase_now[i] % 2 == 1),
                     "obs_now": float(obs[i]),
                     "obs": float(obs[j]),
                     "pred": float(gain * base[j]),
