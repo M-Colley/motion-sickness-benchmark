@@ -51,14 +51,15 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
     """Fit gain and both time constants of the Oman dynamics to each ATDOMS participant."""
     dataset = get_dataset("atdoms")
     entrant = individual_oman_entrant(p)
-    design = Design(entrant, dataset.sessions)
-    covariates = {s.participant: s.covariates for s in dataset.sessions}
     rows = []
     for participant in dataset.participants():
-        mine = design.participant == participant
+        mine = [s for s in dataset.sessions if s.participant == participant]
+        # A design simulates all of its sessions for every residual, so each person gets one.
+        design = Design(entrant, mine)
+        everything = np.ones(design.obs.size, bool)
         # Spread starts do not lower the training error of these fits, and the
         # closed-loop passengers are drawn from them, so they keep their starts.
-        fit = fit_group(design, mine, n_starts=n_starts, seed=seed, n_spread=0)
+        fit = fit_group(design, everything, n_starts=n_starts, seed=seed, n_spread=0)
         rows.append(
             {
                 "participant": participant,
@@ -66,7 +67,7 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
                 "p": p,
                 "rmse": float(np.sqrt(fit.sse / fit.n)),
                 "n_ratings": fit.n,
-                **covariates[participant],
+                **mine[0].covariates,
             }
         )
     return pd.DataFrame(rows)
