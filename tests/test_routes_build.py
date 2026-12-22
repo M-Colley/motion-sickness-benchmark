@@ -290,6 +290,31 @@ def test_cli_build_end_to_end(tmp_path):
     assert amps.max() > 0.7 > amps.min()
 
 
+def test_cli_build_only_keeps_the_other_routes(tmp_path):
+    routes_dir, out = tmp_path / "candidates", tmp_path / "out"
+    routes_dir.mkdir()
+    for rid in ("T1", "T2", "T3"):
+        text = yaml.safe_dump({**CANDIDATE, "id": rid})
+        (routes_dir / f"ucl_{rid}.yaml").write_text(text, encoding="utf-8")
+    screen = tmp_path / "screen.csv"
+    cols = "length_km,model_min,osrm_min,share_prov,share_prov_th05,share_prov_th10"
+    cols += ",n_prov_stretches,alternations,rms_median"
+    rows = "".join(f"{rid}{',1' * 9}\n" for rid in ("T1", "T2", "T3"))
+    screen.write_text(f"id,{cols}\n{rows}", encoding="utf-8")
+    config = tmp_path / "c.toml"
+    config.write_text(f"[output]\nscreen_csv = '{screen.as_posix()}'\n", encoding="utf-8")
+    argv = ["routes", "build", "--routes", str(routes_dir), "--out", str(out)]
+    argv += ["--offline-graph", str(MINI), "--config", str(config)]
+    main(argv)
+    full = (out / "run_info.json").read_text(encoding="utf-8")
+    tables = ["summary.csv", "comparison_osrm_screen.csv"]
+    before = [(out / name).read_text(encoding="utf-8") for name in tables]
+    main([*argv, "--only", "T2"])
+    assert [(out / name).read_text(encoding="utf-8") for name in tables] == before
+    assert (out / "run_info.json").read_text(encoding="utf-8") == full
+    assert (out / "run_info_T2.json").exists()
+
+
 def test_synthetic_drive_validates(tmp_path, result):
     out = tmp_path / "routes" / "ucl"
     report.write_csv(result.frame, out / "T1.csv", CFG)

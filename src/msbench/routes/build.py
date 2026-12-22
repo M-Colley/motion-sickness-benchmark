@@ -45,6 +45,14 @@ def build_route(candidate: dict, cfg: RouteConfig, graph=None, offline=None) -> 
     return RouteResult(candidate, frame, prof, row)
 
 
+def _write_table(rows: pd.DataFrame, path: Path, update: bool) -> None:
+    """Write a table by route. With ``update`` the other routes of an existing file stay."""
+    if update and path.exists():
+        old = pd.read_csv(path)
+        rows = pd.concat([old[~old["id"].isin(rows["id"])], rows]).sort_values("id")
+    rows.to_csv(path, index=False, float_format="%.4g")
+
+
 def build_all(
     routes_dir: Path,
     out: Path,
@@ -53,7 +61,12 @@ def build_all(
     only: list[str] | None = None,
     log=print,
 ) -> pd.DataFrame:
-    """Build every candidate in ``routes_dir``. Writes the outputs of ``msbench routes build``."""
+    """Build every candidate in ``routes_dir``. Writes the outputs of ``msbench routes build``.
+
+    With ``only`` the tables in ``out`` are updated for the built routes and keep the other
+    rows. The run record then goes to ``run_info_<ids>.json``, so that the record of a full
+    build stays. Returns the rows of the built routes.
+    """
     started = time.time()
     files = sorted(Path(routes_dir).glob("*.yaml"))
     candidates = [read_candidate(f) for f in files]
@@ -77,11 +90,12 @@ def build_all(
         )
     summary = pd.DataFrame(rows)
     out = Path(out)
-    summary.to_csv(out / "summary.csv", index=False, float_format="%.4g")
+    _write_table(summary, out / "summary.csv", bool(only))
     report.write_licence(out)
     comparison = report.compare_with_screen(summary, Path(cfg.output["screen_csv"]))
-    if comparison is not None:
-        comparison.to_csv(out / "comparison_osrm_screen.csv", index=False, float_format="%.4g")
+    # a route that the screen does not list gives an empty table without columns
+    if comparison is not None and not (only and comparison.empty):
+        _write_table(comparison, out / "comparison_osrm_screen.csv", bool(only))
     info = report.run_info(
         cfg,
         routes=[c["id"] for c in candidates],
@@ -90,5 +104,6 @@ def build_all(
         if offline
         else report.osm_snapshot_times(cfg.osm["cache_folder"], started),
     )
-    report.write_run_info(out / "run_info.json", info)
+    record = "_".join(["run_info", *sorted(info["routes"])]) if only else "run_info"
+    report.write_run_info(out / f"{record}.json", info)
     return summary
