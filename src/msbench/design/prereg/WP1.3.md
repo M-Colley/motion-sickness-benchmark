@@ -47,6 +47,7 @@ Precision of the share of warned onsets (`results/design/h1_precision.csv`), wit
 
 - Pooled cue-free journeys: 32 × 2 + 40 = 104, so about 52 onsets. The 95 % half-width of a hit rate of 0.5 is 0.14 (0.12 at a hit rate of 0.7), normal approximation.
 - Held-out test set: 40 journeys, about 20 onsets. Half-width 0.22 (0.20 at a hit rate of 0.7).
+- `TODO(PI)`: check the onset probability of 0.5 on the chosen routes before registration. The open sled and seat-belt studies reach a rating of 4 in 73 to 94 % of sessions and stop at a rating. In `ludicrous_speed`, the only open study with reading in a car on a public road, most ratings stayed near zero.
 - Two journeys per WP1.3 participant widen the pooled interval through the intraclass correlation. `h1_precision.csv` gives the half-widths for ICC 0.1, 0.3 and 0.5.
 - Exact Poisson intervals for the false-alarm rate per 30-min journey are in `h1_false_alarms.csv`.
 

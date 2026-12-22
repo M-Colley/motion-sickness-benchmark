@@ -34,6 +34,7 @@ All arms show the visual motion cue on the reading screen.
 - `forecast_driven`: the WP3.2 controller sets the cue intensity. It starts every journey from the population prior. It chooses the lowest intensity that keeps P(s > s_crit) at or below 0.05, with s_crit at MISC 6 and a route preview of about 40 s.
 
 Routes alternate calm and provoking stretches. Every journey lasts the same planned exposure.
+`TODO(PI)`: no planned route does so yet. With a stop at every tagged node, the lowest provocation over two minutes is 0.74 m/s² on the six routes of `results/routes`, and forecast-driven timing gains nothing over a constant cue there (`results/crossmodel_arms_planned_d0.4`). Choose the routes after the validation drive.
 
 ### Randomization
 Arm order follows a Williams design for three conditions (six sequences, balanced for first-order carry-over).
@@ -59,6 +60,7 @@ With 20 % over-recruitment we plan to enrol up to 87 participants.
 Paired one-sided t tests at α = .025 each (`results/design/h3_grid.csv`, `h3_simulated.csv`).
 
 - H3a: SD of the paired MISC difference 1.0, margin 0.4, expected comfort cost 0.07 (cross-model simulation). Power 0.79 (t test) and 0.80 (normal approximation). At SD 1.29 the power is 0.57.
+- `TODO(PI)`: the comfort cost of 0.07 belongs to a controller that minimises predicted sickness plus a weighted disruption cost. The rule under Study design (lowest intensity that keeps P(s > s_crit) at or below 0.05) costs 0.23 to 1.07 points in the same simulation (`risk_rule` in `results/crossmodel_arms_mixed_d0.4`) and misses the margin in three of four sickness models. Register the controller whose comfort cost enters the sample size.
 - H3b: effect size dz 0.5. Power 0.99.
 - Joint power for independent outcomes: 0.78. Simulation with correlated outcomes (ρ = 0.3) gives 0.78 as well.
 - Smallest n for power 0.80 on H3a: 75 at margin 0.4, 151 at margin 0.3, 467 at margin 0.2.
@@ -86,7 +88,7 @@ Cue control arm: `always_on`, `reactive`, `forecast_driven`.
 ### Indices
 - Journey-mean MISC: mean over all planned rating times. After a symptom-related stop, the remaining planned rating times carry the stop rating.
 - Comprehension-weighted reading speed: words per minute on completed pages times the share of embedded questions answered correctly.
-- Productive travel time (for reading; columns `usable_time_s` and `usable_event`): time from exposure start until the accuracy of the last five answers falls below 0.70, or until symptoms stop the exposure. It is censored at the exposure end. `TODO(PI)`: confirm the five-answer window.
+- Productive travel time (for reading; columns `usable_time_s` and `usable_event`): time from exposure start until the accuracy of the last five answers falls below 0.70, or until symptoms stop the exposure. It is censored at the exposure end. `TODO(PI)`: replace this definition. A reader who answers 92 % of the questions correctly throughout falls below 0.70 in some run of five answers with a probability of 0.46 over 35 questions (`msbench.design.reading.chance_of_early_end`), so the time ends by chance in almost half of the journeys without symptoms. The time before the first MISC rating of 4 or more has no such error.
 
 ## 5. Analysis plan
 

@@ -76,10 +76,13 @@ def _population(args: argparse.Namespace) -> None:
     effects.to_csv(out / "cue_effects.csv", index=False, float_format="%.6g")
     summary = pop.summarise_cue_effects(effects)
     summary.to_csv(out / "cue_effects_summary.csv", index=False, float_format="%.6g")
+    days = pop.day_to_day_variation()
+    days.to_csv(out / "day_to_day_variation.csv", index=False, float_format="%.6g")
     medians = fits[["k1", "tau1", "tau2"]].median().round(1).to_dict()
     print(f"Oman fits, medians over {len(fits)} participants: {medians}")
     print(f"Published medians (Irmak et al. 2022): {pop.IRMAK2022_MEDIANS}")
     print(summary.round(3).to_string(index=False))
+    print(days.round(3).to_string(index=False))
 
 
 def _report(args: argparse.Namespace) -> None:

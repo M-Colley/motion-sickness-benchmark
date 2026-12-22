@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "motion-sickness-benchmark"
-version = "0.2.0"
+version = "0.3.0"
 description = "Open benchmark of motion sickness models on plug-in datasets, with a closed-loop track for mitigation optimisers."
 readme = "README.md"
 license = "MIT"

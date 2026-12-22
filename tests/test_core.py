@@ -17,6 +17,7 @@ from msbench.entrants import (
     Entrant,
     ExposureSource,
     FeatureSource,
+    ModelSource,
     _step_means,
     default_sources,
     structure_entrants,
@@ -133,6 +134,32 @@ def test_registered_dataset_is_discoverable():
     ds = msbench.get_dataset("synthetic")
     assert len(ds.sessions) == 12
     assert ds.participants()[0] == "S00"
+
+
+def test_signal_cache_keeps_sources_and_sessions_apart():
+    """Equal names must not share a signal: neither two drive stages nor two recordings."""
+    first, second = (one_minute_session(amp) for amp in (1.0, 2.0))
+    x = ModelSource(stage=ms.drives.AccelerationEnvelope(axes="x"))
+    z = ModelSource(stage=ms.drives.AccelerationEnvelope(axes="z"))
+    assert first.key == second.key and x.name == z.name
+    signal = x.signal(first, 1.0)
+    assert x.signal(first, 1.0) is signal
+    assert x.signal(second, 1.0)[-1] == pytest.approx(2.0 * signal[-1])
+    assert not np.allclose(z.signal(first, 1.0), signal)
+
+
+def one_minute_session(amp: float) -> Session:
+    """One minute of sinusoidal motion under an id that all recordings share."""
+    t = np.arange(round(60 * FS) + 1) / FS
+    return Session(
+        dataset="same",
+        participant="same",
+        session="same",
+        ratings=Ratings(t=np.array([60.0]), value=np.array([0.0]), scale="misc"),
+        motion_on=((0.0, 60.0),),
+        duration=60.0,
+        motion=ms.Motion.from_axes(FS, ax=amp * np.sin(2 * np.pi * 0.3 * t)),
+    )
 
 
 def test_design_matches_per_session_simulation():

@@ -40,12 +40,12 @@ from __future__ import annotations
 
 import warnings
 from dataclasses import dataclass, replace
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from scipy import stats
 
+from ..population import usable_fit_table
 from ._common import fit_reml
 from .planning import Planning
 
@@ -67,24 +67,6 @@ class Design:
     @property
     def journeys(self) -> int:
         return 1 + 2 * self.replicates
-
-
-def usable_fit_table() -> pd.DataFrame:
-    """Individual Oman fits with every parameter away from its bounds.
-
-    The committed table of ``msbench population`` is read when it exists;
-    otherwise the fits are recomputed from the open data.
-    """
-    from ..closedloop.experiment import usable_fits
-
-    table = Path(__file__).resolve().parents[3] / "results/population/individual_oman_fits.csv"
-    if table.exists():
-        fits = pd.read_csv(table)
-    else:  # pragma: no cover - needs the ATDOMS download
-        from ..population import individual_oman_fits
-
-        fits = individual_oman_fits()
-    return usable_fits(fits)
 
 
 def between_person_sd(plan: Planning) -> float:

@@ -16,6 +16,8 @@ so they are reproducible from the command line.
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import msmodels as ms
 import numpy as np
 import pandas as pd
@@ -70,6 +72,18 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
     return pd.DataFrame(rows)
 
 
+def usable_fit_table() -> pd.DataFrame:
+    """Individual Oman fits with every parameter away from its bounds.
+
+    The committed table of ``msbench population`` is read when it exists, so the
+    simulations need no download. Otherwise the fits are recomputed from the open data.
+    """
+    from .closedloop.experiment import usable_fits
+
+    table = Path(__file__).resolve().parents[2] / "results/population/individual_oman_fits.csv"
+    return usable_fits(pd.read_csv(table) if table.exists() else individual_oman_fits())
+
+
 def misc_rate(t: np.ndarray, value: np.ndarray) -> float:
     """Rating at the end of the exposure divided by its duration in minutes."""
     moving = t > 0
@@ -114,6 +128,53 @@ def cue_effects() -> pd.DataFrame:
                 }
             )
     return pd.DataFrame(rows)
+
+
+def day_to_day_variation(n_boot: int = 10_000, seed: int = 0) -> pd.DataFrame:
+    """Variation of a person's build-up rate between days, from the sled study.
+
+    Every participant had two control sessions on different days, one per cue
+    modality. ``sd_day`` is the SD of the difference of their log rates divided by the
+    square root of 2, and describes one session. ``rank_correlation`` compares the
+    rates of the two sessions. ``sd_person_by_cue_p95`` is the 95th percentile, over
+    bootstrap samples of participants, of the SD of the person-by-cue effect: half the
+    variance of the difference between the two cue effects, minus the variance that
+    ``sd_day`` explains, truncated at zero. Participants with a zero rate in any session
+    are left out of the log rates.
+    """
+    effects = cue_effects()
+    control = effects.pivot(index="participant", columns="modality", values="rate_control")
+    cue = effects.pivot(index="participant", columns="modality", values="rate_cue")
+    log_control = np.log(control.where(control > 0))
+    log_cue = np.log(cue.where(cue > 0))
+    d_control = (log_control["audio"] - log_control["vibrotactile"]).dropna()
+    effect = log_cue - log_control
+    d_effect = (effect["audio"] - effect["vibrotactile"]).dropna()
+
+    def person_by_cue(d_eff: np.ndarray, d_ctl: np.ndarray) -> float:
+        # Var(d_effect) = 2 sd_pc^2 + 4 sd_day^2 and Var(d_control) = 2 sd_day^2
+        return max((np.var(d_eff, ddof=1) - 2.0 * np.var(d_ctl, ddof=1)) / 2.0, 0.0) ** 0.5
+
+    rng = np.random.default_rng(seed)
+    both = d_control.index.intersection(d_effect.index)
+    a, b = d_effect.loc[both].to_numpy(), d_control.loc[both].to_numpy()
+    index = rng.integers(0, both.size, size=(n_boot, both.size))
+    boot = [person_by_cue(a[i], b[i]) for i in index]
+    return pd.DataFrame(
+        [
+            {
+                "n_control_pairs": int(d_control.size),
+                "sd_log_ratio_control": float(d_control.std(ddof=1)),
+                "sd_day": float(d_control.std(ddof=1) / np.sqrt(2.0)),
+                "rank_correlation": float(
+                    control["audio"].corr(control["vibrotactile"], method="spearman")
+                ),
+                "n_effect_pairs": int(both.size),
+                "sd_person_by_cue": person_by_cue(a, b),
+                "sd_person_by_cue_p95": float(np.quantile(boot, 0.95)),
+            }
+        ]
+    )
 
 
 def summarise_cue_effects(effects: pd.DataFrame) -> pd.DataFrame:

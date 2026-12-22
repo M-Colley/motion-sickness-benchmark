@@ -32,6 +32,7 @@ exist):
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -41,7 +42,7 @@ from msmodels import Motion, concatenate
 from msmodels.accumulators import OmanPower
 from msmodels.synth import planar_drive, urban_drive
 
-from ..population import individual_oman_entrant
+from ..population import individual_oman_entrant, usable_fit_table
 from ..schema import Ratings, Session
 from . import g1
 from .h3 import ARMS, williams_sequences
@@ -68,7 +69,7 @@ class PopulationModel:
 
 
 def population_model() -> PopulationModel:
-    fits = g1.usable_fit_table()
+    fits = usable_fit_table()
     log_k1 = np.log(fits.k1.to_numpy())
     return PopulationModel(
         (float(log_k1.mean()), float(log_k1.std(ddof=1))),
@@ -220,8 +221,19 @@ def _preview(provoking: np.ndarray, horizon: float):
     return policy
 
 
-def _journey_plan(study: str, plan: Planning, n: int, rng: np.random.Generator) -> list[dict]:
-    """Participant, session, period, condition, cue, site and simulation inputs per journey."""
+def _journey_plan(
+    study: str,
+    plan: Planning,
+    n: int,
+    rng: np.random.Generator,
+    arms: tuple[str, ...] = ARMS,
+    n_routes: int = 1,
+) -> list[dict]:
+    """Participant, session, period, condition, cue, site and simulation inputs per journey.
+
+    In WP4.3 a participant rides the same route in every arm, and participants take the
+    routes in turn.
+    """
     rows = []
     if study == "wp13":
         for i in range(n):
@@ -251,7 +263,7 @@ def _journey_plan(study: str, plan: Planning, n: int, rng: np.random.Generator) 
                     }
                 )
     else:
-        seqs = williams_sequences(3)
+        seqs = williams_sequences(len(arms))
         for i in range(n):
             seq = seqs[i % len(seqs)]
             for j, a in enumerate(seq):
@@ -260,9 +272,9 @@ def _journey_plan(study: str, plan: Planning, n: int, rng: np.random.Generator) 
                         "i": i,
                         "period": j + 1,
                         "sequence": i % len(seqs) + 1,
-                        "condition": ARMS[a],
-                        "cue": "visual_dots",
-                        "route": 0,
+                        "condition": arms[a],
+                        "cue": "none" if arms[a] == "no_cue" else "visual_dots",
+                        "route": i % n_routes,
                     }
                 )
     for r in rows:
@@ -273,15 +285,43 @@ def _journey_plan(study: str, plan: Planning, n: int, rng: np.random.Generator) 
     return rows
 
 
-def simulate_study(
+@dataclass(frozen=True)
+class SimulatedJourney:
+    """One simulated journey: its place in the design, the route and what was recorded."""
+
+    participant: str
+    session: str
+    row: dict
+    route: Route
+    result: dict
+    """Output of ``run_journey``."""
+    events: pd.DataFrame
+    """Event log of the reading task."""
+    truth: dict
+
+    def ratings(self) -> list[dict]:
+        head = {"participant": self.participant, "session": self.session}
+        pairs = zip(self.result["t"], self.result["value"], strict=True)
+        return [{**head, "t": t, "value": v} for t, v in pairs]
+
+    def task(self, plan: Planning) -> dict:
+        res, limit = self.result, plan.measures.comprehension_threshold
+        return {
+            "participant": self.participant,
+            "session": self.session,
+            **summarise_task(self.events, 0.0, res["stop"], res["stopped"], limit),
+        }
+
+
+def simulate_journeys(
     study: str,
     plan: Planning,
-    out: Path,
     seed: int,
     quick: bool = False,
     profiles: dict[str, Path] | None = None,
-) -> Path:
-    """Write the simulated dataset of one study and return its folder."""
+    arms: tuple[str, ...] = ARMS,
+) -> Iterator[SimulatedJourney]:
+    """Every journey of one simulated study. ``arms`` applies to WP4.3 and may add ``no_cue``."""
     if study not in STUDIES:
         raise ValueError(f"study must be one of {STUDIES}")
     rng = np.random.default_rng(seed)
@@ -301,14 +341,9 @@ def simulate_study(
         }
         for i in range(n)
     }
-    out.mkdir(parents=True, exist_ok=True)
-    for sub in ("motion", "task", "cue"):
-        (out / sub).mkdir(exist_ok=True)
-    ratings, exposure, sessions, tasks, truth = [], [], [], [], []
     sd_day = plan.wp23.sd_day_log_rate
-    for row in _journey_plan(study, plan, n, rng):
+    for row in _journey_plan(study, plan, n, rng, arms, len(routes)):
         i, person = row["i"], people[row["i"]]
-        pid, sid = f"P{i + 1:03d}", f"S{row['period']}"
         route = routes[row["route"]]
         k1 = person["k1"]
         if study == "wp23":
@@ -317,6 +352,7 @@ def simulate_study(
             k1 *= float(np.exp(rng.normal(0.0, sd_day) / pop.p))
         if study == "wp43":
             policy = {
+                "no_cue": _always(0.0),
                 "always_on": _always(1.0),
                 "reactive": _reactive(plan.h1.onset_misc),
                 "forecast_driven": _preview(route.provoking, plan.controller.preview_s),
@@ -325,10 +361,35 @@ def simulate_study(
         else:
             policy, eff = _always(0.0), 0.0
         res = run_journey(drives[row["route"]], k1, pop, eff, policy, plan, rng)
-        ratings += [
-            {"participant": pid, "session": sid, "t": t, "value": v}
-            for t, v in zip(res["t"], res["value"], strict=True)
-        ]
+        events = reading_events(res["misc_s"], res["x_s"], person["base_wpm"], rng)
+        truth = {
+            "k1": k1,
+            "log_rate": row.get("log_rate", np.nan),
+            "efficacy": eff,
+            "base_wpm": person["base_wpm"],
+            "stopped": int(res["stopped"]),
+        }
+        yield SimulatedJourney(f"P{i + 1:03d}", f"S{row['period']}", row, route, res, events, truth)
+
+
+def simulate_study(
+    study: str,
+    plan: Planning,
+    out: Path,
+    seed: int,
+    quick: bool = False,
+    profiles: dict[str, Path] | None = None,
+) -> Path:
+    """Write the simulated dataset of one study and return its folder."""
+    out.mkdir(parents=True, exist_ok=True)
+    for sub in ("motion", "task", "cue"):
+        (out / sub).mkdir(exist_ok=True)
+    ratings, exposure, sessions, tasks, truth = [], [], [], [], []
+    for journey in simulate_journeys(study, plan, seed, quick, profiles):
+        pid, sid, row, route, res = (
+            journey.participant, journey.session, journey.row, journey.route, journey.result
+        )  # fmt: skip
+        ratings += journey.ratings()
         exposure.append({"participant": pid, "session": sid, "start": 0.0, "stop": res["stop"]})
         sessions.append(
             {
@@ -345,7 +406,7 @@ def simulate_study(
                 "sequence": row.get("sequence", 0),
             }
         )
-        events = reading_events(res["misc_s"], res["x_s"], person["base_wpm"], rng)
+        events = journey.events
         events.to_csv(out / "task" / f"{pid}__{sid}.csv", index=False, float_format="%.3f")
         x_on = res["x_s"]
         cue_t = np.arange(x_on.size, dtype=float)
@@ -358,30 +419,8 @@ def simulate_study(
                 "params_json": json.dumps({"kind": row["cue"]}),
             }
         ).to_csv(out / "cue" / f"{pid}__{sid}.csv", index=False)
-        tasks.append(
-            {
-                "participant": pid,
-                "session": sid,
-                **summarise_task(
-                    events,
-                    0.0,
-                    res["stop"],
-                    res["stopped"],
-                    plan.measures.comprehension_threshold,
-                ),
-            }
-        )
-        truth.append(
-            {
-                "participant": pid,
-                "session": sid,
-                "k1": k1,
-                "log_rate": row.get("log_rate", np.nan),
-                "efficacy": eff,
-                "base_wpm": person["base_wpm"],
-                "stopped": int(res["stopped"]),
-            }
-        )
+        tasks.append(journey.task(plan))
+        truth.append({"participant": pid, "session": sid, **journey.truth})
         m = route.motion
         n_m = round(res["stop"] * FS_MOTION)
         pd.DataFrame(

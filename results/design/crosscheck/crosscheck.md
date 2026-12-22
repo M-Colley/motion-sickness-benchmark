@@ -23,6 +23,6 @@ Analytic values: absolute difference at most 0.0005. Other values: relative diff
 | g1_reps | delta_mom | 200 | 0 | 4.8e-07 |  |
 | g1_reps | var_pc_reml | 200 | 0 | 5.04e-07 |  |
 | g1_reps | var_day_reml | 200 | 0 | 5.01e-07 |  |
-| wp43 | value | 34 | 0 | 0.000357 |  |
-| wp23 | value | 14 | 0 | 4.47e-07 |  |
-| wp13 | value | 21 | 0 | 4.78e-07 |  |
+| wp43 | value | 34 | 0 | 0.000374 |  |
+| wp23 | value | 14 | 0 | 4.76e-07 |  |
+| wp13 | value | 21 | 0 | 3.33e-06 |  |

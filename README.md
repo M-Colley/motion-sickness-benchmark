@@ -119,7 +119,7 @@ The forecast lowers the error of persistence by 14 to 26 % at 2 min and by 20 to
 
 - Oman dynamics fitted to each `atdoms` participant give median time constants of 55 s and 648 s. Irmak et al. (2022) report 66 s and 502 s for the same recordings. The median gain differs (27 against 71), and 4 of 17 individual fits end at a parameter bound. Gain and slow time constant are weakly identified from four sessions per person.
 - In `reuten_cues`, anticipatory cues lowered the mean rate of symptom build-up by 11 % for both modalities. With the cue, 29 % (audio) and 26 % (vibrotactile) of participants built up symptoms faster than with the control cue.
-- The individual cue effects spread with a standard deviation of 0.61 (audio) and 0.48 (vibrotactile) on the log ratio of rates. The two control sessions of the same person, run on different days, spread with 0.62. The data therefore do not show that people differ in how much a cue helps them. A design that can show it needs repeated identical sessions.
+- The individual cue effects spread with a standard deviation of 0.61 (audio) and 0.48 (vibrotactile) on the log ratio of rates. The two control sessions of the same person, run on different days, spread with 0.62, which is a day-to-day SD of 0.44 per session. This noise explains the whole spread of the difference between the two cues: the estimated SD of the person-by-cue effect is 0, with a 95th percentile of 0.11 over bootstrap samples ([day_to_day_variation.csv](results/population/day_to_day_variation.csv)). The data therefore do not show that people differ in how much a cue helps them. A design that can show it needs repeated identical sessions.
 - Susceptibility itself is stable: the rank correlation of a person's rate between the two control sessions is 0.86.
 
 ## Closed-loop track
@@ -177,10 +177,9 @@ The learner assumes population time constants and a linear cue response, while t
 
 ```bash
 python -m msbench.closedloop.crossmodel --n 500 --sigma-day 0.3                    # main grid
-python -m msbench.closedloop.crossmodel_arms --n 500 --d-prior 0.4 \
-    --out results/crossmodel_arms_default_d0.4                                      # arms of a road trial
-CROSSMODEL_ROUTE=mixed python -m msbench.closedloop.crossmodel_arms --n 500 --d-prior 0.4 \
-    --out results/crossmodel_arms_mixed_d0.4                                        # routes with calm stretches
+# arms of a road trial, per route type (mixed, planned, default) and disruption weight (0.4, 0.85)
+python -m msbench.closedloop.crossmodel_arms --n 500 --route mixed --d-prior 0.4 \
+    --out results/crossmodel_arms_mixed_d0.4
 ```
 
 Three generators give cue effects within a factor of two of the open sled data; the OmanHill generator gives effects about five times larger. On those three ([results/crossmodel/summary.csv](results/crossmodel/summary.csv), 500 passengers per condition):
@@ -189,13 +188,32 @@ Three generators give cue effects within a factor of two of the open sled data; 
 - Personal parameters carried over from four earlier journeys make the controller worse in 8 of 9 conditions, by up to 0.06 rating points per trial. Starting each journey from the population prior is better.
 - At `sigma_pc = 0.1`, three learning journeys do not identify which of two cue families helps a passenger (correlation 0.00 to 0.18 between estimated and true efficacy difference). Learning costs up to 0.08 rating points per trial and gives no reliable gain afterwards.
 
-`msbench.closedloop.crossmodel_arms` runs the arms of a crossover trial with one cue: none, always on at full intensity, always on at the population-optimal intensity, reactive (on from the first rating of 4), and the controller. With a disruption weight of 0.4, which weighs comfort above disruption, the controller uses 29 to 83 % less cue than the always-on cue for 0.05 to 0.20 rating points more journey-mean sickness on routes that alternate calm and provoking stretches ([summary](results/crossmodel_arms_mixed_d0.4/summary.csv)). On routes without calm stretches, it saves 7 to 8 % where the cue works well ([summary](results/crossmodel_arms_default_d0.4/summary.csv)). Reactive use has a higher combined cost of sickness and disruption than the controller in all six conditions. With the population-mean disruption weight of 0.85 (`--d-prior 0.85`), the controller uses 43 to 94 % less cue for 0.18 to 0.42 rating points more sickness ([default routes](results/crossmodel_arms_default_d0.85/summary.csv), [mixed routes](results/crossmodel_arms_mixed_d0.85/summary.csv)).
+`msbench.closedloop.crossmodel_arms` runs the arms of a crossover trial with one cue. The routes are of three types: `mixed` alternates calm (0.1 to 0.3 m/s²) and provoking (1.2 to 2.0 m/s²) stretches of 4 to 10 min, `planned` uses the six routes of the [route library](#route-library), and `default` varies slowly without calm stretches. The table gives, for a disruption weight of 0.4, how much the always-on cue lowers the journey-mean rating, and which share of this benefit each arm keeps and which share of the cue it saves (500 passengers per condition).
+
+| route | sickness model of the passenger | benefit of the always-on cue | controller | on/off controller | constant cue of equal disruption | reactive | risk rule |
+|---|---|---|---|---|---|---|---|
+| `mixed` | leaky dose | 0.80 | 94 / 29 % | 92 / 36 % | 79 / 23 % | 40 / 62 % | 15 / 91 % |
+| `mixed` | OmanHill | 1.22 | 99 / 20 % | 99 / 20 % | 89 / 16 % | 55 / 58 % | 12 / 96 % |
+| `mixed` | Hill-lag2 | 0.24 | 17 / 83 % | 1 / 100 % | 19 / 79 % | 4 / 93 % | 2 / 99 % |
+| `mixed` | Oman (the controller's own) | 0.56 | 87 / 38 % | 85 / 47 % | 73 / 29 % | 39 / 67 % | 15 / 92 % |
+| `planned` | leaky dose | 1.07 | 95 / 8 % | 99 / 3 % | 93 / 7 % | 53 / 49 % | 26 / 79 % |
+| `planned` | OmanHill | 1.89 | 100 / 0 % | 100 / 0 % | 100 / 1 % | 64 / 46 % | 15 / 91 % |
+| `planned` | Hill-lag2 | 0.39 | 18 / 75 % | 0 / 99 % | 19 / 74 % | 15 / 74 % | 7 / 94 % |
+| `planned` | Oman (the controller's own) | 0.74 | 69 / 36 % | 83 / 26 % | 69 / 34 % | 46 / 58 % | 25 / 82 % |
+
+- **Timing helps only where calm and provoking stretches alternate.** There, the controller lowers the rating by 0.08 to 0.13 points against a constant cue of equal disruption cost, in the three models in which the cue works. On the planned routes this difference is at most 0.02 points, and route preview adds nothing. The lowest provocation over two minutes is 0.74 m/s² on these routes, because the route model stops at every tagged node.
+- **Graded intensity adds little.** Switching the cue on and off keeps nearly the same benefit and saves as much cue or more on alternating routes.
+- **The controller is no use where the cue hardly works.** For the Hill-lag2 passenger, it saves 83 % of a cue that lowers the rating by 0.24 points, and gives up most of this benefit.
+- **The risk rule of WP3.2 is not this controller.** The lowest intensity that keeps the forecast probability of a rating above 6 at or below 0.05 keeps 2 to 26 % of the benefit. Its cost against the always-on cue is 0.23 to 1.61 points, against a non-inferiority margin of 0.4.
+- With the population-mean disruption weight of 0.85 (`--d-prior 0.85`), the controller saves more cue and keeps less of the benefit ([mixed](results/crossmodel_arms_mixed_d0.85/summary.csv), [planned](results/crossmodel_arms_planned_d0.85/summary.csv), [default](results/crossmodel_arms_default_d0.85/summary.csv)).
+
+Versions before 0.3.0 gave the saving as 29 to 83 %. That range included the controller's own model and left out OmanHill. Across the three other models, the saving on alternating routes is 20 to 83 % for 0.01 to 0.20 points more sickness.
 
 ### Vision figure
 
 ![Vision figure](results/figures/vision_journey.png)
 
-We simulated one passenger over 24 trials of 2 min. The controller switches the cue on when the forecast probability of MISC above 6 exceeds 0.05. Against an always-on cue, it saves 58 % of the cue at a mean MISC 0.58 higher. These numbers come from one passenger and are not the proposal's 29 to 83 % result.
+We simulated one passenger over 24 trials of 2 min. The controller switches the cue on when the forecast probability of MISC above 6 exceeds 0.05. Against an always-on cue, it saves 58 % of the cue at a mean MISC 0.58 higher. These numbers come from one passenger. The table above gives the results over 500 passengers.
 
 `msbench figures vision` redraws it in under 10 s. The plotted data are in [vision_journey.csv](results/figures/vision_journey.csv), the settings in [run_info.json](results/figures/run_info.json). The controller is `risk_bounded` in `closedloop/policies.py`. It is not part of the default policy set.
 
@@ -209,9 +227,10 @@ msbench design all --out results/design                 # full run
 msbench design all --quick --out results/design-quick   # CI size, under 5 min
 msbench design crosscheck --out results/design          # R replication, needs Rscript
 msbench design simulate-data --study wp43 --seed 1 --out data/sim/wp43
+msbench design replicate --reps 200                    # simulated studies, about 15 min on two cores
 ```
 
-Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (road load), `macros`, `simulate-data`, `prereg-check`, `crosscheck`, `all`. Each step writes its tables and a `run_info.json` with versions, seed, git commit and parameters to `results/design/`.
+Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (road load), `macros`, `simulate-data`, `prereg-check`, `crosscheck`, `replicate` (the pre-registered tests on many simulated studies, not part of `all`), `all`. Each step writes its tables and a `run_info.json` with versions, seed, git commit and parameters to `results/design/`.
 
 ### Values of the proposal
 
@@ -253,6 +272,29 @@ Steps: `h3` (WP4.3 power), `g1` (WP2.3 gate), `h1` (WP1.3 precision), `load` (ro
 The road load follows the windows of data collection in the proposal (revision of 17 December 2026): WP1.3 at UCL and WP2.3 at both sites in Q3 to Q5, WP4.3 at both sites in Q8 to Q9. The peak is 3.1 driving days per week at UCL for quarters of 13 working weeks and 3.7 for quarters of 11. It occurs in Q3 to Q5, where WP1.3 and WP2.3 overlap at UCL. Glasgow carries WP2.3 alone in Q3 to Q5 (2.2 and 2.5 driving days per week), so its peak is in Q8 to Q9, where WP4.3 needs 2.5 and 2.9 at each site. `load_sites.csv` lists the peak per site and `load_quarters.csv` the load per site and quarter. `load_peaks.csv` lists the rate per study.
 
 **The G1 powers do not reproduce.** The plan's default decision rules (B1.3) give a pass power near 1 at SD_pc 0.4, because the method-of-moments estimate of the person-by-cue variance is precise at n = 40 with three replicates. The pass power is 0.60 at SD_pc 0.2 and 0.95 at SD_pc 0.3 (SD_day 0.44), so 0.70 lies near SD_pc 0.21. The "no worthwhile benefit" power at SD_pc 0 is 0.82 to 0.90, against 0.37 in the proposal. No single rescaling of SD_pc explains both values. The proposal's numbers came from a simulation whose code is not in either repository. Its definition of SD_pc or of the benefit bound probably differs from the defaults. `g1_power.csv` gives the full grid.
+
+### The pre-registered tests on simulated studies
+
+`msbench design replicate` draws 200 whole studies from the simulation model of `simulate-data` and runs the pre-registered analysis on each of them. The power values above follow from assumed effect sizes. Here, the effects follow from a model of the passenger: Oman dynamics with the individual fits, a day-to-day SD of 0.44, a cue that removes 30 % (SD 10 %) of the drive, and reading that slows by 8 % under the full cue and by 5 % per rating point. The last three values are assumptions. Shares of the 200 studies in which a test succeeds, with 72 participants in WP4.3 and about 38 test journeys for H1 (Monte Carlo error at most 0.035; [replicates_summary.csv](results/design/replicates_summary.csv)):
+
+| Test | plan | alternating route | planned routes |
+|---|---|---|---|
+| H3: both co-primary tests | 0.78 | 0.15 | 0.02 |
+| H3a: MISC, non-inferiority to the always-on cue | 0.79 | 0.54 | 0.52 |
+| H3b: comprehension-weighted reading speed above the always-on cue | 0.99 | 0.17 | 0.02 |
+| Words per minute above the always-on cue | | 1.00 | 0.08 |
+| Productive travel time (last five answers) above no cue | | 0.12 | 0.42 |
+| Time before the first MISC rating of 4 above no cue | | 0.74 | 0.91 |
+| Journey-mean MISC below no cue | | 0.77 | 0.93 |
+| Words read on the journey above no cue | | 0.01 | 0.13 |
+| H1 as registered (share of warned onsets) | | 0.01 | |
+| Forecast error 10 min ahead below the current rating | | 1.00 | |
+| Forecast error 10 min ahead below elapsed time | | 0.94 | |
+
+- **H3 fails because of its outcomes and its routes.** Comprehension from about 35 questions per journey is noisy, and the product with reading speed hides a difference that words per minute shows. On the planned routes, a provoking stretch almost always lies ahead, so the forecast-driven cue is on nearly all the time.
+- **Productive travel time ends by chance.** A reader who answers 92 % of the questions correctly throughout falls below 70 % in some run of five answers in 46 % of the journeys (`msbench.design.reading.chance_of_early_end`). The time before the first MISC rating of 4 does not have this error.
+- **The adaptive cue buys comfortable time and few additional words.** Against no cue, it adds 3 (alternating) to 5 (planned) minutes before the first rating of 4 to a 30-min journey. The number of words read changes by -1 % and +3 %, because the assumed reading cost of the cue offsets the gain in comfort.
+- **H1 fails because every forecaster warns in time.** The conflict forecast warns of 93 % of the onsets and elapsed time with a personal gain of 90 %, so a clear difference is impossible. The conflict forecast also exceeds the limit of one false alarm per 30 min on the test journeys (1.1 on average). The forecast error separates the methods: it is level with the current rating at 2 min (0.67) and about half of it at 10 min (0.86 against 1.61).
 
 ### Macros for the proposal
 

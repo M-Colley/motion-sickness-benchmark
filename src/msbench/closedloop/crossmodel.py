@@ -50,19 +50,18 @@ import platform
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
+from functools import lru_cache
 from importlib import metadata
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
 from msmodels.accumulators import HillLag2, LeakyDose, OmanHill, OmanPower
-from scipy import signal
 from scipy.stats import norm
 
-from ..population import individual_oman_fits
+from ..population import usable_fit_table
 from .environment import sample_journey
-from .experiment import usable_fits
-from .policies import _lag2_sos
+from .twopath import trial_map
 
 FS = 1.0
 TRIAL_S = 120.0
@@ -75,6 +74,8 @@ AMPLITUDE = (0.8, 2.0)
 MU_E = (0.30, 0.24)
 SD_PERSON_E = 0.15
 GENERATORS = ("oman", "oman_hill", "svc_hill_lag2", "leaky_dose")
+ROUTES = ("default", "mixed", "planned")
+PLANNED_ROUTES = Path(__file__).resolve().parents[3] / "results" / "routes"
 
 
 # ---------------------------------------------------------------- virtual passengers
@@ -147,12 +148,39 @@ def mixed_route(n_trials: int, rng: np.random.Generator) -> np.ndarray:
     return np.asarray(amp[:n_trials])
 
 
-def sample_day(rng: np.random.Generator, n_trials: int, sigma_day: float) -> Day:
-    """One journey. ``CROSSMODEL_ROUTE=mixed`` selects routes with calm and provoking stretches."""
-    if os.environ.get("CROSSMODEL_ROUTE", "") == "mixed":
+@lru_cache(maxsize=1)
+def planned_amplitudes(folder: Path = PLANNED_ROUTES) -> dict[str, np.ndarray]:
+    """Amplitude per trial of every route that ``msbench routes build`` planned."""
+    from ..routes import load_route, trial_amplitudes
+
+    files = sorted(folder.glob("*/*.csv"))
+    if not files:
+        raise FileNotFoundError(f"no planned routes in {folder}; run `msbench routes build`")
+    return {p.stem: trial_amplitudes(load_route(p), TRIAL_S, amplitude=True) for p in files}
+
+
+def planned_route(n_trials: int, rng: np.random.Generator) -> np.ndarray:
+    """One planned route, drawn at random and driven again from its start until the journey ends."""
+    routes = planned_amplitudes()
+    return np.resize(routes[list(routes)[int(rng.integers(len(routes)))]], n_trials)
+
+
+def sample_day(
+    rng: np.random.Generator, n_trials: int, sigma_day: float, route: str = "default"
+) -> Day:
+    """One journey on a route of ``ROUTES``.
+
+    ``default`` has slow variation without calm stretches, ``mixed`` alternates calm and
+    provoking stretches, and ``planned`` draws one of the planned real routes.
+    """
+    if route == "mixed":
         amp = mixed_route(n_trials, rng)
-    else:
+    elif route == "planned":
+        amp = planned_route(n_trials, rng)
+    elif route == "default":
         amp = sample_journey(n_trials, rng, *AMPLITUDE).amplitude
+    else:
+        raise ValueError(f"route must be one of {ROUTES}")
     return Day(amp, float(np.exp(rng.normal(0.0, sigma_day))), rng.normal(0.0, 0.5, n_trials),
                rng.normal(0.0, 0.3, n_trials))  # fmt: skip
 
@@ -181,6 +209,9 @@ class Belief:
     for every generator except in the k1 dimension of ``oman``.
     """
 
+    now, later = GRID, LATER
+    """Intensities that a plan may set for the coming trial and for the rest of the horizon."""
+
     def __init__(self, rng, n, prior_log_k1, tau1, tau2, p=0.4, sd_pc_prior=0.15, rating_sd=0.8,
                  scale_e=1.0, d_prior=0.85, learn_disruption=False):  # fmt: skip
         self.learn_disruption = learn_disruption
@@ -190,7 +221,7 @@ class Belief:
         cov = np.array([[var + sd_pc_prior**2, var], [var, var + sd_pc_prior**2]])
         self.e = rng.multivariate_normal(scale_e * np.asarray(MU_E), scale_e**2 * cov, n)
         self.logw = np.zeros(n)
-        self.sos_s, self.sos_f = _lag2_sos(tau2, FS), _lag2_sos(tau1, FS)
+        self.map = trial_map(tau2, tau1, FS, N_T)
         self.d_num, self.d_den = d_prior * 0.25, 0.25
         self.reset_state()
 
@@ -202,8 +233,8 @@ class Belief:
         return b
 
     def reset_state(self) -> None:
-        self.zs = np.zeros((self.sos_s.shape[0], self.n, 2))
-        self.zf = np.zeros((self.sos_f.shape[0], self.n, 2))
+        self.zs = np.zeros((self.n, 2))
+        self.zf = np.zeros((self.n, 2))
 
     @property
     def w(self) -> np.ndarray:
@@ -219,18 +250,17 @@ class Belief:
         self.logw = np.zeros(self.n)
         self.reset_state()
 
-    def _run(self, drive, zs, zf, k1):
-        u_s, zs = signal.sosfilt(self.sos_s, drive, axis=-1, zi=zs)
-        u_f, zf = signal.sosfilt(self.sos_f, drive * u_s, axis=-1, zi=zf)
-        misc = np.maximum(u_s + k1[:, None] * u_f, 0.0) ** self.p
-        return misc, zs, zf
+    def _trial(self, drive, zs, zf, k1):
+        """Predicted MISC at the end of one trial of constant drive, and the new states."""
+        u_s, u_f, zs, zf = self.map.advance(zs, zf, drive)
+        return np.maximum(u_s + k1 * u_f, 0.0) ** self.p, zs, zf
 
     def observe(self, f, x, amp, rating, dis_rating) -> None:
-        drive = np.repeat((amp * np.maximum(1.0 - self.e[:, f] * x, 0.0))[:, None], N_T, axis=1)
-        misc, self.zs, self.zf = self._run(drive, self.zs, self.zf, np.exp(self.logk1))
-        m = misc[:, -1]
-        hi = norm.cdf((rating + 0.5 - m) / self.rating_sd)
-        lo = norm.cdf((rating - 0.5 - m) / self.rating_sd)
+        drive = amp * np.maximum(1.0 - self.e[:, f] * x, 0.0)
+        m, self.zs, self.zf = self._trial(drive, self.zs, self.zf, np.exp(self.logk1))
+        # Ratings are clipped to the scale, so 0 and 10 collect the whole tail beyond them.
+        hi = norm.cdf((rating + 0.5 - m) / self.rating_sd) if rating < 10 else 1.0
+        lo = norm.cdf((rating - 0.5 - m) / self.rating_sd) if rating > 0 else 0.0
         self.logw += np.log(np.maximum(hi - lo, 1e-12))
         # The road protocol collects no per-trial disruption rating, so the disruption
         # weight stays at its population value (d_prior) unless learn_disruption is set.
@@ -246,25 +276,23 @@ class Belief:
         a provoking one (route preview). The first intensity of the cheapest plan is applied.
         """
         amps = np.asarray(preview[:horizon], dtype=float)
-        h = amps.size
-        ends = np.arange(1, h + 1) * N_T - 1
         d_hat = self.d_num / self.d_den
-        x_now, x_rest = np.meshgrid(GRID, LATER, indexing="ij")
+        x_now, x_rest = np.meshgrid(self.now, self.later, indexing="ij")
         x_now, x_rest = x_now.ravel(), x_rest.ravel()
-        seq = np.column_stack([x_now] + [x_rest] * (h - 1))
-        m = seq.shape[0]
         best, best_cost = (families[0], 0.0), np.inf
         draws = self.rng.choice(self.n, size=n_draws, p=self.w)
+        k1 = np.exp(self.logk1[draws])[:, None]
         for f in families:
-            cost = d_hat * np.square(seq).sum(axis=1)
-            for j in draws:
-                e = self.e[j, f] if eff is None else eff
-                drive = np.repeat(np.maximum(1.0 - e * seq, 0.0) * amps[None, :], N_T, axis=1)
-                zs = np.repeat(self.zs[:, j : j + 1], m, axis=1)
-                zf = np.repeat(self.zf[:, j : j + 1], m, axis=1)
-                k1 = np.full(m, np.exp(self.logk1[j]))
-                misc, _, _ = self._run(drive, zs, zf, k1)
-                cost = cost + misc[:, ends].sum(axis=1) / n_draws
+            e = self.e[draws, f][:, None] if eff is None else eff
+            zs, zf = self.zs[draws][:, None, :], self.zf[draws][:, None, :]
+            cost = d_hat * (np.square(x_now) + (amps.size - 1) * np.square(x_rest))
+            for t, amp in enumerate(amps):
+                drive = np.broadcast_to(
+                    amp * np.maximum(1.0 - e * (x_rest if t else x_now), 0.0),
+                    (n_draws, x_now.size),
+                )
+                misc, zs, zf = self._trial(drive, zs, zf, k1)
+                cost = cost + misc.mean(axis=0)
             i = int(np.argmin(cost))
             if cost[i] < best_cost:
                 best, best_cost = (f, float(x_now[i])), float(cost[i])
@@ -312,12 +340,12 @@ class Constant:
 # ---------------------------------------------------------------- one passenger
 def simulate(args) -> dict:
     (seed, generator, sigma_pc, sigma_day, fit, prior, tau1, tau2, x_pop, r, n_trials, n_learn,
-     n_particles) = args  # fmt: skip
+     n_particles, route) = args  # fmt: skip
     rng = np.random.default_rng(seed)
     truth = sample_truth(generator, fit, sigma_pc, rng)
-    calib = sample_day(rng, n_trials, sigma_day)
-    learn = [sample_day(rng, n_trials, sigma_day) for _ in range(n_learn)]
-    evals = [sample_day(rng, n_trials, sigma_day) for _ in range(2)]
+    calib = sample_day(rng, n_trials, sigma_day, route)
+    learn = [sample_day(rng, n_trials, sigma_day, route) for _ in range(n_learn)]
+    evals = [sample_day(rng, n_trials, sigma_day, route) for _ in range(2)]
     sd_k1 = max(sigma_day, 0.05)
 
     belief = Belief(np.random.default_rng(seed + 1), n_particles, prior, tau1, tau2, scale_e=r)
@@ -394,13 +422,15 @@ class _Calibration:
 
 
 # ---------------------------------------------------------------- population policy
-def population_intensity(generator, sigma_pc, sigma_day, fits, n_trials, n=150, seed=99) -> float:
+def population_intensity(
+    generator, sigma_pc, sigma_day, fits, n_trials, route="default", n=150, seed=99
+) -> float:
     """Constant intensity of family A with the lowest mean true cost in the population."""
     rng = np.random.default_rng(seed)
     totals = np.zeros(GRID.size)
     for _ in range(n):
         truth = sample_truth(generator, fits.iloc[int(rng.integers(len(fits)))], sigma_pc, rng)
-        day = sample_day(rng, n_trials, sigma_day)
+        day = sample_day(rng, n_trials, sigma_day, route)
         for i, x in enumerate(GRID):
             totals[i] += run_journey(truth, day, Constant(0, float(x)))
     return float(GRID[int(np.argmin(totals))])
@@ -416,11 +446,11 @@ def calibrate_cell(args) -> tuple[float, float]:
     data (WP2): it is the value that gives the population controller the lowest
     mean cost on a separate sample of passengers.
     """
-    generator, sigma_pc, sigma_day, fits, prior, tau1, tau2, n_trials = args
-    x_pop = population_intensity(generator, sigma_pc, sigma_day, fits, n_trials)
+    generator, sigma_pc, sigma_day, fits, prior, tau1, tau2, n_trials, route = args
+    x_pop = population_intensity(generator, sigma_pc, sigma_day, fits, n_trials, route)
     rng = np.random.default_rng(98)
     sample = [(sample_truth(generator, fits.iloc[int(rng.integers(len(fits)))], sigma_pc, rng),
-               sample_day(rng, n_trials, sigma_day)) for _ in range(60)]  # fmt: skip
+               sample_day(rng, n_trials, sigma_day, route)) for _ in range(60)]  # fmt: skip
     totals = []
     for r in SCALES:
         total = 0.0
@@ -496,10 +526,11 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--workers", type=int, default=max((os.cpu_count() or 2) - 2, 1))
     ap.add_argument("--out", type=Path, default=Path("results/crossmodel"))
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--route", choices=ROUTES, default="default")
     a = ap.parse_args(argv)
 
     t0 = time.time()
-    fits = usable_fits(individual_oman_fits())
+    fits = usable_fit_table()
     log_k1 = np.log(fits.k1.to_numpy())
     prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
     tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
@@ -507,7 +538,9 @@ def main(argv: list[str] | None = None) -> None:
     cells = [(gen, spc, sday) for gen in a.generators for spc in a.sigma_pc for sday in a.sigma_day]
     with ProcessPoolExecutor(max_workers=a.workers) as pool:
         calib = list(
-            pool.map(calibrate_cell, [(*c, fits, prior, tau1, tau2, a.trials) for c in cells])
+            pool.map(
+                calibrate_cell, [(*c, fits, prior, tau1, tau2, a.trials, a.route) for c in cells]
+            )
         )
         jobs, x_pops = [], {}
         for ci, ((gen, spc, sday), (x_pop, r)) in enumerate(zip(cells, calib, strict=True)):
@@ -519,7 +552,7 @@ def main(argv: list[str] | None = None) -> None:
                 fit = fits.iloc[int(rng.integers(len(fits)))]
                 seed = a.seed * 1_000_000 + ci * 1_000 + i
                 jobs.append((seed, gen, spc, sday, fit, prior, tau1, tau2, x_pop, r, a.trials,
-                             a.learn_journeys, a.particles))  # fmt: skip
+                             a.learn_journeys, a.particles, a.route))  # fmt: skip
         rows = list(pool.map(simulate, jobs, chunksize=4))
     frame = pd.DataFrame(rows)
     a.out.mkdir(parents=True, exist_ok=True)
@@ -534,7 +567,7 @@ def main(argv: list[str] | None = None) -> None:
         **run_environment(),
         "minutes": round((time.time() - t0) / 60.0, 1),
     }
-    (a.out / "run_info.json").write_text(json.dumps(info, indent=2))
+    (a.out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n")
     with pd.option_context("display.width", 200, "display.max_columns", 40):
         print(summary.round(3).to_string(index=False))
 

@@ -59,3 +59,27 @@ def summarise_task(
         "usable_time_s": usable,
         "usable_event": int(event),
     }
+
+
+def chance_of_early_end(
+    accuracy: float, n_questions: int, threshold: float = 0.70, window: int = 5
+) -> float:
+    """Probability that usable reading time ends although the reader never gets worse.
+
+    A reader who answers every question correctly with probability ``accuracy`` still has
+    runs of wrong answers. The function returns the exact probability that the share of
+    correct answers falls below ``threshold`` in any run of ``window`` answers.
+    """
+    # P[state]: no window has failed so far, and the bits of state are the last answers.
+    alive = {(): 1.0}
+    for _ in range(n_questions):
+        new: dict[tuple[int, ...], float] = {}
+        for state, p in alive.items():
+            for correct, q in ((1, accuracy), (0, 1.0 - accuracy)):
+                last = (*state, correct)
+                if len(last) == window and sum(last) / window < threshold:
+                    continue
+                key = last[-(window - 1) :] if window > 1 else ()
+                new[key] = new.get(key, 0.0) + p * q
+        alive = new
+    return 1.0 - sum(alive.values())
