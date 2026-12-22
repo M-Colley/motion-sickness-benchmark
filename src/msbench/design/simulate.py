@@ -47,7 +47,7 @@ from ..schema import Ratings, Session
 from . import g1
 from .h3 import ARMS, williams_sequences
 from .planning import Planning
-from .reading import summarise_task
+from .reading import EVENT_COLUMNS, summarise_task
 
 STUDIES = ("wp13", "wp23", "wp43")
 FS_MOTION = 10.0
@@ -209,16 +209,15 @@ def reading_events(
             break
         page += 1
         pid = f"p{page:03d}"
-        rows.append((t, "page_shown", pid, "", "", np.nan, np.nan))
-        rows.append((t + dur, "page_done", pid, "", "", np.nan, PAGE_WORDS))
+        rows.append((t, "page_shown", pid, "", "", np.nan, np.nan, np.nan))
+        rows.append((t + dur, "page_done", pid, "", "", np.nan, PAGE_WORDS, dur))
         p_ok = float(np.clip(0.92 - 0.06 * misc_s[min(int(t + dur), misc_s.size - 1)], 0.1, 0.95))
         ok = bool(rng.random() < p_ok)
         choice = "abcd"[0 if ok else int(rng.integers(1, 4))]
-        rows.append((t + dur + 4.0, "answer", pid, f"q{page:03d}", choice, float(ok), np.nan))
+        answer = (t + dur + 4.0, "answer", pid, f"q{page:03d}", choice, float(ok), np.nan, np.nan)
+        rows.append(answer)
         t += dur + 5.0
-    return pd.DataFrame(
-        rows, columns=["t", "event", "page_id", "q_id", "choice", "correct", "words"]
-    )
+    return pd.DataFrame(rows, columns=list(EVENT_COLUMNS))
 
 
 def _always(x: float):

@@ -296,6 +296,42 @@ def test_summarise_task():
     assert out["usable_event"] == 1 and out["usable_time_s"] == pytest.approx(48.0)
 
 
+def _two_pages(**columns) -> pd.DataFrame:
+    """Two pages of 150 words. The reader pauses for 60 s on the second one."""
+    log = pd.DataFrame(
+        [(0, "page_shown", "p1"), (40, "page_done", "p1"), (50, "page_shown", "p2"),
+         (150, "page_done", "p2"), (155, "answer", "p2")], columns=["t", "event", "page_id"]
+    )  # fmt: skip
+    log["words"] = np.where(log.event == "answer", np.nan, 150)
+    log["correct"] = np.where(log.event == "answer", 1.0, np.nan)
+    return log.assign(**columns)
+
+
+def test_paused_time_is_no_reading_time():
+    # 300 words in 40 s and 100 - 60 s
+    counted = _two_pages(read_s=[None, 40.0, None, 40.0, None])
+    assert summarise_task(counted, 0.0, 200.0, False)["wpm"] == pytest.approx(225.0)
+    # A page without counted seconds falls back to the time stamps.
+    partly = _two_pages(read_s=[None, None, None, 40.0, None])
+    assert summarise_task(partly, 0.0, 200.0, False)["wpm"] == pytest.approx(225.0)
+    old_log = summarise_task(_two_pages(), 0.0, 200.0, False, pauses=[(70.0, 130.0)])
+    assert old_log["wpm"] == pytest.approx(225.0)
+    empty = _two_pages(read_s=[None] * 5)
+    assert summarise_task(empty, 0.0, 200.0, False)["reading_min"] == pytest.approx(140 / 60)
+
+
+def test_a_page_that_comes_up_again_is_read_twice():
+    # The tablet restarts at 170 s while the third reading of page p1 is open.
+    times = {"page_shown": [0, 50, 160, 180], "page_done": [40, 90, 220]}
+    events = pd.DataFrame(
+        [(t, kind, "p1", 150) for kind, ts in times.items() for t in ts],
+        columns=["t", "event", "page_id", "words"],
+    ).assign(correct=np.nan)
+    out = summarise_task(events, 0.0, 300.0, False)
+    assert out["words"] == 450
+    assert out["reading_min"] == pytest.approx(3 * 40 / 60)
+
+
 def test_chance_of_early_end_matches_monte_carlo():
     correct = np.random.default_rng(0).random((40_000, 39)) < 0.92
     runs = np.lib.stride_tricks.sliding_window_view(correct, 5, axis=1).sum(-1)
