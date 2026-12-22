@@ -350,9 +350,10 @@ class GreyBoxPolicy(Policy):
 
 
 def _weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs: tuple[float, ...]):
+    """Quantiles at mid-point ranks. ``weights`` sum to one."""
     order = np.argsort(values)
-    cum = np.cumsum(weights[order]) - 0.5 * weights[order]
-    return np.interp(qs, cum / cum[-1], values[order])
+    ranks = np.cumsum(weights[order]) - 0.5 * weights[order]
+    return np.interp(qs, ranks, values[order])
 
 
 @dataclass

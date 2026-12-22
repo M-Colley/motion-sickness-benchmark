@@ -4,7 +4,13 @@ import numpy as np
 import pytest
 
 from msbench.closedloop.environment import Context, CueEnv, Journey, Passenger
-from msbench.closedloop.policies import FixedPolicy, GreyBoxPolicy, RandomPolicy, RiskBoundedPolicy
+from msbench.closedloop.policies import (
+    FixedPolicy,
+    GreyBoxPolicy,
+    RandomPolicy,
+    RiskBoundedPolicy,
+    _weighted_quantiles,
+)
 
 PASSENGER = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.3)
 JOURNEY = Journey(amplitude=np.full(12, 1.5))
@@ -318,6 +324,16 @@ def test_risk_bounded_exceedance_falls_with_intensity():
     for f in policy.forecasts:
         assert np.all(np.diff(f["exceed"]) <= 1e-12)
         assert f["q05"] <= f["mean"] <= f["q95"]
+
+
+def test_weighted_quantiles_treat_both_tails_alike():
+    values, equal = np.arange(5.0), np.full(5, 0.2)
+    assert _weighted_quantiles(values, equal, (0.5,)) == pytest.approx([2.0])
+    # The rank of a value is the weight below it plus half its own, 0.6 + 0.1 for the value 2.
+    unequal = np.array([0.4, 0.2, 0.2, 0.2])
+    assert _weighted_quantiles(values[:4], unequal, (0.7,)) == pytest.approx([2.0])
+    low, high = _weighted_quantiles(values, equal, (0.2, 0.8))
+    assert low + high == pytest.approx(values[0] + values[-1])
 
 
 def test_risk_bounded_is_deterministic_and_registered():
