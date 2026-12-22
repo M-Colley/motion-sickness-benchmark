@@ -58,7 +58,10 @@ RUNS = (
     Run(
         "prediction",
         1,
-        ("msbench.cli run --tiers published structure automl --out results/prediction",),
+        (
+            "msbench.cli run --tiers published structure automl --workers WORKERS"
+            " --out results/prediction",
+        ),
     ),
     Run("population", 1, ("msbench.cli population",)),
     Run(
@@ -115,8 +118,10 @@ def execute(run: Run, python: str, workers: int) -> bool:
     paths = [str(ROOT / "src"), os.environ.get("PYTHONPATH", "")]
     env = {"SOURCE_DATE_EPOCH": "0"} | os.environ  # equal figures give equal PDF files
     env |= {"PYTHONPATH": os.pathsep.join(filter(None, paths)), "PYTHONUTF8": "1"}
-    if run.name != "prediction":  # AutoGluon uses threads, the other runs use processes
-        env |= dict.fromkeys(("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"), "1")
+    threads = ["OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"]
+    if run.name != "prediction":  # the learners of AutoGluon use OpenMP threads
+        threads.append("OMP_NUM_THREADS")
+    env |= dict.fromkeys(threads, "1")  # the runs use processes
     start = time.time()
     with log.open("w", encoding="utf-8") as out:
         for command in run.commands:
