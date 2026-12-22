@@ -33,7 +33,7 @@ import pandas as pd
 
 from .. import metrics
 from ..entrants import TIME_UNIT
-from ..population import individual_oman_entrant, individual_oman_fits
+from ..population import individual_oman_entrant, usable_fit_table
 from .environment import CueEnv, Journey, Passenger, sample_journey, sample_passengers
 
 _BASE = dict(
@@ -234,7 +234,7 @@ def run_experiment(
     workers: int | None = None,
 ) -> pd.DataFrame:
     cfg = SCENARIOS[scenario]
-    fits = usable_fits(individual_oman_fits())
+    fits = usable_fit_table()
     rng = np.random.default_rng(seed)
     passengers = sample_passengers(
         fits,

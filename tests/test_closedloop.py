@@ -205,6 +205,20 @@ def test_run_info_names_the_optimiser_packages():
     assert "motion-sickness-benchmark" in info["packages"]
 
 
+def test_experiment_reads_the_passengers_from_the_committed_table(monkeypatch):
+    """A run needs no raw data, and its passengers do not depend on a new fit."""
+    pytest.importorskip("torch")
+    from msbench import population
+    from msbench.closedloop.experiment import run_experiment
+
+    def no_data(dataset):
+        raise AssertionError(f"the run asked for the raw data of {dataset}")
+
+    monkeypatch.setattr(population, "get_dataset", no_data)
+    frame = run_experiment("base", 2, ("none",), workers=1)
+    assert frame.passenger.tolist() == [0, 1]
+
+
 def test_usable_fits_drop_values_at_a_search_bound():
     import pandas as pd
 
