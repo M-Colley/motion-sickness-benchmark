@@ -50,10 +50,15 @@ def test_same_cue_gives_different_rating_later():
 
 
 def test_noise_is_common_across_policies():
-    env_a, a = run(FixedPolicy(0.3), seed=11)
-    env_b, b = run(FixedPolicy(0.3), seed=11)
-    assert [r.rating for r in a] == [r.rating for r in b]
-    assert np.allclose(env_a._rating_noise, env_b._rating_noise)
+    """On a still road MISC is 0 under every cue, so the reports show the noise alone."""
+    passenger = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.0,
+                          rating_noise=3.0)  # fmt: skip
+    still = Journey(amplitude=np.zeros(12))
+    _, weak = run(FixedPolicy(0.3), passenger, still, seed=11)
+    _, strong = run(FixedPolicy(0.9), passenger, still, seed=11)
+    assert [r.rating for r in weak] == [r.rating for r in strong]
+    assert [r.disruption for r in weak] == [r.disruption for r in strong]
+    assert any(r.rating > 0 for r in weak) and any(r.disruption > 0 for r in weak)
 
 
 def test_stop_rule_ends_the_journey():
@@ -86,7 +91,8 @@ def test_greybox_learns_efficacy_and_disruption():
         policy.observe(ctx, result)
     post = policy.posterior_mean()
     assert post["disruption"] == pytest.approx(0.3, abs=0.25)
-    assert post["efficacy"] > 0.25  # prior mean is 0.3 on [-0.2, 0.8]; data pull it up
+    # The prior mean is 0.3. A learner that ignores the cue stays there, the ratings pull it up.
+    assert post["efficacy"] > 0.35
     assert post["ess"] < policy.n_particles
 
 

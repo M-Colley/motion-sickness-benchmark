@@ -186,11 +186,15 @@ def test_matched_arm_has_the_disruption_cost_of_the_controller():
 
 
 def test_on_off_arm_uses_only_two_levels():
-    """With levels 0 and 1, the mean intensity equals the mean squared intensity."""
-    belief = cm.Belief(np.random.default_rng(5), 50, PRIOR, 55.0, 650.0, sigma_day=0.3)
-    belief.now = belief.later = np.array([0.0, 1.0])
-    policy = cm.Controller(belief, 0, 0.3)
-    assert {policy.suggest(0, np.full(5, a))[1] for a in (0.05, 0.5, 1.0, 2.0)} <= {0.0, 1.0}
+    """With levels 0 and 1, the mean squared intensity equals the mean intensity.
+
+    The disruption cost is proportional to the first, so its ratio to the dose is that of the
+    arm that is always on. The arm has to switch, or the ratio shows nothing.
+    """
+    rows = arm_rows().set_index(["arm", "journey"])
+    full, on_off = rows.loc["full"], rows.loc["on_off"]
+    assert np.allclose(on_off.disruption / on_off.dose, full.disruption / full.dose)
+    assert on_off.dose.between(0.0, 1.0, inclusive="neither").all()
 
 
 def test_risk_rule_uses_the_lowest_intensity_that_keeps_the_limit():
