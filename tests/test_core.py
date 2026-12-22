@@ -240,30 +240,33 @@ def test_forecast_pairs_stay_inside_one_phase():
     assert {"mae", "mae_anchored", "mae_persistence", "onset_auc"} <= set(res.scores.columns)
 
 
-def test_forecast_pairs_have_no_switch_of_the_motion_between_them():
-    """Motion from 0 to 300 s and from 600 to 900 s, one rating per minute, horizon 120 s."""
-    t = np.arange(-60.0, 1201.0, 60.0)
-    session = Session(
-        dataset="d",
-        participant="P",
-        session="S",
-        ratings=Ratings(t=t, value=np.zeros(t.size), scale="misc"),
-        motion_on=((0.0, 300.0), (600.0, 900.0)),
-        duration=1200.0,
-        t0=-60.0,
+def forecast_pairs(t: np.ndarray, motion_on: tuple, horizons: tuple[float, ...]) -> pd.DataFrame:
+    """Forecast pairs of one session with ratings at the times ``t``."""
+    ratings = Ratings(t=t, value=np.zeros(t.size), scale="misc")
+    session = Session("d", "P", "S", ratings, motion_on, duration=float(t[-1]), t0=float(t[0]))
+    table = RatingTable.from_sessions([session])
+    folds = {"P": (0.0, np.ones(t.size))}
+    results = score_folds(
+        table, [session], folds, pd.DataFrame(), protocols=("forecast",), horizons=horizons
     )
-    pairs = score_folds(
-        RatingTable.from_sessions([session]),
-        [session],
-        {"P": (0.0, np.ones(t.size))},
-        pd.DataFrame(),
-        protocols=("forecast",),
-        horizons=(120.0,),
-    )["forecast"].predictions
+    return results["forecast"].predictions
+
+
+def test_forecast_pairs_have_no_switch_of_the_motion_between_them():
+    # One rating per minute. The motion is on from 0 to 300 s and from 600 to 900 s.
+    t = np.arange(-60.0, 1201.0, 60.0)
+    pairs = forecast_pairs(t, ((0.0, 300.0), (600.0, 900.0)), (120.0,))
     # A rating at a switch is the last target of one phase and the first start of the next one.
     starts = pairs.groupby("moving")["t_now"].apply(list)
     assert starts[True] == [0.0, 60.0, 120.0, 180.0, 600.0, 660.0, 720.0, 780.0]
     assert starts[False] == [300.0, 360.0, 420.0, 480.0, 900.0, 960.0, 1020.0, 1080.0]
+
+
+def test_forecast_targets_lie_within_one_second_of_the_horizon():
+    # 119.5 s is within 1 s of 120 s, and 301.5 s is not within 1 s of 300 s.
+    t = np.array([0.0, 119.5, 301.5, 600.0])
+    pairs = forecast_pairs(t, ((0.0, 600.0),), (120.0, 300.0, 600.0))
+    assert pairs[["t_now", "horizon"]].to_numpy().tolist() == [[0.0, 120.0], [0.0, 600.0]]
 
 
 def test_vertical_only_model_is_not_applicable_to_horizontal_motion():

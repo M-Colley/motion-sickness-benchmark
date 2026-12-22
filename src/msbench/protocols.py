@@ -266,13 +266,16 @@ def _forecast_session(
     for i in range(t.size):
         if t[i] < 0:
             continue
-        past = t <= t[i]
+        past = slice(np.searchsorted(t, t[i], side="right"))
         gain = fit_gain(base[past], obs[past], prior_weight=prior_weight)
         for h in horizons:
-            j = np.flatnonzero(np.isclose(t, t[i] + h, atol=1.0))
-            if j.size == 0 or phase_target[j[0]] != phase_now[i]:
+            # The rating times are sorted, so a bisection finds the first one within the
+            # tolerance of np.isclose with atol = 1 s.
+            target = t[i] + h
+            tol = 1.0 + 1e-5 * target
+            j = np.searchsorted(t, target - tol)
+            if j == t.size or t[j] > target + tol or phase_target[j] != phase_now[i]:
                 continue
-            j = int(j[0])
             rows.append(
                 {
                     "participant": session.participant,
