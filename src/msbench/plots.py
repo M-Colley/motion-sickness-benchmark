@@ -8,6 +8,7 @@ counterpart in the CSV files it is drawn from.
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -71,6 +72,11 @@ def _save(fig, path: Path) -> Path:
     return path
 
 
+def _left_out(path: Path, reason: str) -> None:
+    """Say why a figure is missing although its result table exists."""
+    print(f"{path.name} left out: {reason}", file=sys.stderr)
+
+
 def plot_leaderboard(
     summary: pd.DataFrame, dataset: str, protocol: str, path: Path, top: int = 12
 ) -> Path:
@@ -106,8 +112,12 @@ def plot_leaderboard(
     return _save(fig, path)
 
 
-def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path:
-    """Error relative to the clock baseline: model choice versus a personal gain."""
+def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path | None:
+    """Error relative to the clock baseline: model choice versus a personal gain.
+
+    A dataset needs scores of the clock under ``lopo`` and ``personal``. Without
+    any such dataset there is no figure.
+    """
     import matplotlib.pyplot as plt
 
     _style()
@@ -116,9 +126,10 @@ def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path:
     for dataset, g in summary.groupby("dataset", sort=False):
         lopo = g[g.protocol == "lopo"]
         personal = g[g.protocol == "personal"]
-        if lopo.empty or personal.empty:
+        clock, clock_personal = (t.rmse[t.entrant == "baseline_clock"] for t in (lopo, personal))
+        if clock.empty or clock_personal.empty:
             continue
-        ref = float(lopo[lopo.entrant == "baseline_clock"].rmse.iloc[0])
+        ref = float(clock.iloc[0])
         best = lopo.sort_values("rmse").iloc[0]
         best_personal = personal.sort_values("rmse")
         rows.append(
@@ -126,11 +137,13 @@ def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path:
                 "dataset": dataset,
                 "clock": 1.0,
                 "best_model": best.rmse / ref,
-                "clock_personal": float(personal[personal.entrant == "baseline_clock"].rmse.iloc[0])
-                / ref,
+                "clock_personal": float(clock_personal.iloc[0]) / ref,
                 "best_personal": float(best_personal.rmse.iloc[0]) / ref,
             }
         )
+    if not rows:
+        _left_out(path, "no dataset has lopo and personal scores of baseline_clock")
+        return None
     table = pd.DataFrame(rows)
     fig, ax = plt.subplots(figsize=(6.6, 0.62 * len(table) + 1.5))
     y = np.arange(len(table))[::-1]
@@ -158,17 +171,24 @@ def plot_personalisation(summary: pd.DataFrame, path: Path) -> Path:
     return _save(fig, path)
 
 
-def plot_forecast(forecast: pd.DataFrame, path: Path, entrant: str = "oman_power|exposure") -> Path:
+def plot_forecast(
+    forecast: pd.DataFrame, path: Path, entrant: str = "oman_power|exposure"
+) -> Path | None:
     """Forecast error against horizon for one fixed entrant and for persistence.
 
     The model forecast is the current rating plus the predicted change, with a
-    personal gain updated from the ratings of the running session.
+    personal gain updated from the ratings of the running session. Without
+    forecasts of the entrant there is no figure.
     """
     import matplotlib.pyplot as plt
 
     _style()
     forecast = forecast[forecast.entrant == entrant]
-    datasets = [d for d in DATASET_LABEL if d in set(forecast.dataset)]
+    if forecast.empty:
+        _left_out(path, f"no forecasts of {entrant}")
+        return None
+    scored = set(forecast.dataset)
+    datasets = [d for d in DATASET_LABEL if d in scored] + sorted(scored - set(DATASET_LABEL))
     fig, axes = plt.subplots(1, len(datasets), figsize=(2.5 * len(datasets), 2.7), squeeze=False)
     for ax, dataset in zip(axes[0], datasets, strict=True):
         g = forecast[forecast.dataset == dataset].sort_values("horizon")
@@ -257,7 +277,7 @@ def plot_closedloop(summary: pd.DataFrame, path: Path) -> Path:
 
 
 def make_figures(results: Path, out: Path | None = None) -> list[Path]:
-    """Draw every figure for which the result tables exist."""
+    """Draw every figure for which the result tables exist and hold its entrants."""
     results = Path(results)
     out = Path(out) if out is not None else results / "figures"
     made = []
@@ -265,7 +285,7 @@ def make_figures(results: Path, out: Path | None = None) -> list[Path]:
     if summary_path.exists():
         summary = pd.read_csv(summary_path)
         made.append(plot_personalisation(summary, out / "personalisation.png"))
-        for dataset in dict.fromkeys(summary.dataset):
+        for dataset in dict.fromkeys(summary.dataset[summary.protocol == "lopo"]):
             made.append(
                 plot_leaderboard(summary, dataset, "lopo", out / f"leaderboard_{dataset}_lopo.png")
             )
@@ -275,4 +295,4 @@ def make_figures(results: Path, out: Path | None = None) -> list[Path]:
     closed_path = results / "closedloop" / "summary.csv"
     if closed_path.exists():
         made.append(plot_closedloop(pd.read_csv(closed_path), out / "closedloop.png"))
-    return made
+    return [path for path in made if path is not None]

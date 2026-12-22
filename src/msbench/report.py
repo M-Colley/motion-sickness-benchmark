@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pandas as pd
@@ -32,6 +33,18 @@ def _ranked(g: pd.DataFrame, col: str, ascending: bool = True) -> pd.DataFrame:
     return g.assign(partial=partial).sort_values(by, ascending=[True, ascending, True])
 
 
+def _clock_and_best(ranked: pd.DataFrame, protocol: str) -> dict[str, float | str]:
+    """Errors of the clock and of the best entrant under a protocol, as far as they ran."""
+    out = {}
+    clock = ranked.rmse[ranked.entrant == "baseline_clock"]
+    if not clock.empty:
+        out[f"clock_{protocol}"] = float(clock.iloc[0])
+    if not ranked.empty:
+        out[f"best_{protocol}"] = float(ranked.rmse.iloc[0])
+        out[f"best_{protocol}_entrant"] = ranked.entrant.iloc[0]
+    return out
+
+
 def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     """One row per dataset with the comparisons that the documentation quotes.
 
@@ -45,39 +58,29 @@ def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
     a table. Persistence is the one of the selected entrant, because entrants can
     cover different sessions. The AutoML baseline is reported in its own columns
     (``automl_lopo``, ``automl_personal``), so that the model comparisons do not
-    change meaning when it runs.
+    change meaning when it runs. A run can hold a part of the entrants and
+    protocols. The columns that need a missing one are left out.
     """
     automl = tables["summary"][tables["summary"].family == "automl"]
     summary = tables["summary"][tables["summary"].family != "automl"]
     forecast = tables.get("forecast_summary")
     if forecast is not None:
         forecast = forecast[forecast.family != "automl"]
-    rows = []
+    rows, without_clock = [], []
     for dataset, g in summary.groupby("dataset", sort=False):
-        lopo = _ranked(g[g.protocol == "lopo"], "rmse")
-        personal = _ranked(g[g.protocol == "personal"], "rmse")
-        clock = float(lopo[lopo.entrant == "baseline_clock"].rmse.iloc[0])
-        row = {
-            "dataset": dataset,
-            "n_participants": int(lopo.n_participants.max()),
-            "clock_lopo": clock,
-            "best_lopo": float(lopo.rmse.iloc[0]),
-            "best_lopo_entrant": lopo.entrant.iloc[0],
-            "model_gain": 1.0 - float(lopo.rmse.iloc[0]) / clock,
-        }
+        row = {"dataset": dataset, "n_participants": int(g.n_participants.max())}
+        row |= _clock_and_best(_ranked(g[g.protocol == "lopo"], "rmse"), "lopo")
+        if "clock_lopo" in row:
+            row["model_gain"] = 1.0 - row["best_lopo"] / row["clock_lopo"]
+        else:
+            without_clock.append(dataset)
         for protocol in ("lopo", "personal"):
             a = automl[(automl.dataset == dataset) & (automl.protocol == protocol)]
             if not a.empty:
                 row[f"automl_{protocol}"] = float(a.rmse.iloc[0])
-        if not personal.empty:
-            row |= {
-                "clock_personal": float(
-                    personal[personal.entrant == "baseline_clock"].rmse.iloc[0]
-                ),
-                "best_personal": float(personal.rmse.iloc[0]),
-                "best_personal_entrant": personal.entrant.iloc[0],
-                "personal_gain": 1.0 - float(personal.rmse.iloc[0]) / float(lopo.rmse.iloc[0]),
-            }
+        row |= _clock_and_best(_ranked(g[g.protocol == "personal"], "rmse"), "personal")
+        if "best_personal" in row and "best_lopo" in row:
+            row["personal_gain"] = 1.0 - row["best_personal"] / row["best_lopo"]
         if forecast is not None:
             f = forecast[forecast.dataset == dataset]
             for horizon, fh in f.groupby("horizon"):
@@ -96,6 +99,12 @@ def key_numbers(tables: dict[str, pd.DataFrame]) -> pd.DataFrame:
                     f"onset_auc_persistence_{tag}": detector.onset_auc_persistence,
                 }
         rows.append(row)
+    if without_clock:
+        print(
+            f"key numbers: no lopo score of baseline_clock on {', '.join(without_clock)}, "
+            "columns that need it are left out",
+            file=sys.stderr,
+        )
     return pd.DataFrame(rows)
 
 

@@ -1,4 +1,4 @@
-"""Vision figure: runtime, determinism and annotation numbers."""
+"""Vision figure: runtime, determinism and annotation numbers. Result figures: missing input."""
 
 import json
 import time
@@ -7,6 +7,7 @@ import pandas as pd
 import pytest
 
 from msbench.figures import vision_journey as vj
+from msbench.plots import make_figures
 
 
 def test_vision_journey(tmp_path):
@@ -27,6 +28,39 @@ def test_vision_journey(tmp_path):
     assert info["annotations"]["cue_saved_pct"] == pytest.approx(saved)
     assert info["annotations"]["mean_misc_difference"] == pytest.approx(diff)
     assert len(table) == vj.N_TRIALS
+
+
+def write_results(root, protocols: tuple[str, ...], entrants: tuple[str, ...]) -> None:
+    """Result tables of a dataset that the plots have no label for."""
+    interval = {"rmse": 1.0, "rmse_lo": 0.9, "rmse_hi": 1.1}
+    summary = [
+        {"dataset": "own", "protocol": p, "entrant": e, "family": "structure", **interval}
+        for p in protocols
+        for e in entrants
+    ]
+    maes = {f"{c}{s}": 1.0 for c in ("mae_anchored", "mae_persistence") for s in ("", "_lo", "_hi")}
+    forecast = [{"dataset": "own", "horizon": 120.0, "entrant": e, **maes} for e in entrants]
+    (root / "prediction").mkdir(parents=True)
+    pd.DataFrame(summary).to_csv(root / "prediction" / "summary.csv", index=False)
+    pd.DataFrame(forecast).to_csv(root / "prediction" / "forecast_summary.csv", index=False)
+
+
+def test_figures_without_their_reference_are_left_out(tmp_path, capsys):
+    write_results(tmp_path / "lopo", ("lopo",), ("baseline_clock", "leaky_dose|exposure"))
+    made = make_figures(tmp_path / "lopo")
+    assert [p.name for p in made] == ["leaderboard_own_lopo.png"]
+    assert [line.split()[0] for line in capsys.readouterr().err.splitlines()] == [
+        "personalisation.png",
+        "forecast.png",
+    ]
+    write_results(tmp_path / "personal", ("personal",), ("baseline_clock",))
+    assert make_figures(tmp_path / "personal") == []
+
+
+def test_figures_of_a_dataset_without_a_label(tmp_path):
+    write_results(tmp_path, ("lopo", "personal"), ("baseline_clock", "oman_power|exposure"))
+    names = {p.name for p in make_figures(tmp_path) if p.stat().st_size > 0}
+    assert names == {"personalisation.png", "leaderboard_own_lopo.png", "forecast.png"}
 
 
 def test_figures_cli_keeps_all_default():

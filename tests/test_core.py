@@ -674,6 +674,41 @@ def test_persistence_belongs_to_the_selected_forecast(tmp_path):
     assert "Persistence: MAE 0.50 to 1.20, onset AUC 0.60 to 0.97 (entrants" in text
 
 
+def test_key_numbers_leave_out_the_columns_without_a_reference(capsys):
+    lopo = {"dataset": "d", "protocol": "lopo", "entrant": "model", "family": "structure"}
+    lopo |= {"n_participants": 10, "rmse": 2.0}
+    personal = lopo | {"protocol": "personal", "rmse": 1.5}
+    numbers = key_numbers({"summary": pd.DataFrame([lopo, personal])}).loc[0]
+    assert numbers.to_dict() == {
+        "dataset": "d",
+        "n_participants": 10,
+        "best_lopo": 2.0,
+        "best_lopo_entrant": "model",
+        "best_personal": 1.5,
+        "best_personal_entrant": "model",
+        "personal_gain": 0.25,
+    }
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and "baseline_clock" in lines[0]
+    numbers = key_numbers({"summary": pd.DataFrame([personal])}).loc[0]
+    assert list(numbers.index) == [
+        *("dataset", "n_participants", "best_personal", "best_personal_entrant")
+    ]
+
+
+def test_report_of_forecast_scores_alone(tmp_path, capsys):
+    from msbench.cli import main
+
+    row = {"dataset": "d", "horizon": 120.0, "entrant": "model", "n_participants": 10}
+    columns = ("mae", "mae_anchored", "mae_persistence")
+    columns += ("onset_auc_anchored", "onset_auc_persistence")
+    forecast = pd.DataFrame([row | dict.fromkeys(columns, 0.5)])
+    forecast.to_csv(tmp_path / "forecast_summary.csv", index=False)
+    main(["report", "--results", str(tmp_path)])
+    assert "horizon 2 min" in (tmp_path / "LEADERBOARD.md").read_text(encoding="utf-8")
+    assert "key_numbers.csv" in capsys.readouterr().err
+
+
 def test_autogluon_baseline_runs_under_the_protocols():
     pytest.importorskip("autogluon.tabular")
     from msbench.automl import run_autogluon

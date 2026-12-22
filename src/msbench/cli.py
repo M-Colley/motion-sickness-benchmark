@@ -7,6 +7,7 @@ Subcommands: ``list``, ``run``, ``population``, ``report``, ``figures``, ``desig
 from __future__ import annotations
 
 import argparse
+import sys
 from pathlib import Path
 
 from .dataset import available_datasets, cache_dir
@@ -93,6 +94,9 @@ def _report(args: argparse.Namespace) -> None:
     out = Path(args.results)
     tables = {p.stem: pd.read_csv(p) for p in out.glob("*.csv") if p.stem != "key_numbers"}
     write_leaderboard(tables, out / "LEADERBOARD.md")
+    if "summary" not in tables:
+        print("key_numbers.csv left out: the results hold no summary.csv", file=sys.stderr)
+        return
     numbers = key_numbers(tables)
     numbers.to_csv(out / "key_numbers.csv", index=False, float_format="%.4g")
     print(numbers.T.to_string())
