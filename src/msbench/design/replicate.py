@@ -27,7 +27,7 @@ class of the ``conflict`` forecaster, so the results for H1 are the best case.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from concurrent.futures import ProcessPoolExecutor
 from functools import partial
 from pathlib import Path
@@ -80,10 +80,14 @@ def _onset_min(journey: SimulatedJourney, plan: Planning) -> float:
 
 
 def trial_replicate(
-    seed: int, plan: Planning, profiles: dict[str, Path] | None = None, quick: bool = False
+    seed: int,
+    plan: Planning,
+    profiles: dict[str, Path] | None = None,
+    quick: bool = False,
+    log_rate_shift: float = 0.0,
 ) -> dict[str, float]:
     """One simulated WP4.3 trial: the H3 decision and every contrast."""
-    journeys = list(simulate_journeys("wp43", plan, seed, quick, profiles, ARMS))
+    journeys = list(simulate_journeys("wp43", plan, seed, quick, profiles, ARMS, log_rate_shift))
     table = _tables(journeys, plan)
     table["productive_min"] = table["usable_time_s"] / 60.0
     onset = pd.Series({(j.participant, j.session): _onset_min(j, plan) for j in journeys})
@@ -126,14 +130,15 @@ def _session(journey: SimulatedJourney, dataset: str) -> Session:
     )
 
 
-def forecast_replicate(seed: int, plan: Planning, quick: bool = False) -> dict[str, float]:
+def forecast_replicate(
+    seed: int, plan: Planning, quick: bool = False, log_rate_shift: float = 0.0
+) -> dict[str, float]:
     """One simulated WP1.3 with its test set: the H1 decision and the errors per horizon."""
-    train = [_session(j, "wp13") for j in simulate_journeys("wp13", plan, seed, quick)]
-    test = [
-        _session(j, "wp23")
-        for j in simulate_journeys("wp23", plan, seed, quick)
-        if j.row["condition"] == "control"
-    ]
+    journeys = partial(
+        simulate_journeys, plan=plan, seed=seed, quick=quick, log_rate_shift=log_rate_shift
+    )
+    train = [_session(j, "wp13") for j in journeys("wp13")]
+    test = [_session(j, "wp23") for j in journeys("wp23") if j.row["condition"] == "control"]
     fits = wp13.fit_forecasters(train, n_spread=0, n_starts=1)
     res, _, _ = wp13.analyse_sessions(train, test, plan, fits)
     out: dict[str, float] = {"seed": seed, "test_onsets": res["test_onsets"], "h1": res["h1"]}
@@ -179,16 +184,26 @@ def summarise(frame: pd.DataFrame, study: str) -> pd.DataFrame:
 
 
 def run(
-    plan: Planning, reps: int, seed: int, workers: int, routes: Path | None, quick: bool = False
+    plan: Planning,
+    reps: int,
+    seed: int,
+    workers: int,
+    routes: Path | None,
+    quick: bool = False,
+    log_rate_shift: float = 0.0,
+    studies: Sequence[str] | None = None,
 ) -> tuple[pd.DataFrame, dict[str, pd.DataFrame]]:
-    """Summary table and per-replicate tables of both studies."""
+    """Summary table and per-replicate tables of all studies, or of those in ``studies``."""
     profiles = {p.stem: p for p in sorted(routes.glob("*/*.csv"))} if routes else {}
+    common = {"plan": plan, "quick": quick, "log_rate_shift": log_rate_shift}
     jobs = {
-        "trial_alternating": partial(trial_replicate, plan=plan, quick=quick),
-        "forecast": partial(forecast_replicate, plan=plan, quick=quick),
+        "trial_alternating": partial(trial_replicate, **common),
+        "forecast": partial(forecast_replicate, **common),
     }
     if profiles:
-        jobs["trial_planned"] = partial(trial_replicate, plan=plan, profiles=profiles, quick=quick)
+        jobs["trial_planned"] = partial(trial_replicate, profiles=profiles, **common)
+    if studies:
+        jobs = {name: jobs[name] for name in studies}
     frames = {name: replicate(one, reps, seed, workers) for name, one in jobs.items()}
     summary = pd.concat([summarise(f, name) for name, f in frames.items()], ignore_index=True)
     return summary, frames

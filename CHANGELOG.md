@@ -19,6 +19,8 @@
 - `msbench design replicate`: runs the pre-registered analyses of H1 and H3 on many simulated studies, with a no-cue arm, five further outcomes and forecast errors at 2, 5 and 10 min (`results/design/replicates_*.csv`). In 200 simulated studies, H1 succeeds in 1 % and H3 in 15 % (alternating route) or 2 % (planned routes).
 - `msbench.design.reading.chance_of_early_end`: probability that the pre-registered productive travel time ends although the reader does not get worse.
 - `msbench population` writes `day_to_day_variation.csv`: the day-to-day SD of a person's build-up rate, its rank correlation and the bound on the person-by-cue SD in the sled study. The proposal used these values, and no code for them was in the repository.
+- `--trial-n`, `--test-n`, `--log-rate-shift`, `--preview-s` and `--studies` for `msbench design replicate`: participants of WP4.3, cue-free test journeys of H1, a shift of the passengers' mean log build-up rate, the preview of the forecast-driven arm, and the studies to run. `--routes none` skips the planned routes.
+- `results/design/two_studies`: the tests of the two-study design (proposal revision of 22 December 2026) at three levels of sickness and for three savings of the cue. The README shows them in two tables.
 
 ### Changed
 - The closed-loop learner updates its state with one exact matrix step per trial (`msbench.closedloop.twopath`). Results are the same up to rounding.

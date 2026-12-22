@@ -7,6 +7,7 @@ import os
 import sys
 import time
 import tomllib
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -40,7 +41,28 @@ def add_parser(sub: argparse._SubParsersAction) -> None:
     p.add_argument("--rscript", default=None, help="Rscript executable for crosscheck")
     p.add_argument("--reps", type=int, default=200, help="simulated studies per cell (replicate)")
     p.add_argument("--workers", type=int, default=os.cpu_count() or 1, help="for replicate")
-    p.add_argument("--routes", default="results/routes", help="planned routes (replicate)")
+    p.add_argument(
+        "--routes", default="results/routes", help='planned routes, "none" to skip them (replicate)'
+    )
+    p.add_argument("--trial-n", type=int, help="participants of WP4.3, if not planned (replicate)")
+    p.add_argument("--test-n", type=int, help="cue-free test journeys of H1 (replicate)")
+    p.add_argument(
+        "--preview-s",
+        type=float,
+        help="preview of the forecast-driven arm, if not planned (replicate)",
+    )
+    p.add_argument(
+        "--studies",
+        nargs="+",
+        choices=("trial_alternating", "forecast", "trial_planned"),
+        help="simulated studies to run, all by default (replicate)",
+    )
+    p.add_argument(
+        "--log-rate-shift",
+        type=float,
+        default=0.0,
+        help="shift of the mean log build-up rate, negative for fewer sick passengers (replicate)",
+    )
     p.set_defaults(func=main)
 
 
@@ -231,13 +253,34 @@ def step_crosscheck(out: Path, args) -> bool:
 def step_replicate(plan: Planning, out: Path, args) -> None:
     from .replicate import run
 
+    if args.trial_n:
+        plan = replace(plan, wp43=replace(plan.wp43, n=args.trial_n))
+    if args.test_n:  # one control journey per participant of WP2.3
+        plan = replace(plan, wp23=replace(plan.wp23, n=args.test_n))
+    if args.preview_s is not None:
+        plan = replace(plan, controller=replace(plan.controller, preview_s=args.preview_s))
     summary, frames = run(
-        plan, args.reps, args.seed, args.workers, Path(args.routes), quick=args.quick
+        plan,
+        args.reps,
+        args.seed,
+        args.workers,
+        None if args.routes == "none" else Path(args.routes),
+        quick=args.quick,
+        log_rate_shift=args.log_rate_shift,
+        studies=args.studies,
     )
     write_csv(summary, out / "replicates_summary.csv")
     for name, frame in frames.items():
         write_csv(frame, out / f"replicates_{name}.csv")
-    params = {"reps": args.reps, "quick": args.quick, "studies": list(frames)}
+    params = {
+        "reps": args.reps,
+        "quick": args.quick,
+        "studies": list(frames),
+        "trial_n": plan.wp43.n,
+        "test_n": plan.wp23.n,
+        "log_rate_shift": args.log_rate_shift,
+        "preview_s": plan.controller.preview_s,
+    }
     write_run_info(out, {"replicate": run_info("design replicate", params, args.seed)})
     decisions = summary[summary.quantity.str.contains("reject|^h1$|^h3$")]
     print(decisions.round(3).to_string(index=False))

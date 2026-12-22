@@ -320,8 +320,13 @@ def simulate_journeys(
     quick: bool = False,
     profiles: dict[str, Path] | None = None,
     arms: tuple[str, ...] = ARMS,
+    log_rate_shift: float = 0.0,
 ) -> Iterator[SimulatedJourney]:
-    """Every journey of one simulated study. ``arms`` applies to WP4.3 and may add ``no_cue``."""
+    """Every journey of one simulated study. ``arms`` applies to WP4.3 and may add ``no_cue``.
+
+    ``log_rate_shift`` moves the mean log build-up rate of all passengers. A negative value
+    gives a sample in which fewer people become sick than the fits of the open data predict.
+    """
     if study not in STUDIES:
         raise ValueError(f"study must be one of {STUDIES}")
     rng = np.random.default_rng(seed)
@@ -335,7 +340,7 @@ def simulate_journeys(
     drives = [amplitude_drive(r.motion) for r in routes]
     people = {
         i: {
-            "k1": float(np.exp(rng.normal(*pop.log_k1))),
+            "k1": float(np.exp(rng.normal(*pop.log_k1) + log_rate_shift / pop.p)),
             "efficacy": float(np.clip(rng.normal(0.3, 0.1), 0.0, 0.8)),
             "base_wpm": float(rng.normal(220.0, 35.0)),
         }
@@ -347,7 +352,7 @@ def simulate_journeys(
         route = routes[row["route"]]
         k1 = person["k1"]
         if study == "wp23":
-            k1 = float(np.exp(pop.log_k1[0] + row["log_rate"] / pop.p))
+            k1 = float(np.exp(pop.log_k1[0] + (row["log_rate"] + log_rate_shift) / pop.p))
         else:
             k1 *= float(np.exp(rng.normal(0.0, sd_day) / pop.p))
         if study == "wp43":
