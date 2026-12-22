@@ -15,7 +15,7 @@ cd motion-sickness-benchmark
 pip install "motion-sickness-models[fast] @ git+https://github.com/M-Colley/motion-sickness-models"
 pip install -e ".[dev]"
 
-# AutoGluon baseline only (Python 3.10 to 3.13; a separate environment avoids its version pins)
+# AutoGluon baseline only (Python 3.12 or 3.13; a separate environment avoids its version pins)
 pip install -e ".[automl]"
 
 # closed-loop track only (dbo-torch is installed from GitHub, PyPI does not carry it)

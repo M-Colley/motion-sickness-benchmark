@@ -26,8 +26,8 @@ and the models are then refitted on all training participants. The fold
 predictions enter ``score_folds`` like those of a group fit, so the personal and
 forecast protocols apply the same personal gain as for every other entrant.
 
-Needs the ``automl`` extra: ``pip install -e ".[automl]"``. AutoGluon supports
-Python 3.10 to 3.13.
+Needs the ``automl`` extra: ``pip install -e ".[automl]"``. AutoGluon 1.6
+supports Python up to 3.13 and pandas below 2.4.
 """
 
 from __future__ import annotations
