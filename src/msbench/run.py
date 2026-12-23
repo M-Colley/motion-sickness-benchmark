@@ -8,6 +8,7 @@ import time
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
 from functools import cache
+from itertools import repeat
 from pathlib import Path
 from typing import Any
 
@@ -175,11 +176,8 @@ def _score_all(
         files = {name: Path(folder) / f"{i}.pickle" for i, name in enumerate(sessions)}
         for name, file in files.items():
             file.write_bytes(pickle.dumps(sessions[name], pickle.HIGHEST_PROTOCOL))
-        tasks = [
-            pool.submit(_score_in_worker, entrant, files[name], options) for name, entrant in jobs
-        ]
-        for task in tasks:
-            yield task.result()
+        entrants, inputs = [e for _, e in jobs], [files[name] for name, _ in jobs]
+        yield from pool.map(_score_in_worker, entrants, inputs, repeat(options))
 
 
 def run_benchmark(
