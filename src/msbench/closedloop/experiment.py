@@ -18,14 +18,10 @@ Reference values per passenger and journey:
 from __future__ import annotations
 
 import argparse
-import importlib
-import json
 import os
-import platform
 import time
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import asdict
-from importlib import metadata
 from pathlib import Path
 
 import numpy as np
@@ -33,7 +29,8 @@ import pandas as pd
 
 from .. import metrics
 from ..entrants import TIME_UNIT
-from ..population import individual_oman_entrant, individual_oman_fits
+from ..population import individual_oman_entrant, population_model, usable_fit_table
+from ..provenance import run_info, write_run_info
 from .environment import CueEnv, Journey, Passenger, sample_journey, sample_passengers
 
 _BASE = dict(
@@ -72,10 +69,23 @@ POLICY_NAMES = (
 # controller. results/closedloop holds no runs of
 # them, so the published tables keep matching the default command.
 OPTIONAL_POLICY_NAMES = ("dbo_context", "bo_context", "risk_bounded")
+OPTIMISER_PACKAGES = ("dbo-torch", "botorch", "gpytorch", "torch")
+"""Packages of the run record. The optimiser policies follow their versions to the last digit."""
 
 
-def make_policy(name: str, prior_log_k1: tuple[float, float], tau1: float, tau2: float):
+def make_policy(
+    name: str,
+    prior_log_k1: tuple[float, float],
+    tau1: float,
+    tau2: float,
+    prior_disruption: float = 0.85,
+):
+    """Policy by name. The other arguments are population values for the mechanistic learners."""
     from . import policies as P
+
+    population = dict(
+        tau1=tau1, tau2=tau2, prior_log_k1=prior_log_k1, prior_disruption=prior_disruption
+    )
 
     if name == "none":
         return P.FixedPolicy(0.0, name=name)
@@ -89,33 +99,21 @@ def make_policy(name: str, prior_log_k1: tuple[float, float], tau1: float, tau2:
         kind, target = name.split("_")
         return P.DBOPolicy(stationary=kind == "bo", target=target, name=name)
     if name == "risk_bounded":
-        return P.RiskBoundedPolicy(tau1=tau1, tau2=tau2, prior_log_k1=prior_log_k1, name=name)
+        return P.RiskBoundedPolicy(**population, name=name)
     if name in OPTIONAL_POLICY_NAMES:
         # "bo_context" pins alpha = 1 and keeps the context.
         return P.DBOContextPolicy(stationary=name == "bo_context", name=name)
     if name == "state_gp":
         return P.StateGPPolicy(name=name)
     if name in ("greybox", "greybox_no_transfer"):
-        return P.GreyBoxPolicy(
-            tau1=tau1,
-            tau2=tau2,
-            prior_log_k1=prior_log_k1,
-            transfer=name == "greybox",
-            name=name,
-        )
+        return P.GreyBoxPolicy(**population, transfer=name == "greybox", name=name)
     if name in ("greybox_plan", "greybox_design", "greybox_probe"):
         # Plans to the end of the journey and averages eight parameter draws.
         # "design" spends six trials on an on-off contrast first; "probe"
         # keeps the on-off contrast for the whole journey (estimation only).
         design = {"greybox_plan": 0, "greybox_design": 6, "greybox_probe": 10_000}[name]
         return P.GreyBoxPolicy(
-            tau1=tau1,
-            tau2=tau2,
-            prior_log_k1=prior_log_k1,
-            horizon=None,
-            n_draws=8,
-            design_trials=design,
-            name=name,
+            **population, horizon=None, n_draws=8, design_trials=design, name=name
         )
     raise KeyError(name)
 
@@ -173,14 +171,14 @@ def run_journey(policy, passenger: Passenger, journey: Journey, seed: int) -> di
 
 
 def _work(args) -> list[dict]:
-    index, passenger, journey, names, prior, tau1, tau2 = args
+    index, passenger, journey, names, population = args
     import torch
 
     torch.set_num_threads(1)
     refs = reference_costs(CueEnv(passenger, journey, seed=index))
     rows = []
     for name in names:
-        policy = make_policy(name, prior, tau1, tau2)
+        policy = make_policy(name, *population)
         t0 = time.time()
         res = run_journey(policy, passenger, journey, seed=index)
         rows.append(
@@ -234,7 +232,7 @@ def run_experiment(
     workers: int | None = None,
 ) -> pd.DataFrame:
     cfg = SCENARIOS[scenario]
-    fits = usable_fits(individual_oman_fits())
+    fits = usable_fit_table()
     rng = np.random.default_rng(seed)
     passengers = sample_passengers(
         fits,
@@ -247,11 +245,11 @@ def run_experiment(
     journeys = [
         sample_journey(cfg["n_trials"], rng, *cfg["amplitude"]) for _ in range(n_passengers)
     ]
-    log_k1 = np.log(fits.k1.to_numpy())
-    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
-    tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    pop = population_model(fits)
+    # Like the gain, the disruption starts at its mean in the population of the scenario.
+    population = (pop.log_k1, pop.tau1, pop.tau2, float(np.mean(cfg["disruption"])))
     jobs = [
-        (seed * 10_000 + i, passengers[i], journeys[i], policies, prior, tau1, tau2)
+        (seed * 10_000 + i, passengers[i], journeys[i], policies, population)
         for i in range(n_passengers)
     ]
     workers = workers or max((os.cpu_count() or 2) - 2, 1)
@@ -267,52 +265,6 @@ def run_experiment(
     frame["regret_per_trial"] = frame["regret"] / n_trials
     frame["cost_per_trial"] = frame["total_cost"] / n_trials
     return frame
-
-
-def run_info(scenarios, n_passengers: int, policies, seed: int) -> dict:
-    """Settings and package versions behind a result folder.
-
-    The optimiser policies follow the installed versions of PyTorch, BoTorch
-    and dbo-torch to the last digit, so a result table is only reproducible
-    together with this record.
-    """
-    modules = {
-        "motion-sickness-benchmark": "msbench",
-        "motion-sickness-models": "msmodels",
-        "dbo-torch": "dbo_torch",
-        "botorch": "botorch",
-        "gpytorch": "gpytorch",
-        "torch": "torch",
-        "numpy": "numpy",
-        "scipy": "scipy",
-        "pandas": "pandas",
-    }
-    packages = {}
-    for name, module in modules.items():
-        try:
-            dist = metadata.distribution(name)
-        except metadata.PackageNotFoundError:
-            continue
-        # The imported module is what ran. Its version wins over the package
-        # metadata, which an interrupted upgrade can leave behind.
-        try:
-            version = getattr(importlib.import_module(module), "__version__", None)
-        except ImportError:
-            version = None
-        packages[name] = version or dist.version
-        direct = dist.read_text("direct_url.json")
-        commit = json.loads(direct).get("vcs_info", {}).get("commit_id") if direct else None
-        if commit:
-            packages[name] += f" (commit {commit[:7]})"
-    return {
-        "scenarios": list(scenarios),
-        "passengers_per_scenario": n_passengers,
-        "policies": list(policies),
-        "seed": seed,
-        "python": platform.python_version(),
-        "platform": platform.system(),
-        "packages": packages,
-    }
 
 
 def summarise(frame: pd.DataFrame) -> pd.DataFrame:
@@ -365,12 +317,17 @@ def main(argv: list[str] | None = None) -> None:
     journeys.to_csv(out / "journeys.csv", index=False, float_format="%.6g")
     summary = summarise(journeys)
     summary.to_csv(out / "summary.csv", index=False, float_format="%.6g")
+    # The record comes before the secondary tables, which can be rebuilt from journeys.csv.
+    params = {
+        "scenarios": args.scenarios,
+        "passengers_per_scenario": args.n,
+        "policies": args.policies,
+    }
+    info = run_info("msbench.closedloop.experiment", params, args.seed, OPTIMISER_PACKAGES)
+    write_run_info(out, {"experiment": info | {"cpu_minutes_by_policy": cpu_minutes}})
     from .analysis import write_tables
 
     write_tables(out, journeys)
-    info = run_info(args.scenarios, args.n, args.policies, args.seed)
-    info["cpu_minutes_by_policy"] = cpu_minutes
-    (out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n", encoding="utf-8")
     cols = ["scenario", "policy", "cost_per_trial", "regret_per_trial", "gap_closed",
             "final_misc", "mean_x", "stopped", "worse_than_none"]  # fmt: skip
     print(summary[cols].round(3).to_string(index=False))

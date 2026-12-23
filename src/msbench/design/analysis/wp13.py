@@ -157,12 +157,10 @@ def evaluate(journeys: list[Monitored], n_onsets: int, theta: float, plan: Plann
         above = j.score >= theta
         times = j.t[above & ~np.concatenate([[False], above[:-1]])]
         has_onset = bool(np.isfinite(j.onset))
-        if has_onset:
-            warned = bool(np.any((times >= j.onset - window_s) & (times <= j.onset - warn_s)))
-            false_alarms += int(np.sum(times < j.onset - window_s))
-        else:
-            warned = False
-            false_alarms += int(times.size)
+        # Without an onset, the comparisons with NaN are false and every alarm is false.
+        in_time = (times >= j.onset - window_s) & (times <= j.onset - warn_s)
+        warned = bool(in_time.any())
+        false_alarms += int(np.sum(~in_time))
         hits += warned
         minutes += j.stop / 60.0
         per_journey.append(

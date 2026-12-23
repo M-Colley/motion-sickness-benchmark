@@ -1,54 +1,60 @@
 {
-  "args": {
-    "generators": [
-      "oman",
-      "leaky_dose",
-      "svc_hill_lag2",
-      "oman_hill"
-    ],
-    "sigma_pc": [
-      0.1
-    ],
-    "sigma_day": [
-      0.3
-    ],
-    "n": 500,
-    "trials": 20,
-    "particles": 400,
-    "workers": 2,
-    "out": "results/crossmodel_arms_mixed_d0.4",
-    "seed": 1,
-    "route": "mixed",
-    "d_prior": 0.4
-  },
-  "cells": {
-    "oman/0.1/0.3": {
-      "population_intensity": 0.3,
-      "efficacy_scale": 1.5
+  "crossmodel_arms": {
+    "cells": {
+      "leaky_dose/0.1/0.3": {
+        "efficacy_scale": 1.5,
+        "population_intensity": 0.5
+      },
+      "oman/0.1/0.3": {
+        "efficacy_scale": 1.5,
+        "population_intensity": 0.4
+      },
+      "oman_hill/0.1/0.3": {
+        "efficacy_scale": 3.0,
+        "population_intensity": 0.6
+      },
+      "svc_hill_lag2/0.1/0.3": {
+        "efficacy_scale": 0.5,
+        "population_intensity": 0.1
+      }
     },
-    "leaky_dose/0.1/0.3": {
-      "population_intensity": 0.4,
-      "efficacy_scale": 2.0
+    "command": "msbench.closedloop.crossmodel_arms",
+    "git_commit": "64d7fe0cac9223f697ba0cec6f90635d380daf45",
+    "minutes": 2.4,
+    "packages": {
+      "matplotlib": "3.11.2",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scipy": "1.18.1",
+      "statsmodels": "0.15.0"
     },
-    "svc_hill_lag2/0.1/0.3": {
-      "population_intensity": 0.1,
-      "efficacy_scale": 0.5
+    "parameters": {
+      "d_prior": 0.4,
+      "generators": [
+        "oman",
+        "leaky_dose",
+        "svc_hill_lag2",
+        "oman_hill"
+      ],
+      "n": 500,
+      "particles": 400,
+      "route": "mixed",
+      "sigma_day": [
+        0.3
+      ],
+      "sigma_pc": [
+        0.1
+      ],
+      "trials": 20
     },
-    "oman_hill/0.1/0.3": {
-      "population_intensity": 0.6,
-      "efficacy_scale": 3.0
-    }
-  },
-  "risk_rule": {
-    "s_crit": 6.0,
-    "epsilon": 0.05
-  },
-  "python": "3.13.18",
-  "packages": {
-    "motion-sickness-models": "0.2.0",
-    "numpy": "2.5.5",
-    "scipy": "1.18.1",
-    "pandas": "3.1.2"
-  },
-  "minutes": 5.3
+    "platform": "Windows",
+    "python": "3.15.2",
+    "risk_rule": {
+      "epsilon": 0.05,
+      "s_crit": 6.0
+    },
+    "seed": 1
+  }
 }

@@ -13,6 +13,7 @@ simulation defines one.
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import numpy as np
@@ -20,15 +21,16 @@ import pandas as pd
 
 from ._common import write_csv
 from .planning import Planning
-from .simulate import QUICK_N, simulate_study
+from .simulate import QUICK_N, dataset_stamp, simulate_study
 
 STUDY_FILE = {"wp13": "WP1.3", "wp23": "WP2.3", "wp43": "WP4.3"}
 
 
 def _ensure_data(study: str, plan: Planning, data: Path, seed: int, quick: bool) -> Path:
     folder = data / study
-    stamp = folder / "dataset.toml"
-    if not stamp.exists() or f"quick {quick}" not in stamp.read_text():
+    manifest = folder / "dataset.toml"
+    notes = f'notes = "{dataset_stamp(plan, seed, quick)}"'
+    if not manifest.exists() or notes not in manifest.read_text(encoding="utf-8").splitlines():
         simulate_study(study, plan, folder, seed, quick=quick)
     return folder
 
@@ -85,14 +87,21 @@ def check_wp43(plan: Planning, data: Path, out: Path, seed: int, quick: bool) ->
         ("analysis runs", True, ""),
         ("quantities finite", not bad, ", ".join(bad) or "all finite"),
         ("participants", res["n_participants"] == n, f"{res['n_participants']} of {n}"),
-        ("three journeys each", res["n_journeys"] == 3 * n, f"{res['n_journeys']} journeys"),
         (
-            "paired test equals mixed model estimate",
-            abs(res["misc_diff_mean"] - res["lmm_misc_est"]) < 1e-6,
+            "three journeys each, except the one that the simulation leaves out",
+            res["n_journeys"] == 3 * n - 1,
+            f"{res['n_journeys']} journeys",
+        ),
+        ("all participants in the paired tests", res["n_pairs"] == n, f"{res['n_pairs']} pairs"),
+        (  # equal without the missing journey
+            "paired difference within half a standard error of the mixed model estimate",
+            abs(res["misc_diff_mean"] - res["lmm_misc_est"]) < 0.5 * res["lmm_misc_se"],
             f"{res['misc_diff_mean']:.4f} vs {res['lmm_misc_est']:.4f}",
         ),
     ]
-    write_csv(table, out / "crosscheck/data/wp43_journeys.csv", digits=12)
+    for name in ("sessions", "exposure", "ratings", "task_summary"):
+        shutil.copyfile(folder / f"{name}.csv", out / f"crosscheck/data/wp43_{name}.csv")
+    write_csv(table, out / "crosscheck/python/wp43_journeys.csv", digits=12)
     _write_py(out, "wp43", res)
     return _write_md(out / "prereg_check/wp43.md", "wp43", res, checks)
 

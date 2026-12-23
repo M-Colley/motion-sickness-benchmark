@@ -1,11 +1,11 @@
 {
   "replicate": {
     "command": "design replicate",
-    "git_commit": "380a78e7cd302a472773da8b0fd114dba8fc4b57",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.3.0",
-      "motion-sickness-models": "0.2.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
@@ -22,8 +22,8 @@
       "test_n": 40,
       "trial_n": 84
     },
-    "platform": "Linux",
-    "python": "3.13.18",
+    "platform": "Windows",
+    "python": "3.15.2",
     "seed": 1
   }
 }

@@ -8,6 +8,20 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_CONFIG = Path(__file__).with_name("config.toml")
+# tables whose keys are free (road types, sites, node tags), so a user may add keys
+FREE_TABLES = {"speed_limits_mph", "site_default_mph", "stops.dwell_s", "stops.probability"}
+
+
+def _merge(default: dict[str, Any], user: dict[str, Any], table: str) -> None:
+    """Overwrite keys of ``default`` with those of ``user``, table by table."""
+    unknown = set(user) - set(default)
+    if unknown and table not in FREE_TABLES:
+        raise KeyError(f"unknown keys in config section [{table}]: {sorted(unknown)}")
+    for key, value in user.items():
+        if isinstance(default.get(key), dict):
+            _merge(default[key], value, f"{table}.{key}")
+        else:
+            default[key] = value
 
 
 @dataclass(frozen=True)
@@ -37,7 +51,7 @@ class RouteConfig:
             if unknown:
                 raise KeyError(f"unknown config sections: {sorted(unknown)}")
             for section, values in user.items():
-                data[section].update(values)
+                _merge(data[section], values, section)
         return cls(**data)
 
     def with_theta(self, theta: float) -> RouteConfig:

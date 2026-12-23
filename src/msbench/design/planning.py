@@ -2,7 +2,7 @@
 
 The values live in ``planning.toml`` next to this module. ``load_planning``
 reads them with ``tomllib`` into frozen dataclasses and checks types and
-ranges, so that no design command hard-codes a number.
+ranges, so that all design commands share one source.
 """
 
 from __future__ import annotations
@@ -80,6 +80,7 @@ class WP43(_Section):
     n: int
     arms: tuple[str, ...]
     n_sequences: int
+    journey_min: float
     sd_paired_misc: float
     sd_paired_misc_range: tuple[float, float]
     margin: float
@@ -102,6 +103,7 @@ class WP43(_Section):
         _check_range("wp43.power_target", self.power_target, 0.5, 1.0)
         _check_range("wp43.sd_paired_misc", self.sd_paired_misc, 0.0, 10.0)
         _check_range("wp43.margin", self.margin, 0.0, 10.0)
+        _check_range("wp43.journey_min", self.journey_min, 1.0, None)
         for rho in self.rho_outcomes:
             _check_range("wp43.rho_outcomes", rho, -1.0, 1.0)
 
@@ -127,6 +129,8 @@ class WP23(_Section):
     cue_effect_log_rate: float
     period_slope_log_rate: float
     sd_between_person_override: float
+    sim_sd_person_by_cue: float
+    sim_pop_diff_log_rate: float
 
     def __post_init__(self) -> None:
         _check_range("wp23.replicates_per_cue", self.replicates_per_cue, 2, None)
@@ -147,7 +151,7 @@ class H1(_Section):
     warning_min: float
     max_false_alarms_per_30min: float
     p_onset: float
-    p_onset_alternative: float
+    hit_rates: tuple[float, float]
     icc: tuple[float, ...]
     heldout_journeys: int
     journey_min: float
@@ -157,7 +161,9 @@ class H1(_Section):
 
     def __post_init__(self) -> None:
         _check_range("h1.p_onset", self.p_onset, 0.0, 1.0)
-        _check_range("h1.p_onset_alternative", self.p_onset_alternative, 0.0, 1.0)
+        _check_range("h1.journey_min", self.journey_min, 1.0, None)
+        for rate in self.hit_rates:
+            _check_range("h1.hit_rates", rate, 0.0, 1.0)
         for icc in self.icc:
             _check_range("h1.icc", icc, 0.0, 1.0)
 

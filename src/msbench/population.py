@@ -16,12 +16,14 @@ so they are reproducible from the command line.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 from pathlib import Path
 
 import msmodels as ms
 import numpy as np
 import pandas as pd
 from msmodels.accumulators import OmanPower
+from scipy.stats import median_abs_deviation
 
 from .dataset import get_dataset
 from .entrants import Entrant, ModelSource
@@ -51,14 +53,15 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
     """Fit gain and both time constants of the Oman dynamics to each ATDOMS participant."""
     dataset = get_dataset("atdoms")
     entrant = individual_oman_entrant(p)
-    design = Design(entrant, dataset.sessions)
-    covariates = {s.participant: s.covariates for s in dataset.sessions}
     rows = []
     for participant in dataset.participants():
-        mine = design.participant == participant
+        mine = [s for s in dataset.sessions if s.participant == participant]
+        # A design simulates all of its sessions for every residual, so each person gets one.
+        design = Design(entrant, mine)
+        everything = np.ones(design.obs.size, bool)
         # Spread starts do not lower the training error of these fits, and the
         # closed-loop passengers are drawn from them, so they keep their starts.
-        fit = fit_group(design, mine, n_starts=n_starts, seed=seed, n_spread=0)
+        fit = fit_group(design, everything, n_starts=n_starts, seed=seed, n_spread=0)
         rows.append(
             {
                 "participant": participant,
@@ -66,7 +69,7 @@ def individual_oman_fits(p: float = 0.4, n_starts: int = 6, seed: int = 0) -> pd
                 "p": p,
                 "rmse": float(np.sqrt(fit.sse / fit.n)),
                 "n_ratings": fit.n,
-                **covariates[participant],
+                **mine[0].covariates,
             }
         )
     return pd.DataFrame(rows)
@@ -82,6 +85,34 @@ def usable_fit_table() -> pd.DataFrame:
 
     table = Path(__file__).resolve().parents[2] / "results/population/individual_oman_fits.csv"
     return usable_fits(pd.read_csv(table) if table.exists() else individual_oman_fits())
+
+
+@dataclass(frozen=True)
+class PopulationModel:
+    """Oman parameters over persons: centre and SD of ``log k1``, medians of the others."""
+
+    log_k1: tuple[float, float]
+    tau1: float
+    tau2: float
+    p: float = 0.4
+
+
+def population_model(fits: pd.DataFrame | None = None) -> PopulationModel:
+    """Population values of the usable individual fits, which are the default for ``fits``.
+
+    The centre and the SD of ``log k1`` come from the median and the median absolute deviation.
+    The ratings of ATDOMS participant P_16 give only an upper limit of the gain: every value from
+    the lower bound to 0.18 fits within 1 %. The ordinary SD would follow the arbitrary value at
+    which this fit stops (1.3 to 1.95 for a gain from 0.3 to 0.02).
+    """
+    fits = usable_fit_table() if fits is None else fits
+    log_k1 = np.log(fits.k1.to_numpy())
+    return PopulationModel(
+        (float(np.median(log_k1)), float(median_abs_deviation(log_k1, scale="normal"))),
+        float(fits.tau1.median()),
+        float(fits.tau2.median()),
+        float(fits.p.median()),
+    )
 
 
 def misc_rate(t: np.ndarray, value: np.ndarray) -> float:
@@ -136,11 +167,18 @@ def day_to_day_variation(n_boot: int = 10_000, seed: int = 0) -> pd.DataFrame:
     Every participant had two control sessions on different days, one per cue
     modality. ``sd_day`` is the SD of the difference of their log rates divided by the
     square root of 2, and describes one session. ``rank_correlation`` compares the
-    rates of the two sessions. ``sd_person_by_cue_p95`` is the 95th percentile, over
-    bootstrap samples of participants, of the SD of the person-by-cue effect: half the
-    variance of the difference between the two cue effects, minus the variance that
-    ``sd_day`` explains, truncated at zero. Participants with a zero rate in any session
-    are left out of the log rates.
+    rates of the two sessions.
+
+    ``sd_person_by_cue`` is the SD of the person-by-cue effect. Both sessions of a
+    modality took place on the same day, so the effect of the day cancels in the cue
+    effect of that modality, and ``sd_day`` overstates its noise. The estimate uses the
+    difference between the modalities, that is between the days, under each condition.
+    Its variance holds the same day and session noise with the anticipatory as with the
+    control cue, and the anticipatory cue adds twice the person-by-cue variance. Half the
+    difference of the two variances, truncated at zero, is the squared SD.
+    ``sd_person_by_cue_p95`` is the 95th percentile of the estimate over bootstrap
+    samples of participants. Participants with a zero rate in any session are left out
+    of the log rates.
     """
     effects = cue_effects()
     control = effects.pivot(index="participant", columns="modality", values="rate_control")
@@ -148,16 +186,15 @@ def day_to_day_variation(n_boot: int = 10_000, seed: int = 0) -> pd.DataFrame:
     log_control = np.log(control.where(control > 0))
     log_cue = np.log(cue.where(cue > 0))
     d_control = (log_control["audio"] - log_control["vibrotactile"]).dropna()
-    effect = log_cue - log_control
-    d_effect = (effect["audio"] - effect["vibrotactile"]).dropna()
+    d_cue = (log_cue["audio"] - log_cue["vibrotactile"]).dropna()
 
-    def person_by_cue(d_eff: np.ndarray, d_ctl: np.ndarray) -> float:
-        # Var(d_effect) = 2 sd_pc^2 + 4 sd_day^2 and Var(d_control) = 2 sd_day^2
-        return max((np.var(d_eff, ddof=1) - 2.0 * np.var(d_ctl, ddof=1)) / 2.0, 0.0) ** 0.5
+    def person_by_cue(cue_diff: np.ndarray, control_diff: np.ndarray) -> float:
+        # Var(d_cue) = Var(d_control) + 2 sd_person_by_cue^2
+        return max((np.var(cue_diff, ddof=1) - np.var(control_diff, ddof=1)) / 2.0, 0.0) ** 0.5
 
     rng = np.random.default_rng(seed)
-    both = d_control.index.intersection(d_effect.index)
-    a, b = d_effect.loc[both].to_numpy(), d_control.loc[both].to_numpy()
+    both = d_control.index.intersection(d_cue.index)
+    a, b = d_cue.loc[both].to_numpy(), d_control.loc[both].to_numpy()
     index = rng.integers(0, both.size, size=(n_boot, both.size))
     boot = [person_by_cue(a[i], b[i]) for i in index]
     return pd.DataFrame(

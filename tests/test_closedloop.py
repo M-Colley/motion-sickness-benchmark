@@ -1,10 +1,18 @@
 """Closed-loop environment and policies."""
 
+import json
+
 import numpy as np
 import pytest
 
 from msbench.closedloop.environment import Context, CueEnv, Journey, Passenger
-from msbench.closedloop.policies import FixedPolicy, GreyBoxPolicy, RandomPolicy, RiskBoundedPolicy
+from msbench.closedloop.policies import (
+    FixedPolicy,
+    GreyBoxPolicy,
+    RandomPolicy,
+    RiskBoundedPolicy,
+    _weighted_quantiles,
+)
 
 PASSENGER = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.3)
 JOURNEY = Journey(amplitude=np.full(12, 1.5))
@@ -44,10 +52,15 @@ def test_same_cue_gives_different_rating_later():
 
 
 def test_noise_is_common_across_policies():
-    env_a, a = run(FixedPolicy(0.3), seed=11)
-    env_b, b = run(FixedPolicy(0.3), seed=11)
-    assert [r.rating for r in a] == [r.rating for r in b]
-    assert np.allclose(env_a._rating_noise, env_b._rating_noise)
+    """On a still road MISC is 0 under every cue, so the reports show the noise alone."""
+    passenger = Passenger(k1=40.0, tau1=50.0, tau2=600.0, efficacy=0.6, disruption=0.0,
+                          rating_noise=3.0)  # fmt: skip
+    still = Journey(amplitude=np.zeros(12))
+    _, weak = run(FixedPolicy(0.3), passenger, still, seed=11)
+    _, strong = run(FixedPolicy(0.9), passenger, still, seed=11)
+    assert [r.rating for r in weak] == [r.rating for r in strong]
+    assert [r.disruption for r in weak] == [r.disruption for r in strong]
+    assert any(r.rating > 0 for r in weak) and any(r.disruption > 0 for r in weak)
 
 
 def test_stop_rule_ends_the_journey():
@@ -80,8 +93,28 @@ def test_greybox_learns_efficacy_and_disruption():
         policy.observe(ctx, result)
     post = policy.posterior_mean()
     assert post["disruption"] == pytest.approx(0.3, abs=0.25)
-    assert post["efficacy"] > 0.25  # prior mean is 0.3 on [-0.2, 0.8]; data pull it up
+    # The prior mean is 0.3. A learner that ignores the cue stays there, the ratings pull it up.
+    assert post["efficacy"] > 0.35
     assert post["ess"] < policy.n_particles
+
+
+@pytest.mark.parametrize("scenario, mean", [("base", 0.85), ("marginal", 1.5)])
+def test_the_learner_starts_at_the_mean_disruption_of_the_scenario(monkeypatch, scenario, mean):
+    """The scenarios draw the disruption uniformly from 0.2 to 1.5 and from 0.5 to 2.5."""
+    pytest.importorskip("torch")
+    from msbench.closedloop import experiment
+
+    made, make_policy = [], experiment.make_policy
+
+    def keep(*args):
+        made.append(make_policy(*args))
+        return made[-1]
+
+    monkeypatch.setattr(experiment, "make_policy", keep)
+    experiment.run_experiment(scenario, 1, ("greybox", "greybox_plan", "risk_bounded"), workers=1)
+    for policy in made:
+        policy.reset(1, 0)
+        assert policy.posterior_mean()["disruption"] == pytest.approx(mean)
 
 
 @pytest.mark.parametrize("target", ["level", "increment"])
@@ -197,12 +230,46 @@ def test_dbo_policy_is_independent_of_the_warning_filters():
     assert intensities("ignore") == intensities("default")
 
 
-def test_run_info_names_the_optimiser_packages():
-    from msbench.closedloop.experiment import run_info
+def test_a_run_without_an_optimiser_policy_writes_every_table(tmp_path):
+    """Only the dbo-torch policies add the decay rate that ``alpha.csv`` summarises."""
+    pytest.importorskip("torch")
+    from msbench.closedloop.experiment import main
 
-    info = run_info(["base"], 2, ["none"], 0)
-    assert info["passengers_per_scenario"] == 2
-    assert "motion-sickness-benchmark" in info["packages"]
+    main(["--n", "2", "--workers", "1", "--policies", "none", "half", "--out", str(tmp_path)])
+    tables = {"journeys.csv", "summary.csv", "paired.csv", "alpha.csv", "identification.csv"}
+    assert {p.name for p in tmp_path.iterdir()} == {*tables, "run_info.json"}
+    record = json.loads((tmp_path / "run_info.json").read_text(encoding="utf-8"))["experiment"]
+    assert record["parameters"]["passengers_per_scenario"] == 2
+    assert {"motion-sickness-models", "torch"} <= set(record["packages"])
+
+
+def test_the_record_of_a_run_is_written_before_the_secondary_tables(tmp_path, monkeypatch):
+    """A failure in a secondary table must not lose the versions behind the journeys."""
+    pytest.importorskip("torch")
+    from msbench.closedloop import analysis
+    from msbench.closedloop.experiment import main
+
+    def fail(out, journeys):
+        raise RuntimeError("no table")
+
+    monkeypatch.setattr(analysis, "write_tables", fail)
+    with pytest.raises(RuntimeError, match="no table"):
+        main(["--n", "2", "--workers", "1", "--policies", "none", "--out", str(tmp_path)])
+    assert {p.name for p in tmp_path.iterdir()} == {"journeys.csv", "summary.csv", "run_info.json"}
+
+
+def test_experiment_reads_the_passengers_from_the_committed_table(monkeypatch):
+    """A run needs no raw data, and its passengers do not depend on a new fit."""
+    pytest.importorskip("torch")
+    from msbench import population
+    from msbench.closedloop.experiment import run_experiment
+
+    def no_data(dataset):
+        raise AssertionError(f"the run asked for the raw data of {dataset}")
+
+    monkeypatch.setattr(population, "get_dataset", no_data)
+    frame = run_experiment("base", 2, ("none",), workers=1)
+    assert frame.passenger.tolist() == [0, 1]
 
 
 def test_usable_fits_drop_values_at_a_search_bound():
@@ -260,6 +327,32 @@ def test_risk_bounded_exceedance_falls_with_intensity():
     for f in policy.forecasts:
         assert np.all(np.diff(f["exceed"]) <= 1e-12)
         assert f["q05"] <= f["mean"] <= f["q95"]
+
+
+def test_risk_bounded_records_the_level_at_the_end_of_the_trial():
+    """A learner that knows the passenger predicts every trial end. The maximum differs from it.
+
+    The cue stays off on this road, so the efficacy, which the particles do not share, has no
+    effect. The last trial is calm, and the level falls from its start on.
+    """
+    own = (np.log(PASSENGER.k1), 0.0)
+    policy = RiskBoundedPolicy(tau1=50.0, tau2=600.0, prior_log_k1=own, n_particles=20)
+    _, results = run(policy, journey=Journey(amplitude=np.array([1.5, 1.5, 1.5, 0.1])))
+    level = [r.true_misc for r in results]
+    assert [r.x for r in results] == [0.0] * 4
+    for key in ("end_mean", "end_q05", "end_q95"):
+        assert [f[key] for f in policy.forecasts] == pytest.approx(level)
+    assert policy.forecasts[-1]["mean"] >= level[-2] > level[-1]
+
+
+def test_weighted_quantiles_treat_both_tails_alike():
+    values, equal = np.arange(5.0), np.full(5, 0.2)
+    assert _weighted_quantiles(values, equal, (0.5,)) == pytest.approx([2.0])
+    # The rank of a value is the weight below it plus half its own, 0.6 + 0.1 for the value 2.
+    unequal = np.array([0.4, 0.2, 0.2, 0.2])
+    assert _weighted_quantiles(values[:4], unequal, (0.7,)) == pytest.approx([2.0])
+    low, high = _weighted_quantiles(values, equal, (0.2, 0.8))
+    assert low + high == pytest.approx(values[0] + values[-1])
 
 
 def test_risk_bounded_is_deterministic_and_registered():

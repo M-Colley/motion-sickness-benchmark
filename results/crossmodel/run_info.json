@@ -1,89 +1,95 @@
 {
-  "args": {
-    "generators": [
-      "oman",
-      "oman_hill",
-      "svc_hill_lag2",
-      "leaky_dose"
+  "crossmodel": {
+    "cells": {
+      "leaky_dose/0.0/0.3": {
+        "efficacy_scale": 1.5,
+        "population_intensity": 0.6
+      },
+      "leaky_dose/0.1/0.3": {
+        "efficacy_scale": 1.5,
+        "population_intensity": 0.7
+      },
+      "leaky_dose/0.2/0.3": {
+        "efficacy_scale": 2.0,
+        "population_intensity": 0.7
+      },
+      "oman/0.0/0.3": {
+        "efficacy_scale": 1.0,
+        "population_intensity": 0.4
+      },
+      "oman/0.1/0.3": {
+        "efficacy_scale": 1.5,
+        "population_intensity": 0.5
+      },
+      "oman/0.2/0.3": {
+        "efficacy_scale": 1.5,
+        "population_intensity": 0.5
+      },
+      "oman_hill/0.0/0.3": {
+        "efficacy_scale": 3.0,
+        "population_intensity": 1.0
+      },
+      "oman_hill/0.1/0.3": {
+        "efficacy_scale": 3.0,
+        "population_intensity": 1.0
+      },
+      "oman_hill/0.2/0.3": {
+        "efficacy_scale": 3.0,
+        "population_intensity": 0.9
+      },
+      "svc_hill_lag2/0.0/0.3": {
+        "efficacy_scale": 0.5,
+        "population_intensity": 0.1
+      },
+      "svc_hill_lag2/0.1/0.3": {
+        "efficacy_scale": 0.5,
+        "population_intensity": 0.1
+      },
+      "svc_hill_lag2/0.2/0.3": {
+        "efficacy_scale": 0.5,
+        "population_intensity": 0.1
+      }
+    },
+    "command": "msbench.closedloop.crossmodel",
+    "efficacy_means": [
+      0.3,
+      0.24
     ],
-    "sigma_pc": [
-      0.0,
-      0.1,
-      0.2
-    ],
-    "sigma_day": [
-      0.3
-    ],
-    "n": 500,
-    "trials": 20,
-    "learn_journeys": 3,
-    "particles": 400,
-    "workers": 2,
-    "out": "results/crossmodel",
-    "seed": 0,
-    "route": "default"
-  },
-  "cells": {
-    "oman/0.0/0.3": {
-      "population_intensity": 0.4,
-      "efficacy_scale": 1.0
+    "git_commit": "64d7fe0cac9223f697ba0cec6f90635d380daf45",
+    "minutes": 7.4,
+    "packages": {
+      "matplotlib": "3.11.2",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scipy": "1.18.1",
+      "statsmodels": "0.15.0"
     },
-    "oman/0.1/0.3": {
-      "population_intensity": 0.4,
-      "efficacy_scale": 1.5
+    "parameters": {
+      "generators": [
+        "oman",
+        "oman_hill",
+        "svc_hill_lag2",
+        "leaky_dose"
+      ],
+      "learn_journeys": 3,
+      "n": 500,
+      "particles": 400,
+      "route": "default",
+      "sigma_day": [
+        0.3
+      ],
+      "sigma_pc": [
+        0.0,
+        0.1,
+        0.2
+      ],
+      "trials": 20
     },
-    "oman/0.2/0.3": {
-      "population_intensity": 0.5,
-      "efficacy_scale": 1.5
-    },
-    "oman_hill/0.0/0.3": {
-      "population_intensity": 1.0,
-      "efficacy_scale": 3.0
-    },
-    "oman_hill/0.1/0.3": {
-      "population_intensity": 1.0,
-      "efficacy_scale": 3.0
-    },
-    "oman_hill/0.2/0.3": {
-      "population_intensity": 1.0,
-      "efficacy_scale": 3.0
-    },
-    "svc_hill_lag2/0.0/0.3": {
-      "population_intensity": 0.1,
-      "efficacy_scale": 0.5
-    },
-    "svc_hill_lag2/0.1/0.3": {
-      "population_intensity": 0.1,
-      "efficacy_scale": 0.5
-    },
-    "svc_hill_lag2/0.2/0.3": {
-      "population_intensity": 0.2,
-      "efficacy_scale": 0.5
-    },
-    "leaky_dose/0.0/0.3": {
-      "population_intensity": 0.7,
-      "efficacy_scale": 1.5
-    },
-    "leaky_dose/0.1/0.3": {
-      "population_intensity": 0.7,
-      "efficacy_scale": 1.5
-    },
-    "leaky_dose/0.2/0.3": {
-      "population_intensity": 0.7,
-      "efficacy_scale": 1.5
-    }
-  },
-  "efficacy_means": [
-    0.3,
-    0.24
-  ],
-  "sd_person_efficacy": 0.15,
-  "python": "3.13.18",
-  "packages": {
-    "motion-sickness-models": "0.2.0",
-    "numpy": "2.5.5",
-    "scipy": "1.18.1",
-    "pandas": "3.1.2"
-  },
-  "minutes": 44.2
+    "platform": "Windows",
+    "python": "3.15.2",
+    "sd_person_efficacy": 0.15,
+    "seed": 0
+  }
 }

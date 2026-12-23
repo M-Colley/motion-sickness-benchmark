@@ -8,12 +8,14 @@ Co-primary outcomes, each tested one-sided at ``alpha_one_sided``:
 2. Comprehension-weighted reading speed, superiority of the forecast-driven
    arm: paired t test, alternative "greater".
 
-H3 holds if both tests reject. Symptom-related stops count as outcomes: after
-a stop, the remaining rating times of the journey carry the stop rating.
+H3 holds if both tests reject. Each test uses the participants with its outcome
+in both arms. Symptom-related stops count as outcomes: after
+a stop, the remaining planned rating times carry the last rating. The planned
+length of a journey is ``wp43.journey_min``.
 
 Sensitivity: linear mixed models with arm, period, sequence and site as fixed
 effects and a random intercept per participant (statsmodels ``MixedLM``,
-REML). Secondary: usable reading time (the proposal's productive
+REML) on all journeys with the outcome. Secondary: usable reading time (the proposal's productive
 travel time for reading) as time to event, censored at the
 exposure end, in a Cox model stratified by participant (statsmodels
 ``PHReg``) and Kaplan–Meier medians per arm (``SurvfuncRight``).
@@ -30,6 +32,7 @@ from scipy import stats
 
 from .._common import fit_reml
 from ..planning import Planning
+from .journeys import ID_TYPES, KEYS, read_sessions
 
 CONTROL, TREATED = "always_on", "forecast_driven"
 
@@ -37,45 +40,58 @@ CONTROL, TREATED = "always_on", "forecast_driven"
 def journey_table(folder: Path, plan: Planning) -> pd.DataFrame:
     """One row per journey: arm, period, sequence, site, journey-mean MISC and reading outcomes."""
     return build_table(
-        pd.read_csv(folder / "sessions.csv"),
-        pd.read_csv(folder / "ratings.csv"),
-        pd.read_csv(folder / "task.csv"),
-        float(pd.read_csv(folder / "exposure.csv")["stop"].max()),
+        read_sessions(folder),
+        pd.read_csv(folder / "ratings.csv", dtype=ID_TYPES),
+        pd.read_csv(folder / "task_summary.csv", dtype=ID_TYPES),
         plan,
     )
 
 
 def build_table(
-    sessions: pd.DataFrame,
-    ratings: pd.DataFrame,
-    task: pd.DataFrame,
-    journey_s: float,
-    plan: Planning,
+    sessions: pd.DataFrame, ratings: pd.DataFrame, task: pd.DataFrame, plan: Planning
 ) -> pd.DataFrame:
-    """Journey table from the tables of a study folder. ``journey_s`` is the planned length."""
-    step = plan.measures.rating_interval_s
-    planned = np.arange(step, journey_s + step / 2, step)
-    rows = []
-    for (pid, sid), g in ratings.groupby(["participant", "session"]):
-        values = g.sort_values("t")["value"].to_numpy(dtype=float)
-        full = np.full(planned.size, values[-1] if values.size else np.nan)
-        full[: min(values.size, planned.size)] = values[: planned.size]
-        stopped = bool(values.size and values[-1] >= plan.safety.stop_misc)
-        if not stopped:
-            full = full[: values.size]
-        rows.append(
-            {"participant": pid, "session": sid, "misc": float(np.mean(full)), "stopped": stopped}
-        )
-    table = pd.DataFrame(rows).merge(sessions, on=["participant", "session"])
-    table = table.merge(task, on=["participant", "session"], how="left")
+    """Journey table from the tables of a study folder."""
+    table = sessions.drop(columns="stopped", errors="ignore")
+    table = table.merge(journey_means(sessions, ratings, plan), on=KEYS)
+    table = table.merge(task, on=KEYS, how="left")
     return table.rename(columns={"condition": "arm"})
+
+
+def journey_means(sessions: pd.DataFrame, ratings: pd.DataFrame, plan: Planning) -> pd.DataFrame:
+    """Mean MISC over the planned rating times and the stop flag of every journey.
+
+    A rating belongs to the nearest planned time, and a planned time takes its nearest
+    rating. A planned time without a rating is left out. A journey stopped because of
+    symptoms if the kit says so in ``stopped`` or if the last rating is ``stop_misc`` or
+    more. Folders of older kit versions have no column ``stopped``.
+    """
+    step = plan.measures.rating_interval_s
+    planned = int(60.0 * plan.wp43.journey_min // step)
+    r = ratings.dropna(subset=["value"]).sort_values("t", kind="stable")
+    r["slot"] = np.floor(r["t"] / step + 0.5)
+    r["distance"] = (r["t"] - step * r["slot"]).abs()
+    last = r.groupby(KEYS)[["slot", "value"]].last()
+    r = r[r["slot"].between(1, planned)].sort_values("distance", kind="stable")
+    rated = r.drop_duplicates([*KEYS, "slot"]).groupby(KEYS)["value"].agg(["sum", "size"])
+    rated = rated.reindex(last.index, fill_value=0)
+    stopped = last["value"] >= plan.safety.stop_misc
+    if "stopped" in sessions:
+        flag = sessions.set_index(KEYS)["stopped"].reindex(last.index)
+        stopped |= flag.fillna(0).astype(bool)
+    carried = stopped * (planned - last["slot"].clip(0, planned))
+    misc = (rated["sum"] + carried * last["value"]) / (rated["size"] + carried)
+    return pd.DataFrame({"misc": misc, "stopped": stopped}).reset_index()
+
+
+def paired_differences(table: pd.DataFrame, outcome: str) -> np.ndarray:
+    """Forecast-driven minus always-on for participants with the outcome in both arms."""
+    wide = table.pivot(index="participant", columns="arm", values=outcome)
+    return (wide[TREATED] - wide[CONTROL]).dropna().to_numpy()
 
 
 def paired_tests(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     p = plan.wp43
-    wide = table.pivot(index="participant", columns="arm", values=["misc", "crs"]).dropna()
-    d_misc = (wide[("misc", TREATED)] - wide[("misc", CONTROL)]).to_numpy()
-    d_crs = (wide[("crs", TREATED)] - wide[("crs", CONTROL)]).to_numpy()
+    d_misc, d_crs = paired_differences(table, "misc"), paired_differences(table, "crs")
     ni = stats.ttest_1samp(d_misc - p.margin, 0.0, alternative="less")
     sup = stats.ttest_1samp(d_crs, 0.0, alternative="greater")
     return {
@@ -85,6 +101,7 @@ def paired_tests(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
         "ni_t": float(ni.statistic),
         "ni_p": float(ni.pvalue),
         "ni_reject": bool(ni.pvalue < p.alpha_one_sided),
+        "n_pairs_crs": int(d_crs.size),
         "crs_diff_mean": float(d_crs.mean()),
         "crs_dz": float(d_crs.mean() / d_crs.std(ddof=1)),
         "sup_t": float(sup.statistic),
@@ -102,12 +119,13 @@ def mixed_models(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     frame["arm"] = pd.Categorical(frame["arm"], categories=list(p.arms))
     out = {}
     for outcome, null, side in (("misc", p.margin, "less"), ("crs", 0.0, "greater")):
+        known = frame.dropna(subset=[outcome])
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
             model = smf.mixedlm(
                 f"{outcome} ~ C(arm) + C(period) + C(sequence) + C(site)",
-                frame,
-                groups=frame["participant"],
+                known,
+                groups=known["participant"],
             )
         fit = fit_reml(model)
         name = f"C(arm)[T.{TREATED}]"
@@ -127,11 +145,22 @@ def mixed_models(table: pd.DataFrame, plan: Planning) -> dict[str, float]:
     return out
 
 
-def usable_time(table: pd.DataFrame) -> dict[str, float]:
-    from statsmodels.duration.hazard_regression import PHReg
+def km_median(time: np.ndarray, event: np.ndarray) -> float:
+    """First event time with a Kaplan-Meier estimate below one half, NaN if there is none.
+
+    The estimate is a rounded product, so a value of exactly one half needs a tolerance.
+    """
     from statsmodels.duration.survfunc import SurvfuncRight
 
-    frame = table.copy()
+    curve = SurvfuncRight(time, event)
+    below = np.flatnonzero(curve.surv_prob < 0.5 - 1e-9)
+    return float(curve.surv_times[below[0]]) if below.size else float("nan")
+
+
+def usable_time(table: pd.DataFrame) -> dict[str, float]:
+    from statsmodels.duration.hazard_regression import PHReg
+
+    frame = table.dropna(subset=["usable_time_s"]).copy()
     frame["treated"] = (frame["arm"] == TREATED).astype(float)
     frame["reactive"] = (frame["arm"] == "reactive").astype(float)
     fit = PHReg(
@@ -148,9 +177,9 @@ def usable_time(table: pd.DataFrame) -> dict[str, float]:
         "cox_log_hr_reactive": float(fit.params[1]),
     }
     for arm, g in frame.groupby("arm"):
-        sf = SurvfuncRight(g["usable_time_s"].to_numpy(), g["usable_event"].to_numpy())
-        median = sf.quantile(0.5)
-        out[f"km_median_s_{arm}"] = float(median) if np.isfinite(median) else float("nan")
+        out[f"km_median_s_{arm}"] = km_median(
+            g["usable_time_s"].to_numpy(), g["usable_event"].to_numpy()
+        )
     return out
 
 

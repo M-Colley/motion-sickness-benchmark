@@ -34,6 +34,9 @@ jobs:
           ruff check .
           ruff format --check .
 
+      - name: Tables of the README match results/
+        run: python scripts/readme_tables.py --check
+
       # Tests that need raw data skip themselves when the files are not cached,
       # so the default job runs offline.
       - name: Test

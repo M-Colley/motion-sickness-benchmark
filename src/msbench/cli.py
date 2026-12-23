@@ -7,9 +7,12 @@ Subcommands: ``list``, ``run``, ``population``, ``report``, ``figures``, ``desig
 from __future__ import annotations
 
 import argparse
+import os
+import sys
 from pathlib import Path
 
 from .dataset import available_datasets, cache_dir
+from .provenance import run_info, write_run_info
 
 
 def _list(_: argparse.Namespace) -> None:
@@ -38,6 +41,9 @@ def _run(args: argparse.Namespace) -> None:
     folder_names = []
     for folder in args.folder:
         dataset = FolderDataset(Path(folder))
+        # The registry keeps one dataset per id, so a second one would replace the first.
+        if dataset.info.id in available_datasets():
+            raise ValueError(f"{folder}: another dataset has the id {dataset.info.id!r}")
 
         def factory(root=None, _path=Path(folder)):
             return FolderDataset(_path)
@@ -46,6 +52,10 @@ def _run(args: argparse.Namespace) -> None:
         register_dataset(factory)
         folder_names.append(dataset.info.id)
     names = (args.datasets or ([] if folder_names else list(available_datasets()))) + folder_names
+    if not names:
+        raise SystemExit(
+            "msbench found no dataset. Install the package, so that Python knows them."
+        )
     tables = run_benchmark(
         names,
         Path(args.out),
@@ -55,7 +65,18 @@ def _run(args: argparse.Namespace) -> None:
         n_starts=args.starts,
         seed=args.seed,
         n_spread=args.spread,
+        workers=args.workers,
     )
+    params = {
+        "datasets": names,
+        "tiers": args.tiers,
+        "protocols": args.protocols,
+        "only": args.only,
+        "starts": args.starts,
+        "spread": args.spread,
+    }
+    extra = ("autogluon.tabular",) if "automl" in args.tiers else ()
+    write_run_info(Path(args.out), {"run": run_info("msbench run", params, args.seed, extra)})
     if not args.no_report and "summary" in tables:
         from .report import key_numbers
 
@@ -78,6 +99,7 @@ def _population(args: argparse.Namespace) -> None:
     summary.to_csv(out / "cue_effects_summary.csv", index=False, float_format="%.6g")
     days = pop.day_to_day_variation()
     days.to_csv(out / "day_to_day_variation.csv", index=False, float_format="%.6g")
+    write_run_info(out, {"population": run_info("msbench population", {})})
     medians = fits[["k1", "tau1", "tau2"]].median().round(1).to_dict()
     print(f"Oman fits, medians over {len(fits)} participants: {medians}")
     print(f"Published medians (Irmak et al. 2022): {pop.IRMAK2022_MEDIANS}")
@@ -93,6 +115,9 @@ def _report(args: argparse.Namespace) -> None:
     out = Path(args.results)
     tables = {p.stem: pd.read_csv(p) for p in out.glob("*.csv") if p.stem != "key_numbers"}
     write_leaderboard(tables, out / "LEADERBOARD.md")
+    if "summary" not in tables:
+        print("key_numbers.csv left out: the results hold no summary.csv", file=sys.stderr)
+        return
     numbers = key_numbers(tables)
     numbers.to_csv(out / "key_numbers.csv", index=False, float_format="%.4g")
     print(numbers.T.to_string())
@@ -134,8 +159,8 @@ def _routes_build(args: argparse.Namespace) -> None:
 
 
 def _routes_validate(args: argparse.Namespace) -> None:
+    from .routes import PACKAGES
     from .routes.preview import load_route
-    from .routes.report import run_info, write_run_info
     from .routes.validate import find_route_csv, validate_drive, write_validation
 
     cfg = _routes_config(args)
@@ -143,9 +168,16 @@ def _routes_validate(args: argparse.Namespace) -> None:
     val = validate_drive(route, Path(args.drive), args.participant, args.session, cfg)
     out = Path(args.out) if args.out else Path(args.routes_dir) / "validation"
     md, pdf = write_validation(val, out, cfg)
+    params = {
+        "route": args.route,
+        "drive": Path(args.drive).as_posix(),
+        "participant": args.participant,
+        "session": args.session,
+        "config": cfg.as_dict(),
+    }
+    info = run_info("msbench routes validate", params, packages=PACKAGES)
     write_run_info(
-        out / f"{args.route}.run_info.json",
-        run_info(cfg, route=args.route, drive=str(args.drive), r=val.r, rmse=val.rmse),
+        out / f"{args.route}.run_info.json", {"validate": info | {"r": val.r, "rmse": val.rmse}}
     )
     print(f"{args.route}: r = {val.r:.3f}, RMSE = {val.rmse:.3f} m/s^2, bins = {val.n_bins}")
     print(md)
@@ -190,6 +222,12 @@ def main(argv: list[str] | None = None) -> None:
         help="further starts per fit with the time constants spread over their bounds",
     )
     run.add_argument("--seed", type=int, default=0)
+    run.add_argument(
+        "--workers",
+        type=int,
+        default=max((os.cpu_count() or 2) - 2, 1),
+        help="processes that share the entrants (default: all processors but two)",
+    )
     run.add_argument("--no-report", action="store_true")
     run.set_defaults(func=_run)
     population = sub.add_parser(

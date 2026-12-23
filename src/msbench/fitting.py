@@ -10,8 +10,10 @@ for a given seed.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 import numpy as np
+from msmodels.accumulators import OmanPower
 from scipy.optimize import least_squares
 from scipy.stats import qmc
 
@@ -64,7 +66,6 @@ class Design:
         pos = np.clip((self.t - t0[self.row]) * fs, 0.0, n_max - 1.000001)
         self._i0 = np.floor(pos).astype(int)
         self._w = pos - self._i0
-        self._raw_default: np.ndarray | None = None
 
     @property
     def is_degenerate(self) -> bool:
@@ -73,18 +74,31 @@ class Design:
 
     def raw(self, theta: dict[str, float] | None = None) -> np.ndarray:
         """Native-unit prediction at every rating of every session."""
-        if not theta and self._raw_default is not None:
-            return self._raw_default
-        acc = self.entrant.accumulator.with_params(**theta) if theta else self.entrant.accumulator
-        traj, _ = acc.run(self.drive, self.entrant.fs)
-        out = traj[self.row, self._i0] * (1.0 - self._w) + traj[self.row, self._i0 + 1] * self._w
-        if not theta:
-            self._raw_default = out
-        return out
+        theta, p = dict(theta or {}), 1.0
+        if isinstance(self.entrant.accumulator, OmanPower):
+            # The power law takes up to half of a run, and a rating reads two samples of it.
+            p = theta.get("p", self.entrant.accumulator.p)
+            theta["p"] = 1.0
+        before, after = _run(self, tuple(theta.items()))
+        return before**p * (1.0 - self._w) + after**p * self._w
 
     def predict(self, fit: GroupFit) -> np.ndarray:
         """Prediction on the rating scale at every rating of every session."""
         return apply_link(self.raw(fit.theta or None), fit)
+
+
+@lru_cache(maxsize=16)
+def _run(design: Design, theta: tuple[tuple[str, float], ...]) -> tuple[np.ndarray, np.ndarray]:
+    """Output of the accumulator at the samples before and after every rating.
+
+    The optimiser changes one variable at a time. The link and the output exponent of
+    ``OmanPower`` do not change the run, so a step in them reads the last one again.
+    """
+    acc = design.entrant.accumulator
+    if theta:
+        acc = acc.with_params(**dict(theta))
+    traj, _ = acc.run(design.drive, design.entrant.fs)
+    return traj[design.row, design._i0], traj[design.row, design._i0 + 1]
 
 
 @dataclass(frozen=True, eq=False)

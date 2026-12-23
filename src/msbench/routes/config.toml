@@ -15,6 +15,8 @@ reversal_span_m = 6.0
 step_m = 1.0                   # resampling interval along the path
 curvature_window_m = 15.0      # Savitzky-Golay window on the heading (odd number of samples)
 curvature_polyorder = 2
+bend_min_turn_deg = 1.0        # a vertex is inside a bend when a neighbour turns the same way by more
+bend_max_turn_deg = 30.0       # and it turns by less than this itself; other vertices are corners
 fs_hz = 10.0                   # time base of the planned motion
 a_lat_max = 2.0                # m/s^2, lateral acceleration cap
 a_acc = 1.5                    # m/s^2, longitudinal acceleration limit
@@ -45,7 +47,7 @@ ucl = 20.0                     # London boroughs: 20 mph where no maxspeed is ta
 exempt_types = ["motorway", "motorway_link", "trunk", "trunk_link"]
 
 [stops]
-mode = "deterministic"         # "deterministic": every tagged node is a stop. "random": Bernoulli.
+mode = "deterministic"         # "deterministic": every tagged node of the direction is a stop. "random": Bernoulli.
                                # "none": no stops and no give-way slowing (sensitivity check)
 seed = 0                       # seed for mode = "random"
 stop_tags = ["stop", "traffic_signals"]
@@ -68,14 +70,14 @@ min_partial_trial = 0.5        # last window kept when at least this fraction of
 
 [dose]
 # Leaky dose: Donohew and Griffin (2004) horizontal weighting, first-order leak (Kufver and
-# Forstberg 1999). The gain is not fitted to ratings. It is set so that a constant weighted
-# horizontal acceleration of 0.707 m/s^2 (a 1 m/s^2 amplitude) reaches the steady state of the
-# Irmak et al. (2022) median Oman model for a 1 m/s^2 amplitude, (1 + 70.8)^0.4 = 5.5 MISC:
-# gain = 5.5 / (720 s * 0.707 m/s^2).
+# Forstberg 1999). The gain is not fitted to ratings. It is set so that a sinusoid with a
+# weighted amplitude of 1 m/s^2 reaches the steady state of the Irmak et al. (2022) median
+# Oman model for that amplitude, (1 + 70.8)^0.4 = 5.5 MISC. The dose integrates the rectified
+# acceleration, whose mean is 2/pi of the amplitude: gain = 5.5 / (720 s * 2/pi).
 leaky_weighting = "Wlat"
 leaky_axes = "xy"
 leaky_tau_s = 720.0
-leaky_gain = 0.0108
+leaky_gain = 0.0120
 conflict_preset = "svc_kotian2025_am0_misc"   # MISC output, published group parameters
 
 [output]

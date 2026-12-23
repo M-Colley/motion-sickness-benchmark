@@ -13,7 +13,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from ._common import run_info, write_csv, write_run_info
+from ..provenance import run_info, write_run_info
+from ._common import write_csv
 from .planning import Planning, load_planning
 
 STEPS = ("h3", "g1", "h1", "load", "macros", "simulate-data", "prereg-check", "crosscheck",
@@ -23,9 +24,9 @@ REPO = Path(__file__).resolve().parents[3]
 # Replicates per mode. The quick mode keeps `msbench design all --quick` under 5 minutes in CI.
 SETTINGS = {
     "quick": {"h3_reps": 2000, "h3_mixedlm": 5, "h3_export": 200, "g1_reps": 1000,
-              "g1_boot_reps": 200, "g1_boots": 200, "g1_reml": 20, "g1_interim_reps": 400},
-    "full": {"h3_reps": 20000, "h3_mixedlm": 200, "h3_export": 500, "g1_reps": 20000,
-             "g1_boot_reps": 4000, "g1_boots": 1000, "g1_reml": 200, "g1_interim_reps": 4000},
+              "g1_boot_reps": 200, "g1_boots": 200, "g1_reml": 20, "g1_interim_reps": 50},
+    "full": {"h3_reps": 20000, "h3_mixedlm": 10, "h3_export": 500, "g1_reps": 20000,
+             "g1_boot_reps": 4000, "g1_boots": 1000, "g1_reml": 200, "g1_interim_reps": 1000},
 }  # fmt: skip
 
 
@@ -115,19 +116,19 @@ def step_h3(plan: Planning, out: Path, args) -> None:
 
 def step_g1(plan: Planning, out: Path, args) -> None:
     from . import g1
+    from .analysis import wp23
 
     s = _mode(args)
+    designs = g1.alternative_designs(plan)
+    designs[wp23.DESIGN] = g1.base_design(plan, fit=wp23.FittedRates(plan, args.seed))
     thresholds, power = g1.power_table(
-        plan,
-        s["g1_reps"],
-        s["g1_boot_reps"],
-        s["g1_boots"],
-        args.seed,
-        designs=g1.alternative_designs(plan),
+        plan, s["g1_reps"], s["g1_boot_reps"], s["g1_boots"], args.seed, designs=designs
     )
     write_csv(thresholds, out / "g1_thresholds.csv")
-    write_csv(power[power.design == "proposed"], out / "g1_power.csv")
+    write_csv(power[power.design.isin(["proposed", wp23.DESIGN])], out / "g1_power.csv")
     write_csv(power, out / "g1_alternatives.csv")
+    proposed = thresholds[thresholds.design == "proposed"].drop_duplicates("sd_day")
+    write_csv(proposed[["sd_day", "t_pass", "t_pass_se"]], out / "crosscheck/python/g1_t_pass.csv")
     check, sim = g1.reml_check(plan, s["g1_reml"], args.seed + 2)
     mom = g1.moments(sim["y"], sim["cond"])
     check["delta_mom"] = mom.delta
@@ -135,11 +136,14 @@ def step_g1(plan: Planning, out: Path, args) -> None:
     frames = [g1.long_frame(sim, r).assign(rep=r) for r in range(s["g1_reml"])]
     write_csv(pd.concat(frames, ignore_index=True), out / "crosscheck/data/g1_reps.csv", digits=12)
     write_csv(check, out / "crosscheck/python/g1_reps.csv")
-    interim = [
-        g1.achieved_power(sd, plan=plan, reps=s["g1_interim_reps"], seed=args.seed)
-        for sd in (plan.wp23.sd_day_alternative, plan.wp23.sd_day_log_rate, 0.6)
-    ]
-    write_csv(pd.DataFrame(interim), out / "g1_interim.csv")
+    interim = g1.achieved_power(
+        (plan.wp23.sd_day_alternative, plan.wp23.sd_day_log_rate, 0.6),
+        plan,
+        designs[wp23.DESIGN].fit,
+        reps=s["g1_interim_reps"],
+        seed=args.seed,
+    )
+    write_csv(interim, out / "g1_interim.csv")
     write_run_info(out, {"g1": run_info("design g1", s, args.seed)})
 
 
@@ -309,7 +313,7 @@ def main(args: argparse.Namespace) -> None:
         ok &= step_prereg(plan, out, args)
     if args.step == "crosscheck":
         ok &= step_crosscheck(out, args)
-    if args.step == "replicate":  # 200 studies per cell take about 30 min on two cores
+    if args.step == "replicate":  # 200 studies take about 15 CPU minutes
         step_replicate(plan, out, args)
     print(f"design {args.step}: {time.time() - t0:.0f} s, outputs in {out}")
     if not ok:

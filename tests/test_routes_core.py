@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pytest
+from msmodels.accumulators import LeakyDose
 
 from msbench import routes
 from msbench.routes.config import RouteConfig
@@ -195,6 +196,32 @@ def test_config_override(tmp_path):
     f.write_text("[nonsense]\na = 1\n")
     with pytest.raises(KeyError):
         RouteConfig.load(f)
+
+
+def test_config_override_of_a_nested_table_keeps_the_other_keys(tmp_path):
+    f = tmp_path / "c.toml"
+    f.write_text("[stops.dwell_s]\nstop = 5.0\n[speed_limits_mph]\nbusway = 20.0\n")
+    cfg = RouteConfig.load(f)
+    assert cfg.stops["dwell_s"] == {"stop": 5.0, "traffic_signals": 10.0}
+    assert cfg.speed_limits_mph["busway"] == 20.0
+    assert cfg.speed_limits_mph["primary"] == 30.0
+
+
+@pytest.mark.parametrize("text", ["[stops]\nsede = 1\n", "[validation.synthetic]\nnoise = 1\n"])
+def test_config_rejects_an_unknown_key(tmp_path, text):
+    f = tmp_path / "c.toml"
+    f.write_text(text)
+    with pytest.raises(KeyError, match="unknown keys"):
+        RouteConfig.load(f)
+
+
+def test_leaky_gain_matches_the_steady_state_of_a_sinusoid():
+    d = CFG.dose
+    fs = 10.0
+    t = np.arange(0.0, 6 * d["leaky_tau_s"], 1.0 / fs)
+    dose = LeakyDose(gain=d["leaky_gain"], tau=d["leaky_tau_s"])
+    misc = dose.run(np.abs(np.sin(2 * np.pi * 0.2 * t)), fs)[0]
+    assert misc[-int(100 * fs) :].mean() == pytest.approx((1 + 70.8) ** 0.4, rel=0.02)
 
 
 def test_missing_extras_message(monkeypatch):

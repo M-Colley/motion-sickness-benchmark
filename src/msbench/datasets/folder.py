@@ -23,10 +23,14 @@ Folder layout::
 
 Rules:
 
+* ``msbench run`` needs an ``id`` that no other dataset has.
 * Times are seconds on one clock per session. ``t = 0`` is the start of the
   first motion phase. Ratings taken before the motion have negative times.
-* ``exposure.csv`` lists the intervals during which the motion was on. Without
-  it the motion is taken as on from 0 to the last rating.
+* ``exposure.csv`` lists the intervals during which the motion was on. A session
+  that it does not list had no motion and is left out. Without the file the
+  motion is taken as on from 0 to the last rating.
+* Participant and session ids are text, so ``01`` and ``1`` are two ids. A
+  motion file whose ids are in none of the three tables is an error.
 * Motion files hold the inertial acceleration in m/s^2 without gravity
   (x forward, y left, z up) and the angular velocity in rad/s. Missing columns
   are zero. The sampling must be uniform. The first sample time becomes the
@@ -49,6 +53,8 @@ from ..dataset import Dataset
 from ..schema import DatasetInfo, Ratings, Session
 
 _MOTION_COLUMNS = ("ax", "ay", "az", "wx", "wy", "wz")
+# Read as numbers, ids would lose the leading zeros that the names of the motion files have.
+_ID_TYPES = {"participant": str, "session": str}
 
 
 def _key(frame: pd.DataFrame) -> pd.Series:
@@ -85,25 +91,40 @@ class FolderDataset(Dataset):
             raise ValueError(f"{path}: no motion columns found")
         return Motion.from_axes(1.0 / float(dt[0]), **axes), float(t[0])
 
+    def _check_motion_files(self, keys: set[str]) -> None:
+        """Raise if no table lists the session of a motion file.
+
+        A session whose ids differ from the name of its file would load without motion.
+        """
+        folder = self.root / "motion"
+        expected = {folder / (str(key).replace("\t", "__") + ".csv") for key in keys}
+        unused = [p.name for p in sorted(folder.glob("*.csv")) if p not in expected]
+        if unused:
+            raise ValueError(f"{folder}: no table lists the session of {', '.join(unused)}")
+
     def load(self) -> Iterator[Session]:
-        ratings = pd.read_csv(self.root / "ratings.csv")
+        ratings = pd.read_csv(self.root / "ratings.csv", dtype=_ID_TYPES)
         ratings["_key"] = _key(ratings)
         exposure = None
         if (self.root / "exposure.csv").exists():
-            exposure = pd.read_csv(self.root / "exposure.csv")
+            exposure = pd.read_csv(self.root / "exposure.csv", dtype=_ID_TYPES)
             exposure["_key"] = _key(exposure)
         conditions: dict[str, dict] = {}
         if (self.root / "sessions.csv").exists():
-            table = pd.read_csv(self.root / "sessions.csv")
+            table = pd.read_csv(self.root / "sessions.csv", dtype=_ID_TYPES)
             for key, row in zip(_key(table), table.to_dict("records"), strict=True):
                 conditions[key] = {
                     k: v for k, v in row.items() if k not in ("participant", "session")
                 }
+        exposed = [] if exposure is None else exposure["_key"]
+        self._check_motion_files({*ratings["_key"], *exposed, *conditions})
         for key, rows in ratings.groupby("_key", sort=True):
             participant, session = key.split("\t")
             t = rows["t"].to_numpy(dtype=float)
-            if exposure is not None and (exposure["_key"] == key).any():
+            if exposure is not None:
                 mine = exposure[exposure["_key"] == key]
+                if mine.empty:
+                    continue
                 motion_on = tuple(
                     (float(a), float(b)) for a, b in zip(mine["start"], mine["stop"], strict=True)
                 )

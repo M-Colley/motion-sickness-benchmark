@@ -40,7 +40,7 @@ def precision_table(plan: Planning) -> pd.DataFrame:
     rows = []
     for label, n_journeys in (("pooled", j["pooled"]), ("held_out", j["held_out"])):
         onsets = n_journeys * h.p_onset
-        for p in (h.p_onset, h.p_onset_alternative):
+        for p in h.hit_rates:
             lo, hi = proportion_confint(round(p * onsets), round(onsets), method="wilson")
             row = {
                 "set": label,
@@ -80,7 +80,7 @@ def precision_table(plan: Planning) -> pd.DataFrame:
 
 
 def false_alarm_table(plan: Planning) -> pd.DataFrame:
-    """Exact Poisson 95 % intervals of the false-alarm rate per 30-min journey."""
+    """Exact Poisson 95 % intervals of the false-alarm rate per journey."""
     h = plan.h1
     j = journeys(plan)
     rows = []
@@ -97,7 +97,7 @@ def false_alarm_table(plan: Planning) -> pd.DataFrame:
                     "count": count,
                     "rate_lo": float(lo),
                     "rate_hi": float(hi),
-                    "limit": h.max_false_alarms_per_30min,
+                    "limit": h.max_false_alarms_per_30min * h.journey_min / 30.0,
                 }
             )
     return pd.DataFrame(rows)
@@ -108,11 +108,12 @@ def key_values(plan: Planning) -> dict[str, float]:
     j = journeys(plan)
     pooled = j["pooled"] * h.p_onset
     held = j["held_out"] * h.p_onset
+    low, high = h.hit_rates
     return {
         "onsets_pooled": pooled,
         "onsets_held_out": held,
-        "half_width_pooled_p": half_width_normal(h.p_onset, pooled),
-        "half_width_pooled_p_alt": half_width_normal(h.p_onset_alternative, pooled),
-        "half_width_held_out_p": half_width_normal(h.p_onset, held),
-        "half_width_held_out_p_alt": half_width_normal(h.p_onset_alternative, held),
+        "half_width_pooled_p": half_width_normal(low, pooled),
+        "half_width_pooled_p_alt": half_width_normal(high, pooled),
+        "half_width_held_out_p": half_width_normal(low, held),
+        "half_width_held_out_p_alt": half_width_normal(high, held),
     }

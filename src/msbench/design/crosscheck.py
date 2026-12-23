@@ -1,15 +1,16 @@
 """``msbench design crosscheck``: compare the Python results with the R replication.
 
-The two implementations exchange data, never seeds. Python writes every
-simulated dataset and intermediate table to ``<out>/crosscheck/data`` and its
-results to ``<out>/crosscheck/python``. ``design-r/crosscheck.R`` reads the same
-data and writes its results with the same file and column names to
-``<out>/crosscheck/r``. This module compares the two.
+The two implementations exchange data, never seeds. Python writes simulated
+datasets and intermediate tables to ``<out>/crosscheck/data`` and its results to
+``<out>/crosscheck/python``. ``design-r/crosscheck.R`` reads the same data and
+writes its results with the same file and column names to ``<out>/crosscheck/r``.
+This module compares the two. ``design-r/README.md`` lists what R does not repeat.
 
 Tolerances (plan, B1.10): analytic values agree to three decimals (absolute
 difference at most 5e-4); deterministic estimates and summaries over shared
 data agree within 1e-4 relative, with an absolute floor of 1e-6 for values
-at zero.
+at zero. The threshold ``t_pass`` comes from separate simulations in the two
+languages, so it agrees within four standard errors of the difference.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ import pandas as pd
 ANALYTIC = 5e-4
 RELATIVE = 1e-4
 FLOOR = 1e-6
+STANDARD_ERRORS = 4.0
 
 # file: (key columns, value columns, kind)
 TABLES: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
@@ -47,6 +49,12 @@ TABLES: dict[str, tuple[tuple[str, ...], tuple[str, ...], str]] = {
         ("var_pc_mom", "var_day_mom", "delta_mom", "var_pc_reml", "var_day_reml"),
         "relative",
     ),
+    "g1_t_pass": (("sd_day",), ("t_pass",), "monte_carlo"),
+    "wp43_journeys": (
+        ("participant", "session", "arm", "sequence"),
+        ("period", "misc", "stopped", "crs"),
+        "relative",
+    ),
     "wp43": (("quantity",), ("value",), "relative"),
     "wp23": (("quantity",), ("value",), "relative"),
     "wp13": (("quantity",), ("value",), "relative"),
@@ -63,11 +71,13 @@ def run_r(out: Path, rscript: str | None, repo: Path) -> None:
     subprocess.run([exe, str(script), str(out.resolve())], check=True, cwd=repo / "design-r")
 
 
-def _agree(a: np.ndarray, b: np.ndarray, kind: str) -> np.ndarray:
+def _agree(a: np.ndarray, b: np.ndarray, kind: str, se: np.ndarray | float = 0.0) -> np.ndarray:
     both_nan = np.isnan(a) & np.isnan(b)
     diff = np.abs(a - b)
     if kind == "analytic":
         ok = diff <= ANALYTIC
+    elif kind == "monte_carlo":
+        ok = diff <= STANDARD_ERRORS * se
     else:
         ok = diff <= np.maximum(RELATIVE * np.maximum(np.abs(a), np.abs(b)), FLOOR)
     return ok | both_nan
@@ -99,7 +109,8 @@ def compare(out: Path) -> pd.DataFrame:
         for c in cols:
             a = pd.to_numeric(merged[f"{c}_py"], errors="coerce").to_numpy(float)
             b = pd.to_numeric(merged[f"{c}_r"], errors="coerce").to_numpy(float)
-            ok = _agree(a, b, kind)
+            se = np.hypot(merged.get(f"{c}_se_py", 0.0), merged.get(f"{c}_se_r", 0.0))
+            ok = _agree(a, b, kind, se)
             worst = np.nanmax(np.abs(a - b)) if np.isfinite(a - b).any() else np.nan
             failing = merged.loc[~ok, list(keys)].astype(str)
             bad = failing.apply("/".join, axis=1).head(5).tolist() if len(failing) else []
@@ -125,7 +136,8 @@ def write_report(table: pd.DataFrame, path: Path) -> bool:
         f"Outcome: **{'PASS' if ok else 'FAIL'}**",
         "",
         f"Analytic values: absolute difference at most {ANALYTIC:g}. Other values: relative "
-        f"difference at most {RELATIVE:g} (absolute floor {FLOOR:g}).",
+        f"difference at most {RELATIVE:g} (absolute floor {FLOOR:g}). `g1_t_pass` comes from "
+        f"separate simulations: difference at most {STANDARD_ERRORS:g} standard errors.",
         "",
         "| table | column | values | failed | largest difference | failing keys |",
         "|---|---|---|---|---|---|",

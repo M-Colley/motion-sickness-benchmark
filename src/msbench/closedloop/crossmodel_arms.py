@@ -7,10 +7,10 @@ The virtual passengers, journeys and calibration are those of
 ``full``        the cue always on at full intensity.
 ``tuned``       the cue always on at the population-optimal constant intensity.
 ``reactive``    full intensity from the first rating of 4 on.
-``controller``  forecast-driven intensity: the population prior, updated within
-                the journey from the ratings, planned over the route preview. It
-                minimises predicted sickness plus ``--d-prior`` times the squared
-                intensity.
+``controller``  forecast-driven intensity: the population prior over persons and
+                days (``crossmodel.Belief``), updated within the journey from the
+                ratings, planned over the route preview. It minimises predicted
+                sickness plus ``--d-prior`` times the squared intensity.
 ``no_preview``  as controller, with the provocation of the last trial in place of
                 the route preview.
 ``on_off``      as controller, with the cue either off or at full intensity.
@@ -26,6 +26,7 @@ end of each two-minute trial, the stopping level after a stop), the mean cue
 intensity (dose), the disruption cost ``d * x**2`` (rating-equivalent units),
 the share of journeys that reached the stopping level, the share of the benefit
 of the always-on cue that the arm keeps, and paired differences between arms.
+``full_misc_reduction`` is this benefit relative to the level without a cue.
 
 Run ``python -m msbench.closedloop.crossmodel_arms --help``.
 """
@@ -33,7 +34,6 @@ Run ``python -m msbench.closedloop.crossmodel_arms --help``.
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import time
 from concurrent.futures import ProcessPoolExecutor
@@ -43,7 +43,8 @@ import numpy as np
 import pandas as pd
 
 from ..design.planning import load_planning
-from ..population import usable_fit_table
+from ..population import population_model, usable_fit_table
+from ..provenance import run_info, write_run_info
 from .crossmodel import (
     AMPLITUDE,
     GRID,
@@ -54,7 +55,6 @@ from .crossmodel import (
     Constant,
     Controller,
     calibrate_cell,
-    run_environment,
     sample_day,
     sample_truth,
 )
@@ -163,9 +163,8 @@ def simulate_arms(args) -> list[dict]:
     for j, day in enumerate(days):
 
         def belief(seed=seed + 7 + j):
-            return Belief(
-                np.random.default_rng(seed), n_part, prior, tau1, tau2, scale_e=r, d_prior=d_w
-            )
+            return Belief(np.random.default_rng(seed), n_part, prior, tau1, tau2, scale_e=r,
+                          d_prior=d_w, sigma_day=sigma_day)  # fmt: skip
 
         switch = belief()
         switch.now = switch.later = np.array([0.0, 1.0])
@@ -199,6 +198,7 @@ def summarise(frame: pd.DataFrame) -> pd.DataFrame:
             for m in MEASURES:
                 out[f"{arm}_{m}"] = float(g[(m, arm)].mean())
         benefit = out["none_misc"] - out["full_misc"]
+        out["full_misc_reduction"] = benefit / out["none_misc"]
         for arm in ARMS[2:]:
             out[f"{arm}_benefit_kept"] = (out["none_misc"] - out[f"{arm}_misc"]) / benefit
             out[f"{arm}_cue_saved"] = 1.0 - out[f"{arm}_dose"] / out["full_dose"]
@@ -238,9 +238,8 @@ def main(argv: list[str] | None = None) -> None:
 
     t0 = time.time()
     fits = usable_fit_table()
-    log_k1 = np.log(fits.k1.to_numpy())
-    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
-    tau1, tau2 = float(fits.tau1.median()), float(fits.tau2.median())
+    pop = population_model(fits)
+    prior, tau1, tau2 = pop.log_k1, pop.tau1, pop.tau2
     rule = load_planning().controller
     rng = np.random.default_rng(a.seed)
     cells = [(g, spc, sd) for g in a.generators for spc in a.sigma_pc for sd in a.sigma_day]
@@ -251,7 +250,7 @@ def main(argv: list[str] | None = None) -> None:
         for ci, ((g, spc, sd), (x_pop, r)) in enumerate(zip(cells, calib, strict=True)):
             for i in range(a.n):
                 fit = fits.iloc[int(rng.integers(len(fits)))]
-                seed = a.seed * 1_000_000 + ci * 10_000 + i
+                seed = a.seed * 1_000_000 + ci * max(a.n, 10_000) + i
                 jobs.append((seed, g, spc, sd, fit, prior, tau1, tau2, x_pop, r, a.trials,
                              a.particles, a.d_prior, a.route, rule.s_crit_misc,
                              rule.epsilon))  # fmt: skip
@@ -268,14 +267,13 @@ def main(argv: list[str] | None = None) -> None:
         }
         for c, (x, rr) in zip(cells, calib, strict=True)
     }
-    info = {
-        "args": {k: (v.as_posix() if isinstance(v, Path) else v) for k, v in vars(a).items()},
+    params = {k: v for k, v in vars(a).items() if k not in ("out", "seed", "workers")}
+    info = run_info("msbench.closedloop.crossmodel_arms", params, a.seed) | {
         "cells": cell_info,
         "risk_rule": {"s_crit": rule.s_crit_misc, "epsilon": rule.epsilon},
-        **run_environment(),
         "minutes": round((time.time() - t0) / 60.0, 1),
     }
-    (a.out / "run_info.json").write_text(json.dumps(info, indent=2) + "\n")
+    write_run_info(a.out, {"crossmodel_arms": info})
     print(summary.round(3).T.to_string())
 
 

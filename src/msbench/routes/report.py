@@ -8,12 +8,6 @@ text of at least 9 pt, no title and no tile basemap. This module needs the ``rou
 from __future__ import annotations
 
 import json
-import platform
-import re
-import subprocess
-import sys
-from datetime import UTC, datetime
-from importlib import metadata
 from pathlib import Path
 
 import numpy as np
@@ -47,20 +41,6 @@ and must share a derived database under the ODbL.
 The code of msbench that produced them is MIT licensed. The ODbL applies to the data, not
 to the code.
 """
-
-PACKAGES = (
-    "motion-sickness-benchmark",
-    "motion-sickness-models",
-    "osmnx",
-    "geopandas",
-    "shapely",
-    "pyproj",
-    "scipy",
-    "numpy",
-    "pandas",
-    "matplotlib",
-    "pyyaml",
-)
 
 
 def road_stats(path, top: int = 5) -> dict:
@@ -113,6 +93,7 @@ def summary_row(
     )
     if path is not None:
         row.update(road_stats(path))
+        row["n_opposite_control"] = path.n_opposite_control
     return row
 
 
@@ -200,10 +181,14 @@ def plot_route(frame: pd.DataFrame, cfg: RouteConfig, path: Path) -> None:
     grid = fig.add_gridspec(2, 2, width_ratios=[1.0, 1.25], height_ratios=[1.0, 1.0])
     m = fig.add_subplot(grid[:, 0])
     pts = frame[["lon", "lat"]].to_numpy()
-    segs = np.stack([pts[:-1], pts[1:]], axis=1)
     prov = frame["provoking"].to_numpy(dtype=bool)
-    colours = np.where(prov[:-1], c["vermillion"], c["blue"])
-    m.add_collection(LineCollection(segs, colors=colours, linewidths=1.8))
+    # one polyline per run of one colour is much faster to draw than one line per sample
+    cuts = np.flatnonzero(np.diff(prov[:-1])) + 1
+    starts = np.concatenate([[0], cuts])
+    ends = np.concatenate([cuts, [len(pts) - 1]])
+    lines = [pts[i0 : i1 + 1] for i0, i1 in zip(starts, ends, strict=True)]
+    colours = [c["vermillion"] if prov[i] else c["blue"] for i in starts]
+    m.add_collection(LineCollection(lines, colors=colours, linewidths=1.8))
     m.autoscale()
     m.set_aspect(1.0 / np.cos(np.deg2rad(frame["lat"].mean())))
     m.plot(*pts[0], "o", color=c["black"], ms=6)
@@ -285,51 +270,21 @@ def compare_with_screen(summary: pd.DataFrame, screen_csv: Path) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def _git(*args: str) -> str | None:
-    try:
-        root = Path(__file__).resolve().parents[3]
-        out = subprocess.run(
-            ["git", *args], cwd=root, capture_output=True, text=True, check=True, timeout=20
-        )
-        return out.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return None
+def osm_snapshot_times(
+    cache_folder: str | Path, routes: dict[str, list[int]]
+) -> dict[str, list[str]]:
+    """Overpass ``timestamp_osm_base`` values per route, given the OSM node ids of each route.
 
-
-def osm_snapshot_times(cache_folder: str | Path, since: float) -> list[str]:
-    """Overpass ``timestamp_osm_base`` values of cache files written or read since ``since``."""
-    found = set()
+    Every cached response that holds all nodes of a route counts, so a route can have the
+    times of the requests for neighbouring routes as well.
+    """
+    found: dict[str, set[str]] = {route: set() for route in routes}
     for f in Path(cache_folder).glob("*.json"):
-        if f.stat().st_mtime < since - 1.0 and f.stat().st_atime < since - 1.0:
+        response = json.loads(f.read_bytes())
+        if not isinstance(response, dict) or "osm3s" not in response:
             continue
-        head = f.read_bytes()[:1500].decode("utf-8", errors="ignore")
-        match = re.search(r'"timestamp_osm_base"\s*:\s*"([^"]+)"', head)
-        if match:
-            found.add(match.group(1))
-    return sorted(found)
-
-
-def run_info(cfg: RouteConfig, **extra) -> dict:
-    """Versions, git commit and parameters behind an output folder."""
-    packages = {}
-    for name in PACKAGES:
-        try:
-            packages[name] = metadata.version(name)
-        except metadata.PackageNotFoundError:
-            packages[name] = None
-    status = _git("status", "--porcelain", "--untracked-files=no")
-    return {
-        "created_utc": datetime.now(UTC).isoformat(timespec="seconds"),
-        "git_commit": _git("rev-parse", "HEAD"),
-        "git_dirty": None if status is None else bool(status),
-        "python": sys.version.split()[0],
-        "platform": platform.system(),
-        "packages": packages,
-        "config": cfg.as_dict(),
-        **extra,
-    }
-
-
-def write_run_info(path: Path, info: dict) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(info, indent=2, default=str) + "\n", encoding="utf-8")
+        ids = {e["id"] for e in response["elements"] if e["type"] == "node"}
+        for route, nodes in routes.items():
+            if ids.issuperset(nodes):
+                found[route].add(response["osm3s"]["timestamp_osm_base"])
+    return {route: sorted(times) for route, times in found.items()}

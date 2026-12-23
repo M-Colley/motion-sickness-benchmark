@@ -2,10 +2,10 @@
 #
 # Usage: Rscript crosscheck.R <out-absolute-path>   (working directory: design-r)
 #
-# Reads only <out>/crosscheck/data/* and <out>/g1_thresholds.csv, never the
-# Python results, and writes <out>/crosscheck/r/<table>.csv with the file and
-# column names of msbench.design.crosscheck.TABLES. Each function names the
-# Python function it mirrors.
+# Reads <out>/crosscheck/data/* and the thresholds of the WP2.3 decision in
+# <out>/g1_thresholds.csv, and writes <out>/crosscheck/r/<table>.csv with the file
+# and column names of msbench.design.crosscheck.TABLES. Each function names the
+# Python function it mirrors. README.md lists what this script does not repeat.
 
 suppressPackageStartupMessages({
   library(jsonlite)
@@ -49,10 +49,12 @@ power_sup <- function(n, dz, alpha, method = "t") power_ni(n, 1, dz, 0, alpha, m
 
 # h3.n_required: smallest integer n >= 3 with power >= target.
 n_required <- function(power_fn, target, n_min = 3L, n_max = 100000L) {
-  n <- n_min:n_max
-  ok <- which(power_fn(n) >= target)
-  if (!length(ok)) stop("target power not reached below n_max")
-  n[ok[1]]
+  for (last in c(1000L, n_max)) {  # few cases need more than 1000
+    n <- n_min:last
+    ok <- which(power_fn(n) >= target)
+    if (length(ok)) return(n[ok[1]])
+  }
+  stop("target power not reached below n_max")
 }
 
 # h3._grid_values: np.arange(lo, hi + step/2, step) plus the end points, rounded to 4 decimals.
@@ -126,7 +128,7 @@ h1_precision <- function(plan) {
   for (label in c("pooled", "held_out")) {
     nj <- j[[label]]
     onsets <- nj * h$p_onset
-    for (p in c(h$p_onset, h$p_onset_alternative)) {
+    for (p in h$hit_rates) {
       ci <- wilson(round(p * onsets), round(onsets))  # round(): half to even, as Python
       base <- data.frame(set = label, journeys = nj, onsets = onsets, hit_rate = p,
                          half_width_normal = half_width_normal(p, onsets),
@@ -160,7 +162,7 @@ h1_false_alarms <- function(plan) {
         set = label, journeys = n, rate_per_journey = rate, count = k,
         rate_lo = if (k > 0) qchisq(0.025, 2 * k) / 2 / n else 0,
         rate_hi = qchisq(0.975, 2 * k + 2) / 2 / n,
-        limit = h$max_false_alarms_per_30min)
+        limit = h$max_false_alarms_per_30min * h$journey_min / 30)
     }
   }
   do.call(rbind, rows)
@@ -263,27 +265,56 @@ cell_resid <- function(y, cond, means) {
   matrix(y - means[cbind(i, as.vector(cond) + 1L)], nrow(y))
 }
 
-# g1.remove_period: subtract the period means of the cell residuals (mean over persons).
-remove_period <- function(y, cond) {
-  period <- colMeans(cell_resid(y, cond, cell_means(y, cond)$means), na.rm = TRUE)
-  sweep(y, 2, period)
+# g1.remove_period: subtract the period means of the cell residuals (mean over the persons of a study).
+remove_period <- function(y, cond, study) {
+  resid <- cell_resid(y, cond, cell_means(y, cond)$means)
+  period <- rowsum(resid, study, na.rm = TRUE) / rowsum(1 * !is.na(resid), study)
+  y - period[study, , drop = FALSE]
 }
 
-# g1.moments for one replicate: y and cond are n x journeys matrices (NA = missing journey).
-# The condition of a missing journey never enters, so any value is fine there.
-moments <- function(y, cond) {
-  y <- remove_period(y, cond)
+# g1.moments: y and cond are person x journey matrices (NA = missing journey), and study is the number
+# of the study of each person (1, 2, ...). The condition of a missing journey never enters, so any
+# value is fine there.
+moments <- function(y, cond, study = rep(1L, nrow(y))) {
+  total <- function(x) as.vector(rowsum(x, study, na.rm = TRUE))
+  y <- remove_period(y, cond, study)
   cm <- cell_means(y, cond)
   resid <- cell_resid(y, cond, cm$means)
-  cue <- !is.na(cond) & cond != CONTROL
-  ss <- sum(resid[cue & !is.na(resid)]^2)
-  df <- sum(pmax(cm$counts[, 2:3] - 1, 0)) - (ncol(y) - 1)  # less the period effects removed before
-  var_day <- ss / df
+  resid[is.na(cond) | cond == CONTROL] <- NA
+  # The period effects removed before cost one degree of freedom each.
+  df <- total(rowSums(pmax(cm$counts[, 2:3] - 1, 0))) - (ncol(y) - 1)
+  var_day <- total(rowSums(resid^2, na.rm = TRUE)) / df
   both <- cm$counts[, CUE_A + 1] > 0 & cm$counts[, CUE_B + 1] > 0
   d <- ifelse(both, cm$means[, CUE_A + 1] - cm$means[, CUE_B + 1], NA_real_)
   inv <- ifelse(both, 1 / cm$counts[, CUE_A + 1] + 1 / cm$counts[, CUE_B + 1], NA_real_)
-  var_pc <- (var(d, na.rm = TRUE) - var_day * mean(inv, na.rm = TRUE)) / 2
-  list(var_pc = var_pc, delta = mean(d, na.rm = TRUE), var_day = var_day, df_day = df, d = d, inv = inv)
+  n <- total(as.numeric(both))
+  delta <- total(d) / n
+  var_d <- (total(d^2) - n * delta^2) / (n - 1)
+  list(var_pc = (var_d - var_day * total(inv) / n) / 2, delta = delta, var_day = var_day,
+       df_day = df, d = d, inv = inv)
+}
+
+# g1.calibrate for the design "proposed". R simulates the studies with its own random numbers, so the
+# two thresholds differ by their Monte Carlo errors. The effects of persons and cues cancel in the
+# estimate and are left out.
+g1_t_pass <- function(plan, reps = 20000) {
+  set.seed(1)
+  w <- plan$wp23
+  study <- rep(seq_len(reps), each = w$n)
+  persons <- length(study)
+  person <- rep(seq_len(persons), each = 1 + 2 * w$replicates_per_cue)
+  arms <- rep(c(CONTROL, rep(c(CUE_A, CUE_B), w$replicates_per_cue)), persons)
+  q <- 1 - w$false_pass_max
+  step <- sqrt(q * (1 - q) / reps)
+  rows <- lapply(sort(unique(c(w$sd_day_log_rate, w$sd_day_alternative))), function(sd_day) {
+    shuffled <- arms[order(person, runif(length(person)))]
+    cond <- matrix(shuffled, nrow = persons, byrow = TRUE)
+    y <- w$period_slope_log_rate * (col(cond) - 1) + rnorm(length(cond), 0, sd_day)
+    y[runif(length(y)) < w$missing_rate] <- NA
+    t_pass <- unname(quantile(moments(y, cond, study)$var_pc, q + c(-step, 0, step)))
+    data.frame(sd_day = sd_day, t_pass = t_pass[2], t_pass_se = (t_pass[3] - t_pass[1]) / 2)
+  })
+  do.call(rbind, rows)
 }
 
 # g1.expected_benefit: G = E[max(d, 0)] - max(delta, 0), d ~ N(delta, 2 sd_pc^2).
@@ -345,19 +376,60 @@ g1_reps <- function(plan) {
 
 # ---------------------------------------------------------------- WP4.3
 
-# wp43.paired_tests
+# wp43.journey_table from the tables of the study folder.
+wp43_journeys <- function(plan) {
+  keys <- c("participant", "session")
+  raw <- function(name) {
+    read.csv(file.path(DATA, paste0("wp43_", name, ".csv")), stringsAsFactors = FALSE,
+             colClasses = c(participant = "character", session = "character"))
+  }
+  tab <- merge(raw("sessions"), unique(raw("exposure")[keys]), by = keys)
+  if (is.null(tab$period)) {
+    number <- as.numeric(regmatches(tab$session, regexpr("[0-9]+$", tab$session)))
+    tab <- tab[order(tab$participant, as.POSIXct(tab$date), number), ]
+    tab$period <- ave(seq_len(nrow(tab)), tab$participant, FUN = seq_along)
+  }
+  tab <- tab[order(tab$participant, tab$period), ]
+  tab$sequence <- ave(tab$condition, tab$participant, FUN = function(x) paste(x, collapse = " > "))
+
+  step <- plan$measures$rating_interval_s
+  planned <- step * seq_len((60 * plan$wp43$journey_min) %/% step)
+  ratings <- raw("ratings")
+  ratings <- ratings[!is.na(ratings$value), ]
+  flag <- tab$stopped
+  for (i in seq_len(nrow(tab))) {
+    r <- ratings[ratings$participant == tab$participant[i] & ratings$session == tab$session[i], ]
+    r <- r[order(r$t), ]
+    # A planned time takes its nearest rating within half an interval.
+    value <- vapply(planned, function(at) {
+      near <- which(r$t >= at - step / 2 & r$t < at + step / 2)
+      if (length(near)) r$value[near[which.min(abs(r$t[near] - at))]] else NA_real_
+    }, numeric(1))
+    last <- r[nrow(r), ]
+    tab$stopped[i] <- last$value >= plan$safety$stop_misc || (!is.null(flag) && flag[i] %in% 1)
+    # After a stop because of symptoms, the last rating holds until the planned end.
+    if (tab$stopped[i]) value[planned - step / 2 > last$t] <- last$value
+    tab$misc[i] <- mean(value, na.rm = TRUE)
+  }
+  tab$stopped <- as.logical(tab$stopped)
+  names(tab)[names(tab) == "condition"] <- "arm"
+  merge(tab, raw("task_summary"), by = keys, all.x = TRUE)
+}
+
+# wp43.paired_tests: each test uses the participants with its outcome in both arms.
 wp43_paired <- function(tab, plan) {
   p <- plan$wp43
   tr <- tab[tab$arm == "forecast_driven", ]
   ct <- tab[tab$arm == "always_on", ]
   m <- merge(tr, ct, by = "participant", suffixes = c(".t", ".c"))
-  d_misc <- m$misc.t - m$misc.c
-  d_crs <- m$crs.t - m$crs.c
+  d_misc <- na.omit(m$misc.t - m$misc.c)
+  d_crs <- na.omit(m$crs.t - m$crs.c)
   ni <- t.test(d_misc - p$margin, mu = 0, alternative = "less")
   sup <- t.test(d_crs, mu = 0, alternative = "greater")
   a <- p$alpha_one_sided
   list(n_pairs = length(d_misc), misc_diff_mean = mean(d_misc), misc_diff_sd = sd(d_misc),
        ni_t = unname(ni$statistic), ni_p = ni$p.value, ni_reject = ni$p.value < a,
+       n_pairs_crs = length(d_crs),
        crs_diff_mean = mean(d_crs), crs_dz = mean(d_crs) / sd(d_crs),
        sup_t = unname(sup$statistic), sup_p = sup$p.value, sup_reject = sup$p.value < a,
        h3 = ni$p.value < a && sup$p.value < a)
@@ -390,7 +462,8 @@ wp43_mixed <- function(tab, plan) {
 }
 
 # wp43.usable_time: Cox model stratified by participant (Breslow ties) and Kaplan-Meier medians.
-# statsmodels SurvfuncRight.quantile(0.5) is the first event time with S(t) < 0.5 (strict).
+# The median is the first event time with S(t) below 0.5. S(t) is a rounded product, so a value of
+# exactly 0.5 needs a tolerance.
 wp43_usable <- function(tab) {
   tab$treated <- as.numeric(tab$arm == "forecast_driven")
   tab$reactive <- as.numeric(tab$arm == "reactive")
@@ -404,15 +477,14 @@ wp43_usable <- function(tab) {
   for (arm in sort(unique(tab$arm), method = "radix")) {
     g <- tab[tab$arm == arm, ]
     sf <- survfit(Surv(usable_time_s, usable_event) ~ 1, data = g)
-    below <- which(sf$surv < 0.5)
+    below <- which(sf$surv < 0.5 - 1e-9)
     out[[paste0("km_median_s_", arm)]] <- if (length(below)) sf$time[below[1]] else NaN
   }
   out
 }
 
 wp43_all <- function(plan) {
-  tab <- read_data("wp43_journeys.csv")
-  tab$stopped <- as.logical(tab$stopped)
+  tab <- write_table(wp43_journeys(plan), "wp43_journeys")
   res <- c(list(n_participants = length(unique(tab$participant)), n_journeys = nrow(tab),
                 n_stopped = sum(tab$stopped)),
            wp43_paired(tab, plan), wp43_mixed(tab, plan), wp43_usable(tab))
@@ -435,8 +507,9 @@ wp23_all <- function(plan, out) {
   mom <- moments(y, cond)
 
   th <- read.csv(file.path(out, "g1_thresholds.csv"), stringsAsFactors = FALSE)
-  th <- th[th$design == "proposed" & is_close(th$sd_day, w$sd_day_log_rate), ]
+  th <- th[th$design == "registered_fit" & is_close(th$sd_day, w$sd_day_log_rate), ]
   t_pass <- th$t_pass[1]
+  cutoff <- th$benefit_cutoff[1]
   z <- as.matrix(read_data("wp23_bootstrap_z.csv"))
   u <- read_data("wp23_bootstrap_u.csv")$u
   ub <- benefit_upper_bound(mom, z, u)
@@ -452,7 +525,7 @@ wp23_all <- function(plan, out) {
     mom_var_pc = mom$var_pc, mom_var_day = mom$var_day, mom_delta = mom$delta, t_pass = t_pass,
     g1_pass = mom$var_pc > t_pass,
     benefit_hat = expected_benefit(mom$delta, sqrt(max(mom$var_pc, 0))),
-    benefit_upper_bound = ub, no_worthwhile_benefit = ub < w$smallest_worthwhile,
+    benefit_upper_bound = ub, benefit_cutoff = cutoff, no_worthwhile_benefit = ub < cutoff,
     reml_var_pc = rm$var_pc, reml_var_person = rm$var_person, reml_var_day = rm$var_day))
 }
 
@@ -475,9 +548,10 @@ evaluate <- function(sc, onset, theta, plan) {
     above <- before$score >= theta
     crossing <- above & !c(FALSE, head(above, -1))
     times <- before$t[crossing]
+    in_time <- has_onset & times >= t_on - window_s & times <= t_on - warn_s
     list(onset = has_onset,
-         warned = has_onset && any(times >= t_on - window_s & times <= t_on - warn_s),
-         fa = if (has_onset) sum(times < t_on - window_s) else length(times),
+         warned = any(in_time),
+         fa = sum(!in_time),
          minutes = stop_t / 60)
   })
   pull <- function(field, type) vapply(per, `[[`, type, field)
@@ -555,6 +629,7 @@ reps <- h3_reps(plan)
 write_table(reps$stats, "h3_reps_stats")
 write_table(reps$power, "h3_reps_power")
 write_table(g1_reps(plan), "g1_reps")
+write_table(g1_t_pass(plan), "g1_t_pass")
 write_table(wp43_all(plan), "wp43")
 write_table(wp23_all(plan, OUT), "wp23")
 write_table(wp13_all(plan), "wp13")

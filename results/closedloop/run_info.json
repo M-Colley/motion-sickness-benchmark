@@ -1,56 +1,64 @@
 {
-  "scenarios": [
-    "base",
-    "marginal",
-    "strong",
-    "gated",
-    "long"
-  ],
-  "passengers_per_scenario": 48,
-  "policies": [
-    "none",
-    "full",
-    "half",
-    "random",
-    "bo_level",
-    "dbo_level",
-    "bo_increment",
-    "dbo_increment",
-    "state_gp",
-    "greybox",
-    "greybox_no_transfer",
-    "greybox_plan",
-    "greybox_design",
-    "greybox_probe"
-  ],
-  "seed": 0,
-  "python": "3.13.9",
-  "platform": "Windows",
-  "packages": {
-    "motion-sickness-benchmark": "0.1.0",
-    "motion-sickness-models": "0.1.0",
-    "dbo-torch": "0.2.0 (commit 1a268cd)",
-    "botorch": "0.18.0",
-    "gpytorch": "1.15.2",
-    "torch": "2.12.0+cpu",
-    "numpy": "2.5.1",
-    "scipy": "1.16.3",
-    "pandas": "2.3.3"
-  },
-  "cpu_minutes_by_policy": {
-    "none": 0.1,
-    "full": 0.1,
-    "half": 0.1,
-    "random": 0.1,
-    "bo_level": 67.3,
-    "dbo_level": 47.5,
-    "bo_increment": 46.4,
-    "dbo_increment": 56.5,
-    "state_gp": 9.1,
-    "greybox": 0.2,
-    "greybox_no_transfer": 0.2,
-    "greybox_plan": 0.6,
-    "greybox_design": 0.4,
-    "greybox_probe": 0.1
+  "experiment": {
+    "command": "msbench.closedloop.experiment",
+    "cpu_minutes_by_policy": {
+      "bo_increment": 34.5,
+      "bo_level": 53.7,
+      "dbo_increment": 45.9,
+      "dbo_level": 38.7,
+      "full": 0.0,
+      "greybox": 0.1,
+      "greybox_design": 0.3,
+      "greybox_no_transfer": 0.1,
+      "greybox_plan": 0.5,
+      "greybox_probe": 0.1,
+      "half": 0.0,
+      "none": 0.0,
+      "random": 0.0,
+      "state_gp": 13.0
+    },
+    "git_commit": "64d7fe0cac9223f697ba0cec6f90635d380daf45",
+    "packages": {
+      "botorch": "0.18.1",
+      "dbo-torch": "0.3.0 (270a81b1e63eee6df5caae9326528c6cca6fc447)",
+      "gpytorch": "1.15.2",
+      "matplotlib": "3.11.2",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
+      "scipy": "1.18.1",
+      "statsmodels": "0.15.0",
+      "torch": "2.16.0+cpu"
+    },
+    "parameters": {
+      "passengers_per_scenario": 48,
+      "policies": [
+        "none",
+        "full",
+        "half",
+        "random",
+        "bo_level",
+        "dbo_level",
+        "bo_increment",
+        "dbo_increment",
+        "state_gp",
+        "greybox",
+        "greybox_no_transfer",
+        "greybox_plan",
+        "greybox_design",
+        "greybox_probe"
+      ],
+      "scenarios": [
+        "base",
+        "marginal",
+        "strong",
+        "gated",
+        "long"
+      ]
+    },
+    "platform": "Windows",
+    "python": "3.15.2",
+    "seed": 0
   }
 }

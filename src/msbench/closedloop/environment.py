@@ -163,7 +163,9 @@ class CueEnv:
     disruption. The true cost is the noise-free sickness level at the end of
     the trial plus the true disruption cost. The journey stops when the true
     level reaches ``stop_at``; the remaining trials are then charged at
-    ``stop_at`` each, so stopping early is never an advantage.
+    ``stop_at`` each. A trial close to ``stop_at`` can cost more than that,
+    because its disruption is added, so a journey that stops can be cheaper
+    than one that ends just below ``stop_at`` under a strong cue.
     """
 
     passenger: Passenger

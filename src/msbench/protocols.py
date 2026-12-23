@@ -10,13 +10,16 @@ person the model has not seen.
 ``personal``
     As ``lopo``, plus one personal gain estimated from the held-out
     participant's other sessions. The predicted session itself is never used.
+    Participants with a single session are not scored.
 ``forecast``
     As ``lopo``, plus a personal gain that is updated from the ratings of the
     running session up to the present. The prediction target lies a fixed
-    horizon ahead and inside the same motion or rest phase. Three forecasts
-    are scored: the gain-scaled model trajectory, the same trajectory anchored
-    on the current rating (current rating plus the predicted change), and
-    persistence (the current rating).
+    horizon ahead. A pair of current and target rating counts if the motion
+    does not switch on or off between them. A rating at the moment of a switch
+    is thus a target of the phase before it and a start for the phase after
+    it. Three forecasts are scored: the gain-scaled model trajectory, the same
+    trajectory anchored on the current rating (current rating plus the
+    predicted change), and persistence (the current rating).
 """
 
 from __future__ import annotations
@@ -168,10 +171,10 @@ def score_folds(
             )
         results["lopo"] = ProtocolResult(pd.DataFrame(score_rows), pd.concat(pred_frames), fits)
 
-    n_sessions = {p: int(np.sum(table.session_participant == p)) for p in participants}
-    if "personal" in protocols and min(n_sessions.values()) >= 2:
+    repeated = [p for p in participants if np.sum(table.session_participant == p) >= 2]
+    if "personal" in protocols and repeated:
         score_rows, pred_frames = [], []
-        for p in participants:
+        for p in repeated:
             train_mean, pred = folds[p]
             mine = table.participant == p
             personal = np.full(table.obs.size, np.nan)
@@ -239,10 +242,14 @@ def score_folds(
     return results
 
 
-def _phase_id(session: Session, t: np.ndarray) -> np.ndarray:
-    """Index of the motion or rest phase that each time falls into."""
+def _phase_id(session: Session, t: np.ndarray, side: str) -> np.ndarray:
+    """Index of the motion or rest phase that each time falls into.
+
+    A time at a switch of the motion falls into the phase before it with
+    ``side="left"`` and into the phase after it with ``side="right"``.
+    """
     edges = sorted({e for interval in session.motion_on for e in interval})
-    return np.searchsorted(np.asarray(edges), t, side="right")
+    return np.searchsorted(np.asarray(edges), t, side=side)
 
 
 def _forecast_session(
@@ -254,25 +261,29 @@ def _forecast_session(
     prior_weight: float,
 ) -> list[dict[str, float]]:
     """All (now, now + horizon) rating pairs of a session with causal gain updates."""
-    phase = _phase_id(session, t)
+    phase_now = _phase_id(session, t, side="right")
+    phase_target = _phase_id(session, t, side="left")
     rows = []
     for i in range(t.size):
         if t[i] < 0:
             continue
-        past = t <= t[i]
+        past = slice(np.searchsorted(t, t[i], side="right"))
         gain = fit_gain(base[past], obs[past], prior_weight=prior_weight)
         for h in horizons:
-            j = np.flatnonzero(np.isclose(t, t[i] + h, atol=1.0))
-            if j.size == 0 or phase[j[0]] != phase[i]:
+            # The rating times are sorted, so a bisection finds the first one within the
+            # tolerance of np.isclose with atol = 1 s.
+            target = t[i] + h
+            tol = 1.0 + 1e-5 * target
+            j = np.searchsorted(t, target - tol)
+            if j == t.size or t[j] > target + tol or phase_target[j] != phase_now[i]:
                 continue
-            j = int(j[0])
             rows.append(
                 {
                     "participant": session.participant,
                     "session": session.session,
                     "t_now": float(t[i]),
                     "horizon": float(h),
-                    "moving": bool(phase[i] % 2 == 1),
+                    "moving": bool(phase_now[i] % 2 == 1),
                     "obs_now": float(obs[i]),
                     "obs": float(obs[j]),
                     "pred": float(gain * base[j]),

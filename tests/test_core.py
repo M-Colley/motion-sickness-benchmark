@@ -1,7 +1,10 @@
 """Benchmark core on synthetic data: plug-in registration, fitting, protocols, folder format."""
 
+import json
 import re
 from collections.abc import Iterator
+from dataclasses import replace
+from pathlib import Path
 
 import msmodels as ms
 import numpy as np
@@ -12,6 +15,7 @@ from scipy.integrate import trapezoid
 
 import msbench
 from msbench import metrics
+from msbench.cli import main
 from msbench.datasets.folder import FolderDataset
 from msbench.entrants import (
     Entrant,
@@ -23,8 +27,9 @@ from msbench.entrants import (
     structure_entrants,
 )
 from msbench.fitting import Design, _pack, fit_gain, fit_group, spread_points
-from msbench.protocols import run_protocols
-from msbench.run import entrants_for
+from msbench.protocols import RatingTable, run_protocols, score_folds
+from msbench.report import key_numbers, write_leaderboard
+from msbench.run import SCORE_COLUMNS, entrants_for, paired_columns, summarise
 from msbench.schema import DatasetInfo, Features, Ratings, Session
 
 TRUE = OmanPower(k1=30.0, k2=1.0, tau1=60.0, tau2=500.0, p=0.4)
@@ -176,6 +181,17 @@ def test_design_matches_per_session_simulation():
         start += s.ratings.n
 
 
+def test_design_interpolates_the_output_of_the_accumulator():
+    """Ratings between two samples. The output power law is not linear, so it comes first."""
+    ratings = Ratings(t=np.array([100.5, 950.25]), value=np.zeros(2), scale="misc")
+    session = replace(synthetic_sessions(1)[0], ratings=ratings)
+    entrant = Entrant("oman", ExposureSource(), OmanPower(), link="identity", fs=1.0)
+    for theta in ({}, {"k1": 5.0, "tau1": 30.0, "tau2": 700.0, "p": 2.5}):
+        out, _ = entrant.accumulator.with_params(**theta).run(session.exposure(1.0), 1.0)
+        expected = [(out[100] + out[101]) / 2, 0.75 * out[950] + 0.25 * out[951]]
+        assert Design(entrant, [session]).raw(theta) == pytest.approx(expected, rel=1e-12)
+
+
 def test_fit_recovers_generating_structure():
     sessions = synthetic_sessions()
     entrants = {e.name: e for e in structure_entrants(default_sources(sessions))}
@@ -226,15 +242,67 @@ def test_spread_starts_never_raise_the_training_error():
             assert spread == plain
 
 
+def test_personal_protocol_scores_the_participants_with_two_sessions():
+    def session(participant: str, name: str, rating: float) -> Session:
+        ratings = Ratings(t=np.array([60.0, 120.0]), value=np.full(2, rating), scale="misc")
+        return Session("d", participant, name, ratings, ((0.0, 120.0),), duration=120.0)
+
+    def score(sessions: list[Session]) -> dict:
+        table = RatingTable.from_sessions(sessions)
+        folds = {s.participant: (0.0, np.ones(table.obs.size)) for s in sessions}
+        return score_folds(table, sessions, folds, pd.DataFrame(), protocols=("lopo", "personal"))
+
+    first, second, only = session("P1", "A", 2.0), session("P1", "B", 4.0), session("P2", "A", 5.0)
+    results = score([first, second, only])
+    assert results["lopo"].scores["participant"].tolist() == ["P1", "P2"]
+    # With a constant prediction of 1, the gain of a session is the rating of the other one.
+    # Session A is predicted as 4 and session B as 2, so every error is 2.
+    assert results["personal"].scores["participant"].tolist() == ["P1"]
+    assert results["personal"].scores["rmse"].tolist() == [2.0]
+    assert set(score([first, only])) == {"lopo"}
+
+
 def test_forecast_pairs_stay_inside_one_phase():
     sessions = synthetic_sessions(4)
     entrant = structure_entrants(default_sources(sessions))[-1]
     res = run_protocols(entrant, sessions, protocols=("forecast",), n_starts=1)["forecast"]
     pairs = res.predictions
     assert set(pairs["horizon"]) == {120.0, 300.0, 600.0}
-    # The motion stops at 900 s: no pair may start before and end after it.
-    assert not ((pairs["t_now"] < 900.0) & (pairs["t_now"] + pairs["horizon"] >= 900.0)).any()
+    # The motion stops at 900 s. No pair may start before and end after the stop, and the
+    # rating at the stop is a target.
+    target = pairs["t_now"] + pairs["horizon"]
+    assert not ((pairs["t_now"] < 900.0) & (target > 900.0)).any()
+    assert (target == 900.0).any()
     assert {"mae", "mae_anchored", "mae_persistence", "onset_auc"} <= set(res.scores.columns)
+
+
+def forecast_pairs(t: np.ndarray, motion_on: tuple, horizons: tuple[float, ...]) -> pd.DataFrame:
+    """Forecast pairs of one session with ratings at the times ``t``."""
+    ratings = Ratings(t=t, value=np.zeros(t.size), scale="misc")
+    session = Session("d", "P", "S", ratings, motion_on, duration=float(t[-1]), t0=float(t[0]))
+    table = RatingTable.from_sessions([session])
+    folds = {"P": (0.0, np.ones(t.size))}
+    results = score_folds(
+        table, [session], folds, pd.DataFrame(), protocols=("forecast",), horizons=horizons
+    )
+    return results["forecast"].predictions
+
+
+def test_forecast_pairs_have_no_switch_of_the_motion_between_them():
+    # One rating per minute. The motion is on from 0 to 300 s and from 600 to 900 s.
+    t = np.arange(-60.0, 1201.0, 60.0)
+    pairs = forecast_pairs(t, ((0.0, 300.0), (600.0, 900.0)), (120.0,))
+    # A rating at a switch is the last target of one phase and the first start of the next one.
+    starts = pairs.groupby("moving")["t_now"].apply(list)
+    assert starts[True] == [0.0, 60.0, 120.0, 180.0, 600.0, 660.0, 720.0, 780.0]
+    assert starts[False] == [300.0, 360.0, 420.0, 480.0, 900.0, 960.0, 1020.0, 1080.0]
+
+
+def test_forecast_targets_lie_within_one_second_of_the_horizon():
+    # 119.5 s is within 1 s of 120 s, and 301.5 s is not within 1 s of 300 s.
+    t = np.array([0.0, 119.5, 301.5, 600.0])
+    pairs = forecast_pairs(t, ((0.0, 600.0),), (120.0, 300.0, 600.0))
+    assert pairs[["t_now", "horizon"]].to_numpy().tolist() == [[0.0, 120.0], [0.0, 600.0]]
 
 
 def test_vertical_only_model_is_not_applicable_to_horizontal_motion():
@@ -408,11 +476,11 @@ def test_auc():
     assert np.isnan(metrics.auc([0, 0], [0.1, 0.2]))
 
 
-def test_folder_dataset_roundtrip(tmp_path):
-    sessions = synthetic_sessions(3)
-    (tmp_path / "motion").mkdir()
-    (tmp_path / "dataset.toml").write_text(
-        'id = "folder_demo"\ntitle = "Demo"\ncitation = "none"\nurl = ""\n'
+def write_folder(root: Path, sessions: list[Session], dataset_id: str = "folder_demo") -> Path:
+    """The sessions in the CSV layout of ``datasets/folder.py``."""
+    (root / "motion").mkdir(parents=True)
+    (root / "dataset.toml").write_text(
+        f'id = "{dataset_id}"\ntitle = "Demo"\ncitation = "none"\nurl = ""\n'
         'licence = "CC0"\nrating_scale = "misc"\nstop_rating = 6\nsim_step = 2\n',
         encoding="utf-8",
     )
@@ -426,13 +494,17 @@ def test_folder_dataset_roundtrip(tmp_path):
             )
         meta.append({"participant": s.participant, "session": s.session, "cue": "none"})
         pd.DataFrame({"t": s.motion.t, "ax": s.motion.acc[:, 0]}).to_csv(
-            tmp_path / "motion" / f"{s.participant}__{s.session}.csv", index=False
+            root / "motion" / f"{s.participant}__{s.session}.csv", index=False
         )
-    pd.DataFrame(ratings).to_csv(tmp_path / "ratings.csv", index=False)
-    pd.DataFrame(exposure).to_csv(tmp_path / "exposure.csv", index=False)
-    pd.DataFrame(meta).to_csv(tmp_path / "sessions.csv", index=False)
+    pd.DataFrame(ratings).to_csv(root / "ratings.csv", index=False)
+    pd.DataFrame(exposure).to_csv(root / "exposure.csv", index=False)
+    pd.DataFrame(meta).to_csv(root / "sessions.csv", index=False)
+    return root
 
-    ds = FolderDataset(tmp_path)
+
+def test_folder_dataset_roundtrip(tmp_path):
+    sessions = synthetic_sessions(3)
+    ds = FolderDataset(write_folder(tmp_path, sessions))
     loaded = ds.sessions
     assert ds.info.level == "motion" and ds.info.id == "folder_demo"
     assert ds.info.sim_step == 2
@@ -445,9 +517,75 @@ def test_folder_dataset_roundtrip(tmp_path):
     assert np.allclose(first.ratings.value, sessions[0].ratings.value)
 
 
-def test_rating_table_matches_design():
-    from msbench.protocols import RatingTable
+def test_folder_dataset_keeps_ids_as_text(tmp_path):
+    """The motion file of participant 01 is 01__1.csv, so the id must keep its zero."""
+    sessions = [
+        replace(s, participant=s.participant.strip("S"), session=s.session.strip("A"))
+        for s in synthetic_sessions(2)
+    ]
+    loaded = FolderDataset(write_folder(tmp_path, sessions)).sessions
+    ids = [("00", "0"), ("00", "1"), ("01", "0"), ("01", "1")]
+    assert [(s.participant, s.session) for s in loaded] == ids
+    assert all(s.level == "motion" and s.condition == {"cue": "none"} for s in loaded)
 
+
+def test_folder_dataset_names_motion_files_without_a_session(tmp_path):
+    root = write_folder(tmp_path, synthetic_sessions(2))
+    ratings = pd.read_csv(root / "ratings.csv")
+    # A session without ratings is left out. It stays in sessions.csv, so its file is no error.
+    rated = ratings[(ratings.participant != "S01") | (ratings.session != "A1")]
+    rated.to_csv(root / "ratings.csv", index=False)
+    assert len(FolderDataset(root).sessions) == 3
+    (root / "motion" / "S01__A1.csv").rename(root / "motion" / "S1__A1.csv")
+    with pytest.raises(ValueError, match=r"S1__A1\.csv"):
+        next(FolderDataset(root).load())
+
+
+def test_folder_dataset_leaves_out_a_session_without_motion(tmp_path):
+    root = write_folder(tmp_path, synthetic_sessions(2))
+    exposure = pd.read_csv(root / "exposure.csv")
+    driven = exposure[(exposure.participant != "S01") | (exposure.session != "A1")]
+    driven.to_csv(root / "exposure.csv", index=False)
+    ids = [(s.participant, s.session) for s in FolderDataset(root).sessions]
+    assert ids == [("S00", "A0"), ("S00", "A1"), ("S01", "A0")]
+
+
+@pytest.mark.parametrize("ids", [("my_dataset", "my_dataset"), ("atdoms",)])
+def test_run_rejects_a_folder_whose_id_is_taken(tmp_path, monkeypatch, ids):
+    monkeypatch.setattr("msbench.dataset._EXTRA", {})
+    folders = [
+        str(write_folder(tmp_path / str(i), synthetic_sessions(3), dataset_id=name))
+        for i, name in enumerate(ids)
+    ]
+    options = ["--only", "baseline_clock", "--protocols", "lopo", "--out", str(tmp_path / "out")]
+    with pytest.raises(ValueError, match=ids[-1]):
+        main(["run", "--folder", *folders, *options])
+
+
+def test_run_without_an_installed_dataset_fails(tmp_path, monkeypatch):
+    monkeypatch.setattr("msbench.dataset._EXTRA", {})
+    monkeypatch.setattr("msbench.dataset.entry_points", lambda group: [])
+    with pytest.raises(SystemExit, match="no dataset"):
+        main(["run", "--out", str(tmp_path)])
+
+
+def test_number_of_workers_does_not_change_the_results(tmp_path, monkeypatch):
+    """The dataset is a folder, because a worker process does not find it in its registry."""
+    folder = str(write_folder(tmp_path / "data", synthetic_sessions(3)))
+    files = {}
+    for workers in ("1", "2"):
+        monkeypatch.setattr("msbench.dataset._EXTRA", {})
+        out = tmp_path / workers
+        options = ["--only", "baseline", "--out", str(out), "--workers", workers]
+        main(["run", "--folder", folder, *options])
+        files[workers] = {p.name: p.read_bytes() for p in out.iterdir()}
+    assert files["1"] == files["2"]
+    record = json.loads(files["1"]["run_info.json"])["run"]
+    assert record["parameters"]["datasets"] == ["folder_demo"]
+    assert {"LEADERBOARD.md", "scores.csv", "forecast_scores.csv"} <= set(files["1"])
+
+
+def test_rating_table_matches_design():
     sessions = synthetic_sessions(3)
     design = Design(structure_entrants(default_sources(sessions))[0], sessions)
     table = RatingTable.from_sessions(sessions)
@@ -488,8 +626,6 @@ def test_automl_features_ignore_the_input_at_the_time_of_the_rating():
 
 
 def test_paired_columns_fold_identical_entrants_and_compare_to_the_reference():
-    from msbench.run import paired_columns
-
     rng = np.random.default_rng(0)
     base = rng.uniform(1.0, 2.0, 12)
     rows = []
@@ -513,10 +649,14 @@ def test_paired_columns_fold_identical_entrants_and_compare_to_the_reference():
     assert out.loc["model_b", "d_best_lo"] > 0.0
 
 
-def test_leaderboard_folds_identical_entrants(tmp_path):
-    from msbench.report import write_leaderboard
-    from msbench.run import SCORE_COLUMNS, paired_columns, summarise
+def leaderboard_rows(text: str) -> list[dict[str, str]]:
+    """Rows of the table of a leaderboard by column name. Every row has all columns."""
+    lines = [line for line in text.splitlines() if line.startswith("| ")]
+    header, *rows = ([c.strip() for c in re.split(r"(?<!\\)\|", line)[1:-1]] for line in lines)
+    return [dict(zip(header, row, strict=True)) for row in rows]
 
+
+def test_leaderboard_folds_identical_entrants(tmp_path):
     sessions = synthetic_sessions(4)
     entrants = [e for e in structure_entrants(default_sources(sessions)) if e.name in
                 ("power_time|exposure", "leaky_dose|amplitude")]  # fmt: skip
@@ -536,13 +676,92 @@ def test_leaderboard_folds_identical_entrants(tmp_path):
         on=["dataset", "protocol", "entrant"],
     )
     text = write_leaderboard({"summary": summary}, tmp_path / "LEADERBOARD.md")
-    table = [line for line in text.splitlines() if line.startswith("| ")]
-    assert len(table) == 3  # header plus two rows: three identical entrants share one row
+    rows = leaderboard_rows(text)
+    assert len(rows) == 2  # three identical entrants share one row
     assert r"`autogluon_tabular`<br>`baseline_clock`<br>`power_time\|exposure`" in text
-    assert "Δ clock" in text and "top group" in text
-    cells = [re.split(r"(?<!\\)\|", line) for line in table]
-    assert {len(c) for c in cells} == {12}  # every row has the ten columns of the header
-    assert cells[1][7].strip() == "yes"  # the best entrant is in its own top group
+    assert "Δ clock" in rows[0]
+    assert rows[0]["top group"] == "yes"  # the best entrant is in its own top group
+
+
+def test_entrants_with_fewer_participants_rank_behind_the_complete_ones(tmp_path):
+    # The entrant with the lowest mean error covers 4 of the 10 participants.
+    entrants = (("baseline_clock", 10, 2.0), ("complete", 10, 1.5), ("partial", 4, 1.0))
+    scores = pd.DataFrame(
+        {"entrant": name, "participant": f"P{i}", "rmse": rmse, "mae": rmse, "r": 0.5, "skill": 0.0}
+        for name, n, rmse in entrants
+        for i in range(n)
+    ).assign(dataset="d", protocol="lopo", family="structure", n_group_params=1)
+    by = ["dataset", "protocol", "entrant", "family", "n_group_params"]
+    paired = paired_columns(scores, by[:2], "rmse", ("rmse", "mae"))
+    # The best entrant is the complete one: 2.0 - 1.5 = 0.5 and 1.0 - 1.5 = -0.5.
+    d_best = paired.set_index("entrant")["d_best"].to_dict()
+    assert d_best == {"baseline_clock": 0.5, "complete": 0.0, "partial": -0.5}
+    summary = summarise(scores, SCORE_COLUMNS, by).merge(paired, on=by[:3])
+    rows = leaderboard_rows(write_leaderboard({"summary": summary}, tmp_path / "LEADERBOARD.md"))
+    assert [r["entrant"] for r in rows] == ["`complete`", "`baseline_clock`", "`partial`"]
+    assert [r["n"] for r in rows] == ["10", "10", "4"]
+    numbers = key_numbers({"summary": summary}).loc[0]
+    assert (numbers["best_lopo_entrant"], numbers["best_lopo"]) == ("complete", 1.5)
+    assert numbers["model_gain"] == 0.25
+
+
+def test_persistence_belongs_to_the_selected_forecast(tmp_path):
+    # Entrants cover different sessions, so each has its own persistence. The best forecast error
+    # and the best onset AUC come from two entrants, and the third covers fewer participants.
+    forecast = pd.DataFrame(
+        [
+            ("few", 4, 0.2, 0.2, 0.5, 0.99, 0.99, 0.97),
+            ("low_error", 10, 0.9, 0.5, 1.0, 0.70, 0.75, 0.80),
+            ("high_auc", 10, 0.8, 0.9, 1.2, 0.85, 0.80, 0.60),
+        ],
+        columns=[
+            *("entrant", "n_participants", "mae", "mae_anchored", "mae_persistence"),
+            *("onset_auc", "onset_auc_anchored", "onset_auc_persistence"),
+        ],
+    ).assign(dataset="d", horizon=120.0, family="structure")
+    clock = {"dataset": "d", "protocol": "lopo", "entrant": "baseline_clock", "family": "baseline"}
+    summary = pd.DataFrame([clock | {"n_participants": 10, "rmse": 2.0}])
+    numbers = key_numbers({"summary": summary, "forecast_summary": forecast}).loc[0]
+    assert (numbers["forecast_mae_2min"], numbers["persistence_mae_2min"]) == (0.5, 1.0)
+    assert numbers["forecast_gain_2min"] == 0.5
+    assert (numbers["onset_auc_2min"], numbers["onset_auc_persistence_2min"]) == (0.85, 0.60)
+    text = write_leaderboard({"forecast_summary": forecast}, tmp_path / "LEADERBOARD.md")
+    rows = [(r["entrant"], r["n"]) for r in leaderboard_rows(text)]
+    assert rows == [("`low_error`", "10"), ("`high_auc`", "10"), ("`few`", "4")]
+    assert "Persistence: MAE 0.50 to 1.20, onset AUC 0.60 to 0.97 (entrants" in text
+
+
+def test_key_numbers_leave_out_the_columns_without_a_reference(capsys):
+    lopo = {"dataset": "d", "protocol": "lopo", "entrant": "model", "family": "structure"}
+    lopo |= {"n_participants": 10, "rmse": 2.0}
+    personal = lopo | {"protocol": "personal", "rmse": 1.5}
+    numbers = key_numbers({"summary": pd.DataFrame([lopo, personal])}).loc[0]
+    assert numbers.to_dict() == {
+        "dataset": "d",
+        "n_participants": 10,
+        "best_lopo": 2.0,
+        "best_lopo_entrant": "model",
+        "best_personal": 1.5,
+        "best_personal_entrant": "model",
+        "personal_gain": 0.25,
+    }
+    lines = capsys.readouterr().err.splitlines()
+    assert len(lines) == 1 and "baseline_clock" in lines[0]
+    numbers = key_numbers({"summary": pd.DataFrame([personal])}).loc[0]
+    assert list(numbers.index) == [
+        *("dataset", "n_participants", "best_personal", "best_personal_entrant")
+    ]
+
+
+def test_report_of_forecast_scores_alone(tmp_path, capsys):
+    row = {"dataset": "d", "horizon": 120.0, "entrant": "model", "n_participants": 10}
+    columns = ("mae", "mae_anchored", "mae_persistence")
+    columns += ("onset_auc_anchored", "onset_auc_persistence")
+    forecast = pd.DataFrame([row | dict.fromkeys(columns, 0.5)])
+    forecast.to_csv(tmp_path / "forecast_summary.csv", index=False)
+    main(["report", "--results", str(tmp_path)])
+    assert "horizon 2 min" in (tmp_path / "LEADERBOARD.md").read_text(encoding="utf-8")
+    assert "key_numbers.csv" in capsys.readouterr().err
 
 
 def test_autogluon_baseline_runs_under_the_protocols():

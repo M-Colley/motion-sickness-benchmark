@@ -38,7 +38,7 @@ from dataclasses import dataclass
 import numpy as np
 from msmodels import filters
 from scipy import signal
-from scipy.stats import norm
+from scipy.special import ndtr
 
 from .environment import Context, TrialResult
 
@@ -242,6 +242,12 @@ class GreyBoxPolicy(Policy):
     population. With ``transfer=False`` the standard deviation is tripled,
     which stands for a passenger population the system has no data on.
 
+    ``prior_disruption`` is the mean of the disruption coefficient in the
+    population, and ``prior_disruption_weight`` its weight in the least-squares
+    estimate. A trial at intensity ``x`` adds the weight ``x ** 4``, so the
+    default weight equals one trial at 0.71 or four trials at 0.5. After trials
+    at low intensities the estimate stays near the prior.
+
     ``horizon`` is the number of coming trials that a decision looks ahead;
     ``None`` plans to the end of the journey. ``n_draws`` parameter samples
     are averaged per decision. During the first ``design_trials`` trials the
@@ -253,6 +259,8 @@ class GreyBoxPolicy(Policy):
     tau2: float = 650.0
     p: float = 0.4
     prior_log_k1: tuple[float, float] = (3.3, 0.8)
+    prior_disruption: float = 0.85
+    prior_disruption_weight: float = 0.25
     transfer: bool = True
     n_particles: int = 400
     horizon: int | None = 5
@@ -276,7 +284,8 @@ class GreyBoxPolicy(Policy):
         self._sos_fast = _lag2_sos(self.tau1, self.fs)
         self._zi_slow = np.zeros((self._sos_slow.shape[0], n, 2))
         self._zi_fast = np.zeros((self._sos_fast.shape[0], n, 2))
-        self._d_num, self._d_den = 1.5 * 0.25, 0.25  # prior: disruption 1.5, weak
+        self._d_den = self.prior_disruption_weight
+        self._d_num = self.prior_disruption * self._d_den
         self.trace: list[dict[str, float]] = []
 
     @property
@@ -318,8 +327,8 @@ class GreyBoxPolicy(Policy):
         u_s, u_f, self._zi_slow, self._zi_fast = self._advance(drive, self._zi_slow, self._zi_fast)
         misc = np.maximum(u_s[:, -1] + self._k1 * u_f[:, -1], 0.0) ** self.p
         # Likelihood of an integer rating under Gaussian reporting noise.
-        hi = norm.cdf((result.rating + 0.5 - misc) / self.rating_sd)
-        lo = norm.cdf((result.rating - 0.5 - misc) / self.rating_sd)
+        hi = ndtr((result.rating + 0.5 - misc) / self.rating_sd)
+        lo = ndtr((result.rating - 0.5 - misc) / self.rating_sd)
         if result.rating <= 0:
             lo = 0.0
         if result.rating >= 10:
@@ -341,9 +350,10 @@ class GreyBoxPolicy(Policy):
 
 
 def _weighted_quantiles(values: np.ndarray, weights: np.ndarray, qs: tuple[float, ...]):
+    """Quantiles at mid-point ranks. ``weights`` sum to one."""
     order = np.argsort(values)
-    cum = np.cumsum(weights[order]) - 0.5 * weights[order]
-    return np.interp(qs, cum / cum[-1], values[order])
+    ranks = np.cumsum(weights[order]) - 0.5 * weights[order]
+    return np.interp(qs, ranks, values[order])
 
 
 @dataclass
@@ -360,6 +370,10 @@ class RiskBoundedPolicy(GreyBoxPolicy):
     ``s_crit``, ``epsilon`` and the horizon (``preview_s`` divided by the trial
     length, rounded up, at least one trial) default to ``[controller]`` in
     ``msbench/design/planning.toml``. ``forecasts`` holds one record per trial.
+    Its ``mean``, ``q05`` and ``q95`` describe the maximum within the horizon,
+    on which the decision rests. ``end_mean``, ``end_q05`` and ``end_q95``
+    describe the level at the end of the horizon. The two differ in a calm trial
+    after a provoking stretch, because its maximum lies near its start.
     """
 
     s_crit: float | None = None
@@ -385,21 +399,25 @@ class RiskBoundedPolicy(GreyBoxPolicy):
 
     def forecast(self, ctx: Context) -> np.ndarray:
         """Maximum predicted MISC within the horizon, shape (intensity, particle)."""
+        return self._forecast(ctx)[0]
+
+    def _forecast(self, ctx: Context) -> tuple[np.ndarray, np.ndarray]:
+        """Maximum within the horizon and level at its end, each of shape (intensity, particle)."""
         n_t = round(ctx.trial_s * self.fs)
         n_h = max(int(np.ceil(self.preview_s / ctx.trial_s)), 1)
         amps = np.asarray(ctx.preview[:n_h] or (ctx.amplitude,), dtype=float)
         xs = np.asarray(self.intensities, dtype=float)
-        out = np.empty((xs.size, self.n_particles))
+        peak, end = np.empty((2, xs.size, self.n_particles))
         for i, x in enumerate(xs):
             remaining = np.maximum(1.0 - self._eff * x, 0.0)
             drive = np.repeat(remaining[:, None] * amps[None, :], n_t, axis=1)
             u_s, u_f, _, _ = self._advance(drive, self._zi_slow, self._zi_fast)
             misc = np.maximum(u_s + self._k1[:, None] * u_f, 0.0) ** self.p
-            out[i] = misc.max(axis=1)
-        return out
+            peak[i], end[i] = misc.max(axis=1), misc[:, -1]
+        return peak, end
 
     def suggest(self, ctx: Context) -> float:
-        peak = self.forecast(ctx)
+        peak, end = self._forecast(ctx)
         w = self.weights
         exceed = (peak > self.s_crit) @ w
         ok = np.flatnonzero(exceed <= self.epsilon)
@@ -407,6 +425,7 @@ class RiskBoundedPolicy(GreyBoxPolicy):
         self.pause_task = ok.size == 0
         x = float(self.intensities[k]) if ok.size else 1.0
         q05, q95 = _weighted_quantiles(peak[k], w, (0.05, 0.95))
+        end_q05, end_q95 = _weighted_quantiles(end[k], w, (0.05, 0.95))
         self.forecasts.append(
             {
                 "trial": ctx.trial,
@@ -415,6 +434,9 @@ class RiskBoundedPolicy(GreyBoxPolicy):
                 "mean": float(peak[k] @ w),
                 "q05": float(q05),
                 "q95": float(q95),
+                "end_mean": float(end[k] @ w),
+                "end_q05": float(end_q05),
+                "end_q95": float(end_q95),
                 "pause_task": self.pause_task,
             }
         )

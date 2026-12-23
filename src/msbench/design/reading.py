@@ -1,11 +1,13 @@
 """Reading outcomes from task events.
 
 Event log columns (``task/<participant>__<session>.csv`` of the kit):
-``t, event, page_id, q_id, choice, correct, words``. Events are
-``page_shown``, ``page_done`` and ``answer``.
+``t, event, page_id, q_id, choice, correct, words, read_s``. Events are
+``page_shown``, ``page_done`` and ``answer``. ``read_s`` holds the seconds that the
+tablet counted for a completed page. The tablet does not count paused time. Logs of
+older kit versions lack this column.
 
 * Words per minute: words of the completed pages divided by the time spent on
-  them.
+  them, without pauses.
 * Accuracy: share of answered questions that were correct.
 * Comprehension-weighted reading speed: words per minute times accuracy.
 * Usable reading time (the proposal's productive travel time for reading): the time
@@ -16,10 +18,37 @@ Event log columns (``task/<participant>__<session>.csv`` of the kit):
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import numpy as np
 import pandas as pd
 
-EVENT_COLUMNS = ("t", "event", "page_id", "q_id", "choice", "correct", "words")
+EVENT_COLUMNS = ("t", "event", "page_id", "q_id", "choice", "correct", "words", "read_s")
+
+
+def _completed_pages(
+    ev: pd.DataFrame, pauses: Sequence[tuple[float, float]]
+) -> tuple[list[float], list[float]]:
+    """Words and reading seconds of every completed page.
+
+    A page can come up twice, because the tablet app starts the text again after a restart.
+    Each ``page_done`` therefore belongs to the last ``page_shown`` of its page.
+    """
+    counted = ev["read_s"].astype(float) if "read_s" in ev else pd.Series(np.nan, index=ev.index)
+    shown: dict[str, float] = {}
+    words, seconds = [], []
+    columns = (ev["event"], ev["page_id"], ev["t"], ev["words"].astype(float), counted)
+    for event, page, t, n_words, read_s in zip(*(c.tolist() for c in columns), strict=True):
+        if event == "page_shown":
+            shown[page] = t
+        elif event == "page_done" and page in shown:
+            begin = shown.pop(page)
+            if np.isnan(read_s):
+                paused = sum(max(min(t, stop) - max(begin, start), 0.0) for start, stop in pauses)
+                read_s = t - begin - paused
+            words.append(n_words)
+            seconds.append(read_s)
+    return words, seconds
 
 
 def summarise_task(
@@ -29,25 +58,29 @@ def summarise_task(
     stopped: bool,
     threshold: float = 0.70,
     window: int = 5,
+    pauses: Sequence[tuple[float, float]] = (),
 ) -> dict[str, float]:
-    """Reading outcomes of one exposure from its event log."""
+    """Reading outcomes of one exposure from its event log.
+
+    ``pauses`` lists start and end of the pauses on the clock of the log. It is needed for
+    pages without ``read_s``.
+    """
     ev = events[(events["t"] >= start) & (events["t"] <= end)].sort_values("t", kind="stable")
-    shown = ev[ev["event"] == "page_shown"].set_index("page_id")["t"]
-    done = ev[ev["event"] == "page_done"].set_index("page_id")
-    pages = done.index.intersection(shown.index)
-    words = float(done.loc[pages, "words"].sum())
-    minutes = float((done.loc[pages, "t"] - shown.loc[pages]).sum()) / 60.0
-    answers = ev[ev["event"] == "answer"]
-    correct = answers["correct"].astype(float).to_numpy()
+    page_words, page_seconds = _completed_pages(ev, pauses)
+    words = float(np.nansum(page_words))
+    minutes = sum(page_seconds) / 60.0
+    answers = (ev["event"] == "answer").to_numpy()
+    correct = ev["correct"].to_numpy()[answers].astype(float)
     n_q = int(correct.size)
     accuracy = float(correct.mean()) if n_q else float("nan")
     wpm = words / minutes if minutes > 0 else float("nan")
     usable, event = end - start, bool(stopped)
     if n_q >= window:
-        rolling = pd.Series(correct).rolling(window).mean().to_numpy()
+        rolling = np.convolve(correct, np.ones(window), mode="valid") / window
         below = np.flatnonzero(rolling < threshold)
         if below.size:
-            usable, event = float(answers["t"].iloc[below[0]]) - start, True
+            last = below[0] + window - 1  # the answer that completes the first low run
+            usable, event = float(ev["t"].to_numpy()[answers][last]) - start, True
     return {
         "words": words,
         "reading_min": minutes,

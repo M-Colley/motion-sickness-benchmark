@@ -17,8 +17,10 @@ import pandas as pd
 
 from ..closedloop.environment import CueEnv, Journey, Passenger
 from ..closedloop.experiment import make_policy, usable_fits
-from ..design._common import run_info, write_csv, write_run_info
+from ..design._common import write_csv
 from ..figstyle import CM, OKABE_ITO, apply_style
+from ..population import population_model
+from ..provenance import run_info, write_run_info
 
 REPO = Path(__file__).resolve().parents[3]
 FITS_CSV = REPO / "results" / "population" / "individual_oman_fits.csv"
@@ -49,9 +51,7 @@ def median_passenger(fits_csv: Path = FITS_CSV):
         p=float(med.p),
         efficacy=EFFICACY,
     )
-    log_k1 = np.log(fits.k1.to_numpy())
-    prior = (float(log_k1.mean()), float(log_k1.std(ddof=1)))
-    return passenger, prior, len(fits)
+    return passenger, population_model(fits).log_k1, len(fits)
 
 
 def _journey(policy, passenger: Passenger, journey: Journey, seed: int):
@@ -99,7 +99,11 @@ def simulate(seed: int = 0, fits_csv: Path = FITS_CSV) -> dict:
             "rating_controller": [r.rating for r in results_c],
             "misc_end_always_on": [r.true_misc for r in results_a],
             "misc_end_controller": [r.true_misc for r in results_c],
+            # The level at forecast_t_min, which the figure shows, and the maximum up to then.
             "forecast_t_min": (k + horizon) * trial_min,
+            "forecast_end_mean": [f["end_mean"] for f in ctrl.forecasts],
+            "forecast_end_q05": [f["end_q05"] for f in ctrl.forecasts],
+            "forecast_end_q95": [f["end_q95"] for f in ctrl.forecasts],
             "forecast_mean": [f["mean"] for f in ctrl.forecasts],
             "forecast_q05": [f["q05"] for f in ctrl.forecasts],
             "forecast_q95": [f["q95"] for f in ctrl.forecasts],
@@ -126,9 +130,9 @@ def simulate(seed: int = 0, fits_csv: Path = FITS_CSV) -> dict:
     params = {
         "passenger": {k: getattr(passenger, k) for k in ("k1", "tau1", "tau2", "p", "efficacy")},
         "n_usable_fits": n_fits,
-        "fits_csv": str(fits_csv.relative_to(REPO))
-        if fits_csv.is_relative_to(REPO)
-        else str(fits_csv),
+        "fits_csv": (
+            fits_csv.relative_to(REPO) if fits_csv.is_relative_to(REPO) else fits_csv
+        ).as_posix(),
         "controller_prior_log_k1": prior,
         "n_trials": N_TRIALS,
         "trial_s": journey.trial_s,
@@ -205,10 +209,11 @@ def draw(sim: dict, path_stem: Path, decision_trial: int = 9) -> None:
     c.plot(trace.t_min, trace.misc_controller, color=ctrl_c, lw=1.5)
     c.plot(table.t_end_min, table.rating_always_on, "o", color=on_c, ms=3, mfc="white", mew=0.8)
     c.plot(table.t_end_min, table.rating_controller, "o", color=ctrl_c, ms=3, mew=0.8)
+    mean = table.forecast_end_mean
     c.errorbar(
         table.forecast_t_min,
-        table.forecast_mean,
-        yerr=[table.forecast_mean - table.forecast_q05, table.forecast_q95 - table.forecast_mean],
+        mean,
+        yerr=[mean - table.forecast_end_q05, table.forecast_end_q95 - mean],
         fmt="D",
         color=fc_c,
         ms=3,
@@ -221,7 +226,7 @@ def draw(sim: dict, path_stem: Path, decision_trial: int = 9) -> None:
     c.set_ylim(0, 13)
     c.set_yticks(range(0, 11, 2))
     c.set_xlabel("Time (min)")
-    c.text(0.3, params["s_crit"] + 0.15, "$s_{crit}$ = 6", va="bottom")
+    c.text(0.3, params["s_crit"] + 0.15, f"$s_{{crit}}$ = {params['s_crit']:g}", va="bottom")
     txt = (
         f"Cue saved: {note['cue_saved_pct']:.0f} %\n"
         f"Mean MISC difference: {note['mean_misc_difference']:+.2f}"
@@ -247,7 +252,7 @@ def draw(sim: dict, path_stem: Path, decision_trial: int = 9) -> None:
         "Latent, controller",
         "Rating, always on",
         "Rating, controller",
-        "Forecast, mean and 90 %",
+        "Trial-end forecast, 90 %",
     ]
     c.legend(
         handles, labels, loc="upper left", ncol=3, borderaxespad=0.1, handlelength=1.6,
