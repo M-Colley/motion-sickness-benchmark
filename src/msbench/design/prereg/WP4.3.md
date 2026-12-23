@@ -60,7 +60,7 @@ With 20 % over-recruitment we plan to enrol up to 87 participants.
 Paired one-sided t tests at α = .025 each (`results/design/h3_grid.csv`, `h3_simulated.csv`).
 
 - H3a: SD of the paired MISC difference 1.0, margin 0.4, expected comfort cost 0.07 (cross-model simulation). Power 0.79 (t test) and 0.80 (normal approximation). At SD 1.29 the power is 0.57.
-- `TODO(PI)`: the comfort cost of 0.07 belongs to a controller that minimises predicted sickness plus a weighted disruption cost. The rule under Study design (lowest intensity that keeps P(s > s_crit) at or below 0.05) costs 0.23 to 1.07 points in the same simulation (`risk_rule` in `results/crossmodel_arms_mixed_d0.4`) and misses the margin in three of four sickness models. Register the controller whose comfort cost enters the sample size.
+- `TODO(PI)`: the comfort cost of 0.07 belongs to a controller that minimises predicted sickness plus a weighted disruption cost. The rule under Study design (lowest intensity that keeps P(s > s_crit) at or below 0.05) costs 0.17 to 0.85 points in the same simulation (`risk_rule` in `results/crossmodel_arms_mixed_d0.4`) and misses the margin in two of four sickness models. Register the controller whose comfort cost enters the sample size.
 - H3b: effect size dz 0.5. Power 0.99.
 - Joint power for independent outcomes: 0.78. Simulation with correlated outcomes (ρ = 0.3) gives 0.78 as well.
 - Smallest n for power 0.80 on H3a: 75 at margin 0.4, 151 at margin 0.3, 467 at margin 0.2.
