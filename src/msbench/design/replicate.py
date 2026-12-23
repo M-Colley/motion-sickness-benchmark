@@ -17,7 +17,7 @@ the pre-registered analysis.
     and end with the journey. ``<arm>_onset`` is the share of journeys that reach the onset
     level, to be compared with ``p_onset`` in ``planning.toml``. ``<arm>_strong`` is the
     share that reaches ``controller.s_crit_misc``, the level at which road studies often
-    end a journey.
+    end a journey. ``<arm>_cue`` is the mean cue intensity until the end of the journey.
 ``forecast``
     WP1.3 for training and the WP2.3 control journeys as test set. H1 as registered, and
     the forecast error against the current rating at several horizons.
@@ -98,6 +98,8 @@ def trial_replicate(
     table["onset"] = np.isfinite(minutes)
     peak = pd.Series({(j.participant, j.session): j.result["value"].max() for j in journeys})
     table["strong"] = peak.reindex(index).to_numpy() >= plan.controller.s_crit_misc
+    cue = pd.Series({(j.participant, j.session): j.result["x_s"].mean() for j in journeys})
+    table["cue"] = cue.reindex(index).to_numpy()
     table["symptom_free_min"] = np.where(table["onset"], minutes, plan.wp43.journey_min)
     out: dict[str, float] = {"seed": seed}
     tests = wp43.paired_tests(table, plan)
@@ -106,8 +108,8 @@ def trial_replicate(
     for arm in ARMS:
         for y in OUTCOMES:
             out[f"{arm}_{y}"] = float(wide[(y, arm)].mean())
-        for share in ("stopped", "strong", "onset"):
-            out[f"{arm}_{share}"] = float(table.loc[table.arm == arm, share].mean())
+        for y in ("stopped", "strong", "onset", "cue"):
+            out[f"{arm}_{y}"] = float(table.loc[table.arm == arm, y].mean())
     for a, b in CONTRASTS:
         for y in OUTCOMES:
             d = (wide[(y, a)] - wide[(y, b)]).dropna().to_numpy()

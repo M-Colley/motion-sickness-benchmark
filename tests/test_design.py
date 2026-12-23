@@ -818,6 +818,7 @@ def test_replicated_studies_report_every_contrast(plan):
     assert 0.0 < trial["no_cue_onset"] <= 1.0
     assert trial["no_cue_stopped"] <= trial["no_cue_strong"] <= trial["no_cue_onset"]
     assert 0.0 < trial["no_cue_symptom_free_min"] < 30.0
+    assert (trial["no_cue_cue"], trial["always_on_cue"]) == (0.0, 1.0)
 
     forecast = replicate.forecast_replicate(5, plan, quick=True)
     errors = [forecast[f"current_rating_mae_{h:g}min"] for h in (2, 5, 10)]
@@ -887,14 +888,11 @@ def test_replicate_records_sample_size_and_rate_shift(tmp_path):
 def test_replicate_runs_the_chosen_studies_with_another_preview(tmp_path):
     from msbench.cli import main
 
-    options = "--quick --reps 20 --workers 1 --studies trial_alternating --preview-s"
-    words = {}
+    options = "--quick --reps 1 --workers 1 --studies trial_alternating --preview-s"
+    cue = {}
     for preview in ("40", "160"):
         out = tmp_path / preview
         main(["design", "replicate", *options.split(), preview, "--out", str(out)])
         assert not (out / "replicates_forecast.csv").exists()
-        words[preview] = pd.read_csv(out / "replicates_trial_alternating.csv")
-    # A longer preview keeps the cue on for longer, which slows reading. The order of the means
-    # is wrong in 14 % of the runs with 2 replicates and in none of 4000 with 20.
-    wpm = {k: v["forecast_driven_vs_always_on_wpm_diff"].mean() for k, v in words.items()}
-    assert wpm["160"] < wpm["40"]
+        cue[preview] = pd.read_csv(out / "replicates_trial_alternating.csv").forecast_driven_cue[0]
+    assert 0.0 < cue["40"] < cue["160"] < 1.0
