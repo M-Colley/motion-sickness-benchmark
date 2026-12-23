@@ -121,24 +121,20 @@ class FittedRates:
 
 def to_arrays(table: pd.DataFrame, journeys: int) -> tuple[np.ndarray, np.ndarray]:
     """Journey table to ``y`` and ``cond`` of shape (1, n, journeys); missing journeys are NaN."""
-    people = sorted(table["participant"].unique())
-    y = np.full((1, len(people), journeys), np.nan)
-    cond = np.zeros((1, len(people), journeys), dtype=int)
-    index = {p: i for i, p in enumerate(people)}
-    for r in table.itertuples():
-        i, j = index[r.participant], int(r.period) - 1
-        y[0, i, j] = r.log_rate
-        cond[0, i, j] = CONDITIONS[r.condition]
-    # A missing journey keeps a condition so that every row has the full design.
-    for i in range(len(people)):
-        have = list(cond[0, i][~np.isnan(y[0, i])])
-        need = (
-            [g1.CONTROL] + [g1.CUE_A] * ((journeys - 1) // 2) + [g1.CUE_B] * ((journeys - 1) // 2)
+    per_cue = (journeys - 1) // 2
+    planned = {"control": 1, "vibrotactile": per_cue, "visual": per_cue}
+    count = table.groupby(["participant", "condition"]).size()
+    over = count[count > count.index.get_level_values("condition").map(planned)]
+    if not over.empty:
+        repeated = ", ".join(f"{person} ({condition})" for person, condition in over.index)
+        raise ValueError(
+            f"more journeys than planned: {repeated}. Remove the repeated journeys from the folder"
         )
-        for c in have:
-            need.remove(c)
-        for j in np.flatnonzero(np.isnan(y[0, i])):
-            cond[0, i, j] = need.pop()
+    person, people = pd.factorize(table["participant"], sort=True)
+    y = np.full((1, len(people), journeys), np.nan)
+    cond = np.zeros(y.shape, dtype=int)
+    at = (0, person, table["period"].to_numpy(int) - 1)
+    y[at], cond[at] = table["log_rate"], [CONDITIONS[c] for c in table["condition"]]
     return y, cond
 
 

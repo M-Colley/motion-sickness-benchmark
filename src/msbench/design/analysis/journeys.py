@@ -28,7 +28,8 @@ def add_order(sessions: pd.DataFrame) -> pd.DataFrame:
     """Add the period, if the table has none, and the sequence.
 
     The period counts the journeys of a participant by date. Journeys of the same day follow
-    the number at the end of their session id. The sequence is the order of the conditions.
+    the number at the end of their session id. A journey without data is not counted, so add
+    the column if it took place. The sequence is the order of the conditions.
     """
     table = sessions.copy()
     if "period" not in table:

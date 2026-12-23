@@ -502,6 +502,9 @@ def test_g1_thresholds_use_the_rates_of_the_registered_fit(plan, tmp_path):
     assert (result["t_pass"], result["benefit_cutoff"]) == (2.0, 4.0)
     with pytest.raises(ValueError, match="design g1"):
         wp23.g1_decision(table, plan, thresholds.iloc[:1], seed=1, boots=10)
+    repeated = pd.concat([table, table.iloc[[0]].assign(period=8)])
+    with pytest.raises(ValueError, match=rf"more journeys than planned: {table.participant[0]} "):
+        wp23.g1_decision(repeated, plan, thresholds, seed=1, boots=10)
 
 
 def test_prereg_check_reuses_only_data_of_the_same_seed_and_plan(plan, tmp_path, monkeypatch):
