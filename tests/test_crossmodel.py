@@ -55,9 +55,10 @@ def test_mixed_route_alternates_calm_and_provoking_stretches():
 
 
 def test_planned_route_repeats_one_route_of_the_library():
-    """The README states that no two-minute window of the planned routes is calm."""
+    """The README states that 2 of the 107 trials on the planned routes are below 0.7 m/s²."""
     library = cm.planned_amplitudes()
-    assert len(library) == 6 and min(a.min() for a in library.values()) > 0.5
+    trials = np.concatenate(list(library.values()))
+    assert (len(library), trials.size, np.sum(trials < 0.7)) == (6, 107, 2)
     amp = cm.sample_day(np.random.default_rng(3), 40, 0.0, "planned").amp
     assert any(np.array_equal(amp, np.resize(a, 40)) for a in library.values())
     with pytest.raises(ValueError, match="route"):
