@@ -24,9 +24,9 @@ REPO = Path(__file__).resolve().parents[3]
 # Replicates per mode. The quick mode keeps `msbench design all --quick` under 5 minutes in CI.
 SETTINGS = {
     "quick": {"h3_reps": 2000, "h3_mixedlm": 5, "h3_export": 200, "g1_reps": 1000,
-              "g1_boot_reps": 200, "g1_boots": 200, "g1_reml": 20, "g1_interim_reps": 400},
+              "g1_boot_reps": 200, "g1_boots": 200, "g1_reml": 20, "g1_interim_reps": 50},
     "full": {"h3_reps": 20000, "h3_mixedlm": 10, "h3_export": 500, "g1_reps": 20000,
-             "g1_boot_reps": 4000, "g1_boots": 1000, "g1_reml": 200, "g1_interim_reps": 4000},
+             "g1_boot_reps": 4000, "g1_boots": 1000, "g1_reml": 200, "g1_interim_reps": 1000},
 }  # fmt: skip
 
 
@@ -136,11 +136,14 @@ def step_g1(plan: Planning, out: Path, args) -> None:
     frames = [g1.long_frame(sim, r).assign(rep=r) for r in range(s["g1_reml"])]
     write_csv(pd.concat(frames, ignore_index=True), out / "crosscheck/data/g1_reps.csv", digits=12)
     write_csv(check, out / "crosscheck/python/g1_reps.csv")
-    interim = [
-        g1.achieved_power(sd, plan=plan, reps=s["g1_interim_reps"], seed=args.seed)
-        for sd in (plan.wp23.sd_day_alternative, plan.wp23.sd_day_log_rate, 0.6)
-    ]
-    write_csv(pd.DataFrame(interim), out / "g1_interim.csv")
+    interim = g1.achieved_power(
+        (plan.wp23.sd_day_alternative, plan.wp23.sd_day_log_rate, 0.6),
+        plan,
+        designs[wp23.DESIGN].fit,
+        reps=s["g1_interim_reps"],
+        seed=args.seed,
+    )
+    write_csv(interim, out / "g1_interim.csv")
     write_run_info(out, {"g1": run_info("design g1", s, args.seed)})
 
 

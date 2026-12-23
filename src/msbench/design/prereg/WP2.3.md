@@ -63,7 +63,7 @@ Simulation of the data-generating model in `msbench.design.g1` (`results/design/
 
 ### Stopping rule
 Each exposure stops at a Misery Scale (MISC) rating of 7 or at the participant's request.
-After 20 participants we estimate the day-to-day SD and report the achieved power (`g1.achieved_power`). This interim look does not test H2 and cannot stop the study for efficacy. `TODO(PI)`: state whether a low achieved power can change n, and how.
+After 20 participants we estimate the day-to-day SD and report the achieved power (`g1.achieved_power`). The function simulates fitted rates, because their day-to-day SD is smaller than the SD of the true rates (0.38 for 0.44). This interim look does not test H2 and cannot stop the study for efficacy. `TODO(PI)`: state whether a low achieved power can change n, and how.
 
 ## 4. Variables
 

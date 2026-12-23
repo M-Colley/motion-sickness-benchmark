@@ -507,6 +507,18 @@ def test_g1_thresholds_use_the_rates_of_the_registered_fit(plan, tmp_path):
         wp23.g1_decision(repeated, plan, thresholds, seed=1, boots=10)
 
 
+def test_interim_power_accounts_for_the_smaller_sd_of_fitted_rates(plan):
+    from msbench.design.analysis import wp23
+
+    exact = g1.achieved_power([0.3, 0.6], plan, reps=40)
+    fitted = g1.achieved_power([0.3, 0.6], plan, wp23.FittedRates(plan, seed=1), reps=40)
+    assert exact["sd_day"].to_numpy() == pytest.approx([0.3, 0.6], abs=0.02)
+    # A fitted SD of 0.6 needs a true SD near 0.78, and there the design has less power.
+    assert fitted["sd_day"].to_numpy() == pytest.approx([0.34, 0.78], abs=0.03)
+    loss = exact["power_at_estimate"] - fitted["power_at_estimate"]
+    assert loss[0] < 0.05 and loss[1] > 0.1
+
+
 def test_prereg_check_reuses_only_data_of_the_same_seed_and_plan(plan, tmp_path, monkeypatch):
     from msbench.design import simulate
     from msbench.design.check import _ensure_data

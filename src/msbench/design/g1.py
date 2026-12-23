@@ -56,13 +56,16 @@ from dataclasses import dataclass, fields, replace
 
 import numpy as np
 import pandas as pd
-from scipy import optimize, stats
+from scipy import interpolate, optimize, stats
 
 from ..population import population_model
 from ._common import fit_reml
 from .planning import Planning
 
 CONTROL, CUE_A, CUE_B = 0, 1, 2
+
+INTERIM_SD_DAY = (0.1, 0.3, 0.45, 0.6, 0.75, 0.9, 1.1, 1.4, 1.8)
+"""True day-to-day SDs for which ``achieved_power`` simulates the design."""
 
 
 @dataclass(frozen=True)
@@ -437,43 +440,51 @@ def alternative_designs(plan: Planning) -> dict[str, Design]:
 
 
 def achieved_power(
-    sd_day_hat: float,
+    sd_day_hat: Sequence[float],
+    plan: Planning,
+    fit: Callable[[np.ndarray, np.random.Generator], np.ndarray] | None = None,
     n: int | None = None,
-    plan: Planning | None = None,
-    reps: int = 4000,
+    reps: int = 1000,
     seed: int = 0,
     n_draws: int = 9,
-) -> dict[str, float]:
-    """Pass power of the final analysis implied by an interim estimate of the day-to-day SD.
+) -> pd.DataFrame:
+    """Pass power of the final analysis implied by interim estimates of the day-to-day SD.
 
-    ``n`` is the number of participants behind the estimate (default
-    ``wp23.interim_n``). ``power_at_estimate`` recalibrates ``T_pass`` at
-    ``sd_day_hat`` and simulates the full design at the design SD_pc.
-    ``assurance`` averages that power over the sampling distribution of the
-    estimate, ``sd_day = sd_day_hat * sqrt(df / chi2_df)`` with the within-cell
-    degrees of freedom of ``n`` participants, at ``n_draws`` quantiles.
+    Fitted rates vary less from day to day than the true rates: with the registered ``fit``,
+    a true SD of 0.6 gives a mean estimate of 0.49. The full design is therefore simulated at
+    the design SD_pc for a grid of true SDs, each with its own ``T_pass``. The power at an
+    estimate is interpolated between the mean estimates of this grid, and ``sd_day`` is the
+    true SD that belongs to the estimate.
+
+    ``assurance`` averages the power over the sampling distribution of the estimate,
+    ``sd_day_hat * sqrt(df / chi2_df)`` with the within-cell degrees of freedom of ``n``
+    participants (default ``wp23.interim_n``), at ``n_draws`` quantiles.
     """
-    from .planning import load_planning
-
-    plan = plan or load_planning()
     n = n or plan.wp23.interim_n
-    rng = np.random.default_rng(seed)
-    design = base_design(plan)
+    design = base_design(plan, fit=fit)
+    rows = []
+    for sd_day in INTERIM_SD_DAY:
+        rng = np.random.default_rng(seed)  # equal draws for every SD give a smooth curve
+        at_sd = replace(design, sd_day=sd_day)
+        t_pass, _ = calibrate(plan, at_sd, reps, rng)
+        mom = estimates(at_sd, reps, rng)
+        rows.append((np.sqrt(mom.var_day.mean()), (mom.var_pc > t_pass).mean()))
+    mean_hat, power = np.array(rows).T
+    curve = interpolate.PchipInterpolator(mean_hat, power)
 
-    def power(sd_day: float) -> float:
-        dsg = replace(design, sd_day=sd_day)
-        t_pass, _ = calibrate(plan, dsg, reps, rng)
-        return float((estimates(dsg, reps, rng).var_pc > t_pass).mean())
-
+    hat = np.asarray(sd_day_hat, dtype=float)
     df = n * 2 * (design.replicates - 1) * (1.0 - plan.wp23.missing_rate)
-    qs = (np.arange(n_draws) + 0.5) / n_draws
-    draws = sd_day_hat * np.sqrt(df / stats.chi2.ppf(qs, df))
-    return {
-        "sd_day_hat": sd_day_hat,
-        "n_interim": n,
-        "power_at_estimate": power(sd_day_hat),
-        "assurance": float(np.mean([power(float(s)) for s in draws])),
-    }
+    quantiles = stats.chi2.ppf((np.arange(n_draws) + 0.5) / n_draws, df)
+    draws = hat[:, None] * np.sqrt(df / quantiles)
+    return pd.DataFrame(
+        {
+            "sd_day_hat": hat,
+            "sd_day": np.interp(hat, mean_hat, INTERIM_SD_DAY),
+            "n_interim": n,
+            "power_at_estimate": curve(np.clip(hat, mean_hat[0], mean_hat[-1])),
+            "assurance": curve(np.clip(draws, mean_hat[0], mean_hat[-1])).mean(axis=1),
+        }
+    )
 
 
 def reml_check(
