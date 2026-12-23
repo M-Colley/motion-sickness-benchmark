@@ -315,7 +315,9 @@ done
 
 | Test | as fitted (0) | -0.3 | -0.6 |
 |---|---|---|---|
+| Journey-mean MISC without a cue | 2.15 | 1.65 | 1.28 |
 | Share of journeys without a cue that reach MISC 4 | 0.61 | 0.38 | 0.19 |
+| Share of journeys without a cue that reach MISC 6 | 0.22 | 0.09 | 0.03 |
 | H1: forecast error 10 min ahead below the current rating | 1.00 | 1.00 | 1.00 |
 | H1: forecast error 10 min ahead below elapsed time | 0.99 | 0.88 | 0.79 |
 | H2: time before the first MISC rating of 4 above no cue | 0.78 | 0.62 | 0.34 |
@@ -326,6 +328,22 @@ done
 - H2 and H3 both succeed in a share of 0.77 at the fitted rate. The adaptive cue adds 2.9 min before the first rating of 4.
 - The forecast-driven arm is the preview rule of `msbench.design.simulate`: the cue is on shortly before and during provoking stretches. A longer preview saves less of the cue, and H3 loses power (second table). The planner of the closed-loop track saves 20 to 36 % on alternating routes with on/off switching, so its weight of disruption needs a value before the registration.
 - The simulated passengers follow the model class of the conflict forecaster, so the values for H1 are the best case. The forecasters are trained on 64 journeys without a cue. Study 1 provides 48 such journeys and 144 with a cue.
+
+**Planning values against two published road studies.** The numbers come from the abstracts and from excerpts of the papers. Check them in the full papers before you cite them.
+
+- Kim et al. (2026, [doi 10.1145/3772363.3798367](https://doi.org/10.1145/3772363.3798367)) drove 20 passengers without a cue and with three visual cues. Their condition means and F statistic give an SD of 1.26 MISC points for the difference between two conditions. `planning.toml` uses 1.0, and the simulated trials give 1.20 at the fitted rate. With 48 participants, a paired test (two-sided, 0.05) detects 0.42 points at an SD of 1.0 and 0.52 points at 1.26 with a power of 0.80.
+- The same study reports that each passenger's best cue lowers MISC by 0.70 points. The lowest of three equal ratings lies 0.68 points below the rating without a cue at this SD, so the study is no evidence that people need different cues.
+- The mean rating of Kim et al. without a cue is 1.75. The simulation gives this mean at a share of about 0.43 of journeys that reach MISC 4 (interpolated between the first two columns). Journey-mean MISC is then the safer primary outcome of H2.
+- Koerber et al. (conference abstract, [doi 10.4081/ejtm.2025.14492](https://doi.org/10.4081/ejtm.2025.14492)) stopped rides on public roads at MISC 6, and about 22 % of the rides ended this way. The rides took 40 min on city roads ([project page](https://www.hi-drive.eu/news/carsickness/)). The simulation gives the same share after 30 min at the fitted rate. The fitted rate is therefore at the upper end of what to expect on the road.
+
+```python
+from msbench.design.h3 import power_sup
+from msbench.design.published import chance_gain_of_best, paired_sd
+
+sd = paired_sd([1.75, 2.06, 1.61, 1.80], n=20, f=0.886)  # 1.26
+chance_gain_of_best(3, sd)  # 0.76 below the mean of the three cues
+power_sup(48, 0.52 / sd, 0.025)  # 0.80
+```
 
 | Preview of the rule | 40 s | 100 s | 160 s |
 |---|---|---|---|

@@ -320,6 +320,7 @@ def test_replicated_studies_report_every_contrast(plan):
     assert trial["always_on_misc"] < trial["no_cue_misc"]
     assert trial["always_on_wpm"] < trial["no_cue_wpm"]
     assert 0.0 < trial["no_cue_onset"] <= 1.0
+    assert trial["no_cue_stopped"] <= trial["no_cue_strong"] <= trial["no_cue_onset"]
     assert 0.0 < trial["no_cue_symptom_free_min"] < 30.0
 
     forecast = replicate.forecast_replicate(5, plan, quick=True)
@@ -328,6 +329,30 @@ def test_replicated_studies_report_every_contrast(plan):
 
     summary = replicate.summarise(pd.DataFrame([trial, {**trial, "seed": 6}]), "trial")
     assert summary.set_index("quantity").loc["h3", "reps"] == 2
+
+
+def test_planning_values_follow_from_published_statistics():
+    from msbench.design.published import chance_gain_of_best, paired_sd
+
+    # Kim et al. (CHI EA 2026, doi 10.1145/3772363.3798367): no cue and three visual cues.
+    cues = [2.06, 1.61, 1.80]
+    sd = paired_sd([1.75, *cues], n=20, f=0.886)
+    assert sd == pytest.approx(1.26, abs=0.01)
+    best_by_chance = np.mean(cues) - chance_gain_of_best(3, sd)
+    assert best_by_chance == pytest.approx(1.07, abs=0.01)
+
+    # Simulated repeated measures give back the SD that they were drawn with.
+    rng = np.random.default_rng(0)
+    n, k, noise = 4000, 4, 0.7
+    x = rng.normal(0.0, 1.0, (n, 1)) + rng.normal([0.0, 0.3, 0.1, 0.2], noise, (n, k))
+    centred = x - x.mean(axis=1, keepdims=True) - x.mean(axis=0) + x.mean()
+    f = n * x.mean(axis=0).var(ddof=1) / ((centred**2).sum() / ((n - 1) * (k - 1)))
+    assert paired_sd(x.mean(axis=0), n, f) == pytest.approx(noise * np.sqrt(2), rel=0.02)
+
+    with pytest.raises(ValueError):
+        paired_sd([1.0], n=20, f=1.0)
+    with pytest.raises(ValueError):
+        chance_gain_of_best(1, 1.0)
 
 
 def test_a_lower_build_up_rate_makes_fewer_passengers_sick(plan):

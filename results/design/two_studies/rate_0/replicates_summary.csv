@@ -9,6 +9,7 @@ trial_alternating,no_cue_words,5117.22,9.34078,200
 trial_alternating,no_cue_productive_min,14.4263,0.0701875,200
 trial_alternating,no_cue_symptom_free_min,22.2374,0.0898804,200
 trial_alternating,no_cue_stopped,0.125774,0.00306673,200
+trial_alternating,no_cue_strong,0.219405,0.00384743,200
 trial_alternating,no_cue_onset,0.613155,0.00474242,200
 trial_alternating,always_on_misc,1.63579,0.00910003,200
 trial_alternating,always_on_crs,155.327,0.276219,200
@@ -17,6 +18,7 @@ trial_alternating,always_on_words,4943.69,6.80782,200
 trial_alternating,always_on_productive_min,16.3453,0.070388,200
 trial_alternating,always_on_symptom_free_min,25.8633,0.0629991,200
 trial_alternating,always_on_stopped,0.0470833,0.00174241,200
+trial_alternating,always_on_strong,0.0917857,0.00251845,200
 trial_alternating,always_on_onset,0.38869,0.00462592,200
 trial_alternating,reactive_misc,2.02039,0.0106016,200
 trial_alternating,reactive_crs,159.196,0.314225,200
@@ -25,6 +27,7 @@ trial_alternating,reactive_words,5137.75,8.72375,200
 trial_alternating,reactive_productive_min,14.6458,0.0654144,200
 trial_alternating,reactive_symptom_free_min,22.1864,0.0875775,200
 trial_alternating,reactive_stopped,0.0598214,0.00225883,200
+trial_alternating,reactive_strong,0.126607,0.00299102,200
 trial_alternating,reactive_onset,0.614702,0.00461315,200
 trial_alternating,forecast_driven_misc,1.77506,0.0104853,200
 trial_alternating,forecast_driven_crs,158.452,0.270767,200
@@ -33,6 +36,7 @@ trial_alternating,forecast_driven_words,5058.58,7.15197,200
 trial_alternating,forecast_driven_productive_min,15.5502,0.0671993,200
 trial_alternating,forecast_driven_symptom_free_min,25.1321,0.0750923,200
 trial_alternating,forecast_driven_stopped,0.0520238,0.00193052,200
+trial_alternating,forecast_driven_strong,0.104405,0.0028652,200
 trial_alternating,forecast_driven_onset,0.42619,0.00488446,200
 trial_alternating,forecast_driven_vs_always_on_misc_diff,0.139276,0.00902257,200
 trial_alternating,forecast_driven_vs_always_on_misc_sd,1.05261,0.00971152,200

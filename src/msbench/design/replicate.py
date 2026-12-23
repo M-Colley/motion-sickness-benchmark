@@ -15,7 +15,9 @@ the pre-registered analysis.
     answers falls below the threshold or symptoms stop the reading), and the time before the
     first rating at the onset level of H1 (``symptom_free_min``). Both times are in minutes
     and end with the journey. ``<arm>_onset`` is the share of journeys that reach the onset
-    level, to be compared with ``p_onset`` in ``planning.toml``.
+    level, to be compared with ``p_onset`` in ``planning.toml``. ``<arm>_strong`` is the
+    share that reaches ``controller.s_crit_misc``, the level at which road studies often
+    end a journey.
 ``forecast``
     WP1.3 for training and the WP2.3 control journeys as test set. H1 as registered, and
     the forecast error against the current rating at several horizons.
@@ -90,9 +92,12 @@ def trial_replicate(
     journeys = list(simulate_journeys("wp43", plan, seed, quick, profiles, ARMS, log_rate_shift))
     table = _tables(journeys, plan)
     table["productive_min"] = table["usable_time_s"] / 60.0
+    index = pd.MultiIndex.from_frame(table[["participant", "session"]])
     onset = pd.Series({(j.participant, j.session): _onset_min(j, plan) for j in journeys})
-    minutes = onset.reindex(pd.MultiIndex.from_frame(table[["participant", "session"]])).to_numpy()
+    minutes = onset.reindex(index).to_numpy()
     table["onset"] = np.isfinite(minutes)
+    peak = pd.Series({(j.participant, j.session): j.result["value"].max() for j in journeys})
+    table["strong"] = peak.reindex(index).to_numpy() >= plan.controller.s_crit_misc
     table["symptom_free_min"] = np.where(table["onset"], minutes, JOURNEY_S / 60.0)
     out: dict[str, float] = {"seed": seed}
     tests = wp43.paired_tests(table, plan)
@@ -101,7 +106,7 @@ def trial_replicate(
     for arm in ARMS:
         for y in OUTCOMES:
             out[f"{arm}_{y}"] = float(wide[(y, arm)].mean())
-        for share in ("stopped", "onset"):
+        for share in ("stopped", "strong", "onset"):
             out[f"{arm}_{share}"] = float(table.loc[table.arm == arm, share].mean())
     for a, b in CONTRASTS:
         for y in OUTCOMES:

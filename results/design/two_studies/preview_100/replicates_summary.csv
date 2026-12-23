@@ -9,6 +9,7 @@ trial_alternating,no_cue_words,5110.52,9.90917,200
 trial_alternating,no_cue_productive_min,14.4808,0.0705591,200
 trial_alternating,no_cue_symptom_free_min,22.1513,0.098611,200
 trial_alternating,no_cue_stopped,0.129881,0.00325991,200
+trial_alternating,no_cue_strong,0.221905,0.0040199,200
 trial_alternating,no_cue_onset,0.621964,0.00463496,200
 trial_alternating,always_on_misc,1.6405,0.00955389,200
 trial_alternating,always_on_crs,155.363,0.261892,200
@@ -17,6 +18,7 @@ trial_alternating,always_on_words,4945.96,6.81154,200
 trial_alternating,always_on_productive_min,16.3759,0.0648128,200
 trial_alternating,always_on_symptom_free_min,25.8144,0.070189,200
 trial_alternating,always_on_stopped,0.0458333,0.00173309,200
+trial_alternating,always_on_strong,0.0910119,0.00253157,200
 trial_alternating,always_on_onset,0.391548,0.00484478,200
 trial_alternating,reactive_misc,2.01715,0.0109557,200
 trial_alternating,reactive_crs,159.49,0.312748,200
@@ -25,6 +27,7 @@ trial_alternating,reactive_words,5139.98,8.43147,200
 trial_alternating,reactive_productive_min,14.6308,0.0674598,200
 trial_alternating,reactive_symptom_free_min,22.1943,0.0930798,200
 trial_alternating,reactive_stopped,0.0582143,0.0021279,200
+trial_alternating,reactive_strong,0.12494,0.0033171,200
 trial_alternating,reactive_onset,0.62125,0.00510691,200
 trial_alternating,forecast_driven_misc,1.75112,0.0101195,200
 trial_alternating,forecast_driven_crs,157.535,0.27843,200
@@ -33,6 +36,7 @@ trial_alternating,forecast_driven_words,5030.59,7.0177,200
 trial_alternating,forecast_driven_productive_min,15.6872,0.0748702,200
 trial_alternating,forecast_driven_symptom_free_min,25.2696,0.0686785,200
 trial_alternating,forecast_driven_stopped,0.0494048,0.00189973,200
+trial_alternating,forecast_driven_strong,0.100952,0.0027044,200
 trial_alternating,forecast_driven_onset,0.41625,0.00467541,200
 trial_alternating,forecast_driven_vs_always_on_misc_diff,0.110619,0.0078971,200
 trial_alternating,forecast_driven_vs_always_on_misc_sd,1.03597,0.00906379,200

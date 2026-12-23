@@ -1,7 +1,7 @@
 {
   "replicate": {
     "command": "design replicate",
-    "git_commit": "ba5b1eeff02e04107d02f106158c5bb3ce73e065",
+    "git_commit": "380a78e7cd302a472773da8b0fd114dba8fc4b57",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.3.0",
@@ -13,6 +13,7 @@
     },
     "parameters": {
       "log_rate_shift": -0.6,
+      "preview_s": 40.0,
       "quick": false,
       "reps": 200,
       "studies": [
