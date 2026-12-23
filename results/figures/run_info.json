@@ -1,15 +1,15 @@
 {
   "vision_journey": {
     "annotations": {
-      "cue_saved_pct": 58.33333333333333,
-      "mean_misc_difference": 0.5824529583333332
+      "cue_saved_pct": 59.375,
+      "mean_misc_difference": 0.6064654999999998
     },
     "command": "msbench figures vision",
-    "git_commit": "fd894eec1b3a5681321a75b6a45c412ca6633550",
+    "git_commit": "506f5780d032b758cb994e78c21e552b1c97b5b9",
     "packages": {
       "matplotlib": "3.11.2",
-      "motion-sickness-benchmark": "0.2.0",
-      "motion-sickness-models": "0.1.0",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
@@ -18,11 +18,11 @@
     "parameters": {
       "calm_amplitude": 0.5,
       "controller_prior_log_k1": [
-        3.2773269037154833,
-        0.5674844970542707
+        3.2880697428106256,
+        0.7834168787779171
       ],
       "epsilon": 0.05,
-      "fits_csv": "results\\population\\individual_oman_fits.csv",
+      "fits_csv": "results/population/individual_oman_fits.csv",
       "horizon_trials": 1,
       "intensities": [
         0.0,
@@ -33,13 +33,13 @@
       ],
       "n_particles": 400,
       "n_trials": 24,
-      "n_usable_fits": 13,
+      "n_usable_fits": 15,
       "passenger": {
         "efficacy": 0.3,
-        "k1": 27.0636,
+        "k1": 26.7911,
         "p": 0.4,
-        "tau1": 68.0419,
-        "tau2": 647.933
+        "tau1": 76.2975,
+        "tau2": 596.316
       },
       "preview_s": 40.0,
       "provoking_amplitude": 4.0,
@@ -47,7 +47,7 @@
       "trial_s": 120.0
     },
     "platform": "Windows",
-    "python": "3.12.16",
+    "python": "3.15.2",
     "seed": 0
   }
 }

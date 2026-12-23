@@ -2,7 +2,7 @@
 
 Outcome: **PASS**
 
-Analytic values: absolute difference at most 0.0005. Other values: relative difference at most 0.0001 (absolute floor 1e-06).
+Analytic values: absolute difference at most 0.0005. Other values: relative difference at most 0.0001 (absolute floor 1e-06). `g1_t_pass` comes from separate simulations: difference at most 4 standard errors.
 
 | table | column | values | failed | largest difference | failing keys |
 |---|---|---|---|---|---|
@@ -21,8 +21,13 @@ Analytic values: absolute difference at most 0.0005. Other values: relative diff
 | g1_reps | var_pc_mom | 200 | 0 | 4.85e-07 |  |
 | g1_reps | var_day_mom | 200 | 0 | 4.92e-07 |  |
 | g1_reps | delta_mom | 200 | 0 | 4.8e-07 |  |
-| g1_reps | var_pc_reml | 200 | 0 | 5.04e-07 |  |
-| g1_reps | var_day_reml | 200 | 0 | 5.01e-07 |  |
-| wp43 | value | 34 | 0 | 0.000374 |  |
-| wp23 | value | 14 | 0 | 4.76e-07 |  |
-| wp13 | value | 21 | 0 | 3.33e-06 |  |
+| g1_reps | var_pc_reml | 200 | 0 | 4.94e-07 |  |
+| g1_reps | var_day_reml | 200 | 0 | 4.98e-07 |  |
+| g1_t_pass | t_pass | 2 | 0 | 0.000195 |  |
+| wp43_journeys | period | 215 | 0 | 0 |  |
+| wp43_journeys | misc | 215 | 0 | 3.33e-12 |  |
+| wp43_journeys | stopped | 215 | 0 | 0 |  |
+| wp43_journeys | crs | 215 | 0 | 0 |  |
+| wp43 | value | 35 | 0 | 0.000458 |  |
+| wp23 | value | 15 | 0 | 2.59e-07 |  |
+| wp13 | value | 21 | 0 | 4.07e-07 |  |

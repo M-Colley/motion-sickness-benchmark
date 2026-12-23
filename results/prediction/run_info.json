@@ -1,0 +1,40 @@
+{
+  "run": {
+    "command": "msbench run",
+    "git_commit": "64d7fe0cac9223f697ba0cec6f90635d380daf45",
+    "packages": {
+      "autogluon.tabular": "1.6.4",
+      "matplotlib": "3.11.2",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
+      "numpy": "2.5.5",
+      "pandas": "2.3.3",
+      "scipy": "1.18.1"
+    },
+    "parameters": {
+      "datasets": [
+        "agulhas_winter2022",
+        "atdoms",
+        "hold_me_tight",
+        "ludicrous_speed",
+        "reuten_cues"
+      ],
+      "only": null,
+      "protocols": [
+        "lopo",
+        "personal",
+        "forecast"
+      ],
+      "spread": 7,
+      "starts": 3,
+      "tiers": [
+        "published",
+        "structure",
+        "automl"
+      ]
+    },
+    "platform": "Windows",
+    "python": "3.13.18",
+    "seed": 0
+  }
+}

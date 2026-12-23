@@ -1,11 +1,11 @@
 {
   "g1": {
     "command": "design g1",
-    "git_commit": "98e008ca4cbe0122aef51cf90ae8976025cf92ac",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
-      "motion-sickness-benchmark": "0.1.0",
-      "motion-sickness-models": "0.1.0",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
@@ -14,24 +14,24 @@
     "parameters": {
       "g1_boot_reps": 4000,
       "g1_boots": 1000,
-      "g1_interim_reps": 4000,
+      "g1_interim_reps": 1000,
       "g1_reml": 200,
       "g1_reps": 20000,
       "h3_export": 500,
-      "h3_mixedlm": 200,
+      "h3_mixedlm": 10,
       "h3_reps": 20000
     },
     "platform": "Windows",
-    "python": "3.12.16",
+    "python": "3.15.2",
     "seed": 1
   },
   "h1": {
     "command": "design h1",
-    "git_commit": "98e008ca4cbe0122aef51cf90ae8976025cf92ac",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
-      "motion-sickness-benchmark": "0.1.0",
-      "motion-sickness-models": "0.1.0",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
@@ -39,16 +39,16 @@
     },
     "parameters": {},
     "platform": "Windows",
-    "python": "3.12.16",
+    "python": "3.15.2",
     "seed": null
   },
   "h3": {
     "command": "design h3",
-    "git_commit": "98e008ca4cbe0122aef51cf90ae8976025cf92ac",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
-      "motion-sickness-benchmark": "0.1.0",
-      "motion-sickness-models": "0.1.0",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
@@ -57,41 +57,41 @@
     "parameters": {
       "g1_boot_reps": 4000,
       "g1_boots": 1000,
-      "g1_interim_reps": 4000,
+      "g1_interim_reps": 1000,
       "g1_reml": 200,
       "g1_reps": 20000,
       "h3_export": 500,
-      "h3_mixedlm": 200,
+      "h3_mixedlm": 10,
       "h3_reps": 20000
     },
     "platform": "Windows",
-    "python": "3.12.16",
+    "python": "3.15.2",
     "seed": 1
   },
   "load": {
     "command": "design load",
-    "git_commit": "c99ba50eb62de33bbe3a10e6d78426c47a7d622f",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
-      "motion-sickness-benchmark": "0.2.0",
-      "motion-sickness-models": "0.1.0",
-      "numpy": "2.5.3",
-      "pandas": "3.0.5",
+      "motion-sickness-benchmark": "0.3.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
+      "numpy": "2.5.5",
+      "pandas": "3.1.2",
       "scipy": "1.18.1",
       "statsmodels": "0.15.0"
     },
     "parameters": {},
-    "platform": "Linux",
-    "python": "3.13.18",
+    "platform": "Windows",
+    "python": "3.15.2",
     "seed": null
   },
   "prereg_check": {
     "command": "design prereg-check",
-    "git_commit": "e5748539fbc01726bbc6ee0bf0b7397230d233e6-dirty",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.3.0",
-      "motion-sickness-models": "0.2.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
@@ -102,33 +102,37 @@
       "wp23": true,
       "wp43": true
     },
-    "platform": "Linux",
-    "python": "3.13.18",
+    "platform": "Windows",
+    "python": "3.15.2",
     "seed": 1
   },
   "replicate": {
     "command": "design replicate",
-    "git_commit": "b24b1cd5684a0264dfaa14b50c31edc7708ba5a1-dirty",
+    "git_commit": "814608afc9a0ec9a61578e1c857485dbd812cc17",
     "packages": {
       "matplotlib": "3.11.2",
       "motion-sickness-benchmark": "0.3.0",
-      "motion-sickness-models": "0.2.0",
+      "motion-sickness-models": "0.2.0 (6bf92ecb8dce38ce15c3b0d3e7ba917dea996512)",
       "numpy": "2.5.5",
       "pandas": "3.1.2",
       "scipy": "1.18.1",
       "statsmodels": "0.15.0"
     },
     "parameters": {
+      "log_rate_shift": 0.0,
+      "preview_s": 40.0,
       "quick": false,
       "reps": 200,
       "studies": [
         "trial_alternating",
         "forecast",
         "trial_planned"
-      ]
+      ],
+      "test_n": 40,
+      "trial_n": 72
     },
-    "platform": "Linux",
-    "python": "3.13.18",
+    "platform": "Windows",
+    "python": "3.15.2",
     "seed": 1
   }
 }
