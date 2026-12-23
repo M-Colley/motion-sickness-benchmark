@@ -479,9 +479,11 @@ We did not tune any parameter to match the screen. The durations with stops exce
 ```bash
 ruff check --fix . && ruff format .
 pytest
+python scripts/rerun_results.py --list                 # commands behind results/, without --list it runs them
+python scripts/readme_tables.py                        # writes the tables of this README from results/
 ```
 
-Tests that need raw data skip themselves when the files are not cached.
+Tests that need raw data skip themselves when the files are not cached. CI fails if a table of this README differs from `results/`. The numbers in the text have to be checked by hand after a rerun.
 
 ## Licence
 
