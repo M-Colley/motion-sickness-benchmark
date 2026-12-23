@@ -54,14 +54,20 @@ def level() -> Rows:
 def automl() -> Rows:
     keys = pd.read_csv(RESULTS / "prediction/key_numbers.csv", index_col="dataset")
     scores = pd.read_csv(RESULTS / "prediction/summary.csv")
-    scores = scores[scores["entrant"] == "autogluon_tabular"].set_index(["dataset", "protocol"])
+    scores = scores.set_index(["dataset", "protocol", "entrant"]).sort_index()
     for name in SCALES:
         row = [f"`{name}`"]
         for protocol in ("lopo", "personal"):
-            s = scores.loc[name, protocol]
-            interval = f"{s.d_best:+.2f} [{s.d_best_lo:+.2f}, {s.d_best_hi:+.2f}]"
-            best = fix(keys.loc[name, f"best_{protocol}"])
-            row += [best, f"{fix(s.rmse)} ({interval})"]
+            table = scores.loc[name, protocol]
+            ag, model = (
+                table.loc[e]
+                for e in ("autogluon_tabular", keys.loc[name, f"best_{protocol}_entrant"])
+            )
+            # The file holds differences to the best entrant, which is one of these two.
+            sign, d = (1, ag) if model.d_best == 0 else (-1, model)
+            lo, hi = sorted((sign * d.d_best_lo, sign * d.d_best_hi))
+            interval = f"{sign * d.d_best:+.2f} [{lo:+.2f}, {hi:+.2f}]"
+            row += [fix(model.rmse), f"{fix(ag.rmse)} ({interval})"]
         yield row
 
 
@@ -305,7 +311,7 @@ def route_screen() -> Rows:
 
 TABLES = {
     "| dataset | clock, group level |": level,
-    "| dataset | best entrant, group level | AutoGluon, group level |": automl,
+    "| dataset | best model, group level | AutoGluon, group level |": automl,
     "| dataset | 2 min | 5 min | 10 min |": forecast,
     "| policy | base | strong |": closed_loop,
     "| route | sickness model of the passenger |": arms,

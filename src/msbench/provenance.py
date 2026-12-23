@@ -78,14 +78,15 @@ def run_info(
 def write_run_info(out: Path, entries: dict[str, Any]) -> Path:
     """Merge ``entries`` (one record per command) into ``out``.
 
-    ``out`` is a JSON file or a folder, where the file is ``run_info.json``.
+    ``out`` is a JSON file or a folder, where the file is ``run_info.json``. Entries without a
+    command are dropped: some files of version 0.3.0 and older hold the fields of one run.
     """
     path = Path(out)
     if path.suffix != ".json":
         path /= "run_info.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    record = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    record.update(entries)
+    old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    record = {k: v for k, v in old.items() if isinstance(v, dict) and "command" in v} | entries
     text = json.dumps(record, indent=2, sort_keys=True, default=str)
     path.write_text(text + "\n", encoding="utf-8")
     return path

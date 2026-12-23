@@ -313,7 +313,7 @@ def main(args: argparse.Namespace) -> None:
         ok &= step_prereg(plan, out, args)
     if args.step == "crosscheck":
         ok &= step_crosscheck(out, args)
-    if args.step == "replicate":  # 200 studies per cell take about 30 min on two cores
+    if args.step == "replicate":  # 200 studies take about 15 CPU minutes
         step_replicate(plan, out, args)
     print(f"design {args.step}: {time.time() - t0:.0f} s, outputs in {out}")
     if not ok:

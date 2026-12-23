@@ -66,3 +66,10 @@ def test_run_info_file_keeps_the_records_of_other_commands(tmp_path):
     assert "numpy" in record["b"]["packages"]
     path = provenance.write_run_info(tmp_path / "new" / "G1.run_info.json", {"c": {}})
     assert json.loads(path.read_text(encoding="utf-8")) == {"c": {}}
+
+
+def test_run_info_file_drops_the_fields_of_the_old_format(tmp_path):
+    old = {"python": "3.12.1", "packages": {"numpy": "2.0.0"}, "seed": 0}
+    (tmp_path / "run_info.json").write_text(json.dumps(old), encoding="utf-8")
+    path = provenance.write_run_info(tmp_path, {"b": provenance.run_info("msbench b", {})})
+    assert list(json.loads(path.read_text(encoding="utf-8"))) == ["b"]
