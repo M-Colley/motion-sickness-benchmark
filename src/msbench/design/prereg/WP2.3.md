@@ -57,7 +57,7 @@ Simulation of the data-generating model in `msbench.design.g1` (`results/design/
 - Planning values: day-to-day SD of the log build-up rate 0.44 (alternative 0.3), person-by-cue SD from 0 to 0.4, population difference between the cues from 0 to 0.12, 5 % of journeys missing at random.
 - The build-up rates of the study are fitted to about 30 integer ratings. The simulation therefore passes the log rates of the simulated journeys through the rating model and the fit of Section 4 (design `registered_fit`). The design `proposed` has error-free rates, as in the proposal.
 - `T_pass` keeps the probability of a wrong pass (person-by-cue SD 0) at or below 0.05 for every population difference between 0 and 0.12.
-- The cut-off for "no worthwhile benefit" keeps the probability of this decision at or below 0.05 if the true benefit is 0.105, for the same population differences. With 0.105 itself as cut-off, this probability would be 0.14 to 0.43.
+- The cut-off for "no worthwhile benefit" keeps the probability of this decision at or below 0.05 if the true benefit is 0.105, for the same population differences. With 0.105 itself as cut-off, this probability would be 0.14 to 0.45.
 - `TODO(PI)`: the simulation does not reproduce three power values of the proposal: 0.70 for a pass at person-by-cue SD 0.4, 0.37 for "no worthwhile benefit" at SD 0, and 0.85 for a pass at day-to-day SD 0.3. It gives a pass power near 1.0 at person-by-cue SD 0.4. `results/design/reproduction.csv` compares the values. Insert the values once the decision rules are fixed.
 - Design alternatives (four replicates per cue; n = 60) are in `g1_alternatives.csv`. `TODO(PI)`: choose the design.
 

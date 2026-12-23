@@ -34,7 +34,7 @@ All arms show the visual motion cue on the reading screen.
 - `forecast_driven`: the WP3.2 controller sets the cue intensity. It starts every journey from the population prior. It chooses the lowest intensity that keeps P(s > s_crit) at or below 0.05, with s_crit at MISC 6 and a route preview of about 40 s.
 
 Routes alternate calm and provoking stretches. Every journey lasts the same planned exposure.
-`TODO(PI)`: no planned route does so yet. With a stop at every tagged node, the lowest provocation over two minutes is 0.74 m/s² on the six routes of `results/routes`, and forecast-driven timing gains nothing over a constant cue there (`results/crossmodel_arms_planned_d0.4`). Choose the routes after the validation drive.
+`TODO(PI)`: no planned route does so yet. With a stop at every tagged node, only 2 of the 107 two-minute trials on the six routes of `results/routes` have a provocation below 0.7 m/s², and forecast-driven timing gains at most 0.02 points over a constant cue there (`results/crossmodel_arms_planned_d0.4`). Choose the routes after the validation drive.
 
 ### Randomization
 Arm order follows a Williams design for three conditions (six sequences, balanced for first-order carry-over).
