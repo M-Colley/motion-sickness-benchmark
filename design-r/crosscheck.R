@@ -49,10 +49,12 @@ power_sup <- function(n, dz, alpha, method = "t") power_ni(n, 1, dz, 0, alpha, m
 
 # h3.n_required: smallest integer n >= 3 with power >= target.
 n_required <- function(power_fn, target, n_min = 3L, n_max = 100000L) {
-  n <- n_min:n_max
-  ok <- which(power_fn(n) >= target)
-  if (!length(ok)) stop("target power not reached below n_max")
-  n[ok[1]]
+  for (last in c(1000L, n_max)) {  # few cases need more than 1000
+    n <- n_min:last
+    ok <- which(power_fn(n) >= target)
+    if (length(ok)) return(n[ok[1]])
+  }
+  stop("target power not reached below n_max")
 }
 
 # h3._grid_values: np.arange(lo, hi + step/2, step) plus the end points, rounded to 4 decimals.

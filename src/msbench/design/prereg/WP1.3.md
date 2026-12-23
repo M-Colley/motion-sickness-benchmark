@@ -78,7 +78,7 @@ Route (WP1.3, two routes).
 ## 5. Analysis plan
 
 ### Statistical models
-Implemented in `msbench.design.analysis.wp13`, replicated in `design-r/`.
+Implemented in `msbench.design.analysis.wp13`. `design-r/` repeats steps 2 to 5 with the forecast scores of step 1.
 
 1. Fit each method on the WP1.3 journeys.
 2. Threshold per method: on the training journeys, the threshold with the highest share of warned onsets at no more than one false alarm per 30 min. Candidate thresholds are the observed scores rounded to 0.01. Among equal hit rates the highest threshold wins.
