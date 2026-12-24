@@ -298,6 +298,18 @@ def test_forecast_pairs_have_no_switch_of_the_motion_between_them():
     assert starts[False] == [300.0, 360.0, 420.0, 480.0, 900.0, 960.0, 1020.0, 1080.0]
 
 
+@pytest.mark.parametrize(
+    "motion_on",
+    [((0.0, 300.0), (300.0, 600.0)), ((300.0, 600.0), (0.0, 400.0))],
+    ids=["touching", "overlapping"],
+)
+def test_forecast_pairs_treat_joined_intervals_as_one_phase(motion_on):
+    # The motion never switches between 0 and 600 s, so the pairs equal those of one interval.
+    t = np.arange(0.0, 901.0, 60.0)
+    pairs = forecast_pairs(t, motion_on, (120.0,))
+    pd.testing.assert_frame_equal(pairs, forecast_pairs(t, ((0.0, 600.0),), (120.0,)))
+
+
 def test_forecast_targets_lie_within_one_second_of_the_horizon():
     # 119.5 s is within 1 s of 120 s, and 301.5 s is not within 1 s of 300 s.
     t = np.array([0.0, 119.5, 301.5, 600.0])
