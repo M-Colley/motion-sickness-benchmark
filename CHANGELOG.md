@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-27)
 
 ### Results
-Every folder in `results/` is computed again with the fixes below and the code of motion-sickness-models 0.2.1. The tables of the README come from these files. The statements that changed most:
+Every folder in `results/` is computed again with the fixes below and the code of motion-sickness-models 0.2.1. The tables of the README come from these files. The run records name version 0.3.0 and a commit of 0.4.0, because the runs took place before the version number was raised. For motion-sickness-models they name 0.2.0 and commit 6bf92ec, which has the code of 0.2.1. The statements that changed most:
 - Prediction: AutoGluon has the lowest error on `atdoms` (RMSE 1.56), and the data do not separate it from the best model (1.57). It was best on no dataset before.
 - Cue effects: the sled data are compatible with an SD of the person-by-cue effect of up to 0.25 (95th percentile, 0.11 before).
 - Closed loop: the mechanistic learner is level with the fixed mid-intensity cue where the cue helps most (worse by 0.15 before). It is level with no cue in `gated` (better by 0.04 before).
