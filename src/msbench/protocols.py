@@ -247,8 +247,14 @@ def _phase_id(session: Session, t: np.ndarray, side: str) -> np.ndarray:
 
     A time at a switch of the motion falls into the phase before it with
     ``side="left"`` and into the phase after it with ``side="right"``.
+    Intervals that touch or overlap are one motion phase.
     """
-    edges = sorted({e for interval in session.motion_on for e in interval})
+    edges: list[float] = []
+    for start, stop in sorted(session.motion_on):
+        if edges and start <= edges[-1]:
+            edges[-1] = max(edges[-1], stop)
+        else:
+            edges += [start, stop]
     return np.searchsorted(np.asarray(edges), t, side=side)
 
 
