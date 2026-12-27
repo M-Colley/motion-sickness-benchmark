@@ -1,9 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-27)
 
 ### Results
-Every folder in `results/` is computed again with the fixes below and the code of motion-sickness-models 0.2.1. The tables of the README come from these files. The statements that changed most:
+Every folder in `results/` is computed again with the fixes below and the code of motion-sickness-models 0.2.1. The tables of the README come from these files. The run records name version 0.3.0 and a commit of 0.4.0, because the runs took place before the version number was raised. For motion-sickness-models they name 0.2.0 and commit 6bf92ec, which has the code of 0.2.1. The statements that changed most:
 - Prediction: AutoGluon has the lowest error on `atdoms` (RMSE 1.56), and the data do not separate it from the best model (1.57). It was best on no dataset before.
 - Cue effects: the sled data are compatible with an SD of the person-by-cue effect of up to 0.25 (95th percentile, 0.11 before).
 - Closed loop: the mechanistic learner is level with the fixed mid-intensity cue where the cue helps most (worse by 0.15 before). It is level with no cue in `gated` (better by 0.04 before).
@@ -18,11 +18,13 @@ Every folder in `results/` is computed again with the fixes below and the code o
 Prediction and population:
 - `atdoms`: each motion phase stopped 30 s after its last rating, and the second phase started 30 s late. The motion now runs from 0 or from the last rating of the rest to the last rating of the phase. All `atdoms` scores and the individual Oman fits change.
 - The forecast protocol dropped the pairs whose target is the rating at the moment the motion stops. In `reuten_cues` and `hold_me_tight`, no last rating of a session was a forecast target. A pair now counts if the motion does not switch on or off between its two ratings. Forecast scores change on `atdoms`, `reuten_cues` and `hold_me_tight`.
+- The forecast protocol took the point where two motion intervals touch as a switch of the motion and dropped the pairs across it. Such intervals occur if `exposure.csv` lists the sections of one drive. Touching and overlapping intervals are now one phase. No committed dataset has them, so no result changes.
 - `msbench population`: `sd_person_by_cue` subtracted the variation between days. This variation cancels in the cue effect, because both sessions of a cue modality took place on the same day. The estimate was too low: 0.25 for a true value of 0.5 in a simulation. In `reuten_cues` the estimate stays 0, and its 95th percentile rises from 0.11 to 0.25.
 - An entrant got no `personal` scores if one of its participants had a single session with its input. This affected the `aw_rms` and `acc_rms_xy` entrants of `hold_me_tight` and own datasets. The protocol now scores all participants with two or more sessions.
 - The leaderboard and the figures ranked entrants that cover different participants by their mean errors. Every table has a new column `n`, and entrants with fewer participants follow the complete ones. The best entrant in the top group and in `key_numbers.csv` covers all participants. The persistence values in `key_numbers.csv` belong to the selected entrant.
 - `msbench run`, `msbench report` and `msbench figures` failed on results without the clock baseline, without the `lopo` or `personal` protocol, without `oman_power|exposure`, and on own datasets. They now leave out the columns and figures that need the missing part and say so on stderr. The forecast figure includes own datasets.
 - `msbench run` ended with exit code 0 and without scores if the package was not installed. It now reports an error. After a failed entrant, a run with several processes still computed all others. It now stops at once.
+- `msbench run` ended with a KeyError after all fits and wrote no result table if the correlation `r` of an entrant was undefined for every participant. This is the case if no participant has three ratings. Such entrants now stay in the tables.
 - `docs/datasets.md` gave a stop at 6 on the MISC for `ludicrous_speed`. The study stopped at 7.
 
 Own datasets:
