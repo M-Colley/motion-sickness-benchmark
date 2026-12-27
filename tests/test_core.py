@@ -649,6 +649,22 @@ def test_paired_columns_fold_identical_entrants_and_compare_to_the_reference():
     assert out.loc["model_b", "d_best_lo"] > 0.0
 
 
+def test_paired_columns_with_an_undefined_correlation():
+    # The correlation needs three ratings, so it is NaN for every entrant here.
+    rows = [
+        {"dataset": "d", "protocol": "lopo", "entrant": name, "participant": f"P{i}",
+         "rmse": v, "mae": v, "r": np.nan}
+        for name, v in (("baseline_clock", 1.0), ("twin", 1.0), ("other", 2.0))
+        for i in range(3)
+    ]  # fmt: skip
+    out = paired_columns(pd.DataFrame(rows), ["dataset", "protocol"], "rmse", ("rmse", "mae", "r"))
+    assert out.set_index("entrant")["same_as"].to_dict() == {
+        "baseline_clock": "",
+        "twin": "baseline_clock",
+        "other": "",
+    }
+
+
 def leaderboard_rows(text: str) -> list[dict[str, str]]:
     """Rows of the table of a leaderboard by column name. Every row has all columns."""
     lines = [line for line in text.splitlines() if line.startswith("| ")]
