@@ -85,8 +85,10 @@ def paired_columns(
     rows = []
     for key, g in scores.groupby(group, sort=False):
         key = key if isinstance(key, tuple) else (key,)
+        # dropna=False keeps an entrant whose values are all NaN, for example r on two ratings.
         wide = {
-            c: g.pivot_table(index="participant", columns="entrant", values=c) for c in identity
+            c: g.pivot_table(index="participant", columns="entrant", values=c, dropna=False)
+            for c in identity
         }
         main = g.pivot_table(index="participant", columns="entrant", values=col)
         # Mean errors over fewer participants are not comparable, so these entrants come last.
