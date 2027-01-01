@@ -54,18 +54,14 @@ class Dataset(ABC):
 
     def fetch(self) -> dict[str, Path]:
         """Download missing files, verify checksums, and return their local paths."""
-        paths = {}
-        for f in self.files:
-            paths[f.name] = Path(
-                pooch.retrieve(
-                    url=f.url,
-                    known_hash=f"sha256:{f.sha256}",
-                    fname=f.name,
-                    path=self.root,
-                    progressbar=False,
-                )
-            )
-        return paths
+        cache = pooch.create(
+            path=self.root,
+            base_url="",
+            registry={f.name: f"sha256:{f.sha256}" for f in self.files},
+            urls={f.name: f.url for f in self.files},
+            retry_if_failed=5,  # data archives sometimes answer with a server error
+        )
+        return {f.name: Path(cache.fetch(f.name)) for f in self.files}
 
     @abstractmethod
     def load(self) -> Iterator[Session]:
