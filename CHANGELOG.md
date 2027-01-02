@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+- A failed download is repeated up to five times. A single server error of Zenodo stopped the whole run before.
+
 ## 0.4.0 (2026-12-27)
 
 ### Results

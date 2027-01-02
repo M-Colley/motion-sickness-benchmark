@@ -1,9 +1,12 @@
 """Benchmark core on synthetic data: plug-in registration, fitting, protocols, folder format."""
 
+import hashlib
 import json
 import re
+import threading
 from collections.abc import Iterator
 from dataclasses import replace
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
 import msmodels as ms
@@ -16,6 +19,7 @@ from scipy.integrate import trapezoid
 import msbench
 from msbench import metrics
 from msbench.cli import main
+from msbench.dataset import RemoteFile
 from msbench.datasets.folder import FolderDataset
 from msbench.entrants import (
     Entrant,
@@ -801,3 +805,29 @@ def test_autogluon_baseline_runs_under_the_protocols():
     assert len(res["lopo"].scores) == 6
     assert np.isfinite(res["lopo"].scores["rmse"]).all()
     assert res["lopo"].scores["rmse"].mean() < 1.0
+
+
+def test_fetch_repeats_a_failed_download(tmp_path):
+    """The first answer of the server is an error, as it sometimes happens with Zenodo."""
+    content, requests = b"t,value\n0,1\n", []
+
+    class Handler(BaseHTTPRequestHandler):
+        def do_GET(self):
+            requests.append(self.path)
+            body = b"" if len(requests) == 1 else content
+            self.send_response(200 if body else 500)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, *args):
+            pass
+
+    with HTTPServer(("127.0.0.1", 0), Handler) as server:
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        data = Synthetic(tmp_path)
+        url = f"http://127.0.0.1:{server.server_port}/a.csv"
+        data.files = (RemoteFile("a.csv", url, hashlib.sha256(content).hexdigest()),)
+        assert data.fetch()["a.csv"].read_bytes() == content
+        server.shutdown()
+    assert len(requests) == 2
